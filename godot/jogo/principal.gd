@@ -43,6 +43,7 @@ var botoes: Array = []       # áreas clicáveis desta tela: {r: Rect2, f: Calla
 var perfil                   # progresso salvo
 var som                      # sons e música
 var premio := {}             # o que a partida pagou, para a tela de fim
+var fim_t0 := 0.0            # quando a tela de fim abriu (para animar)
 var fim_alt := 600.0          # altura do painel do fim (medida no quadro anterior)
 var bau := {}                # baú da vitória: {fase: fechado, treme ou aberto, valor, t0}
 var info := ""               # linha de explicação da tela de baralho
@@ -142,6 +143,7 @@ func _process(delta: float) -> void:
 			sel = -1
 			if not perfil.tutor: perfil.tutor = true
 			premio = perfil.encerra(p)
+			fim_t0 = tv
 			if premio.bau > 0: bau = {"fase": "fechado", "valor": premio.bau, "t0": 0.0}
 			som.toca("vitoria" if p.fim.vencedor == 0 else "derrota")
 			if premio.subiu != "": get_tree().create_timer(0.9).timeout.connect(som.toca.bind("liga"))
@@ -1531,7 +1533,10 @@ func desenha_baralho(vs: Vector2) -> void:
 		elif modo_melhora:
 			var custo: int = perfil.custo_nivel(k)
 			var cor := Color("#9dffb0") if custo >= 0 and perfil.moedas >= custo else Color("#ff8a80")
-			escreve("máx" if custo < 0 else "◆ " + str(custo), r.get_center() + Vector2(0, 10), 15, cor)
+			var etq := "máx" if custo < 0 else "◆ " + str(custo)
+			var pl := Rect2(r.get_center() + Vector2(-30, -2), Vector2(60, 24))
+			caixa(pl, Color(0.05, 0.06, 0.08, 0.82), Color(cor, 0.7), 1, 12, false)
+			escreve(etq, pl.get_center(), 15, cor, false)
 		if nv > 1:
 			escreve("★".repeat(nv - 1), Vector2(r.end.x - 8 - (nv - 1) * 5, r.position.y + 12), 12, Color("#ffd54f"))
 		if dentro and not modo_melhora:
@@ -1655,7 +1660,22 @@ func desenha_fim(vs: Vector2) -> void:
 		if premio.subiu != "":
 			escreve("Você subiu para a Liga " + premio.subiu + "! (+100 moedas)", Vector2(vs.x / 2, ly), 18, Color("#9dffb0")); ly += 26
 		if not premio.novas.is_empty():
-			escreve("Fera nova liberada: " + ", ".join(premio.novas) + "!", Vector2(vs.x / 2, ly), 18, Color("#9dffb0")); ly += 26
+			var nomes: Array = premio.novas.map(func(k): return D.carta(k).nome)
+			escreve(("Feras novas liberadas!" if nomes.size() > 1 else "Fera nova liberada!"), Vector2(vs.x / 2, ly), 18, Color("#9dffb0")); ly += 14
+			# as cartas liberadas, com um brilho atrás e entrada em pulo
+			var cw := 82.0
+			var ch := cw * 1.42
+			var n: int = mini(premio.novas.size(), 4)
+			var x0 := vs.x / 2 - (n * cw + (n - 1) * 12) / 2
+			for q in n:
+				var e := clampf((tv - fim_t0 - 0.35 - q * 0.15) * 3.0, 0.0, 1.0)
+				var sc := 0.6 + 0.4 * (1.0 - pow(1.0 - e, 3)) + 0.08 * sin(e * PI)
+				var cc := Vector2(x0 + q * (cw + 12) + cw / 2, ly + 6 + ch / 2)
+				for g in 3:
+					draw_circle(cc, cw * (0.62 + g * 0.14) * sc, Color(1, 0.86, 0.45, 0.07 * e))
+				var cr := Rect2(cc - Vector2(cw, ch) * sc / 2, Vector2(cw, ch) * sc)
+				carta_mao(premio.novas[q], cr, true, true)
+			ly += ch + 56
 		for m in premio.cumpridas:
 			escreve("Missão cumprida: " + m + " (+%d)" % perfil.MISSAO_PREMIO, Vector2(vs.x / 2, ly), 16, Color("#9dffb0")); ly += 24
 	if v != 0:

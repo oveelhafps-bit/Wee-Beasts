@@ -177,7 +177,7 @@ func encerra(p) -> Dictionary:
 		r.subiu = LIGAS[liga][1]
 		for k in D.todas():
 			var lg := int(D.carta(k).liga)
-			if lg > liga_max and lg <= liga: r.novas.append(D.carta(k).nome)
+			if lg > liga_max and lg <= liga: r.novas.append(k)
 		liga_max = liga
 		r.moedas += 100
 	moedas += r.moedas
