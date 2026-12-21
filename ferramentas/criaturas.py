@@ -503,9 +503,14 @@ def motor(sc):
         try: sc.render.engine = e; return
         except TypeError: pass
 
+EL = {"fagulhas": "ff7a2a", "javabrasa": "ff7a2a", "cinzalada": "ff7a2a", "fornalha": "ff7a2a", "coralina": "3aa8ff", "bolhuda": "3aa8ff", "orvalha": "3aa8ff", "bolhinha": "3aa8ff", "nevasco": "8ad8ff",
+      "cogumago": "7ae04a", "espinheiro": "7ae04a", "cogulinhos": "7ae04a", "zunivolt": "ffe23a", "zangao": "ffe23a", "colmeia": "ffe23a", "faiscol": "ffe23a",
+      "pedregao": "e0a86a", "cascudo": "e0a86a", "rolapedra": "e0a86a", "dentuco": "e0a86a"}
+VISTAS = os.environ.get("VISTAS", "frente,pisca,costas").split(",")
+
 for k, f in CRIATURAS.items():
     if SO and k not in SO: continue
-    for vista in ("frente", "pisca", "costas"):
+    for vista in VISTAS:
         PISCA = vista == "pisca"
         random.seed(5)
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -522,14 +527,27 @@ for k, f in CRIATURAS.items():
                     w = o.matrix_world @ Vector(cc); mn = Vector(map(min, mn, w)); mx = Vector(map(max, mx, w))
         ctr = (mn + mx) / 2; size = max(mx - mn)
         cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
-        cam.data.type = 'ORTHO'; cam.data.ortho_scale = size * 1.12
-        d = Vector((0.4, -1.0, 0.32) if vista == "frente" else (-0.4, 1.0, 0.45)).normalized()
-        cam.location = ctr + d * size * 5
+        if vista == "retrato":
+            # retrato da carta: perspectiva, de perto e um pouco de baixo, focando a parte de cima (rosto)
+            sc.render.resolution_x = sc.render.resolution_y = 768
+            cam.data.lens = 50
+            alvo = Vector((ctr.x, ctr.y, mn.z + (mx.z - mn.z) * 0.62))
+            d = Vector((0.45, -1.0, 0.3)).normalized()
+            cam.location = alvo + d * size * 1.45
+            ctr = alvo
+            for i, (ang, z) in enumerate([(150, 0.9), (210, 0.6)]):
+                r = bpy.data.objects.new("aro%d" % i, bpy.data.lights.new("aro%d" % i, 'SUN')); sc.collection.objects.link(r)
+                r.data.energy = 5.0; r.data.color = lin(EL.get(k, "ffffff"))[:3]
+                r.rotation_euler = (math.radians(70), 0, math.radians(ang))
+        else:
+            cam.data.type = 'ORTHO'; cam.data.ortho_scale = size * 1.12
+            d = Vector((0.4, -1.0, 0.32) if vista != "costas" else (-0.4, 1.0, 0.45)).normalized()
+            cam.location = ctr + d * size * 5
         cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z', 'Y').to_euler()
         sol = bpy.data.objects.new("sol", bpy.data.lights.new("sol", 'SUN')); sol.data.energy = 4.0; sc.collection.objects.link(sol)
-        sol.rotation_euler = (math.radians(48), 0, math.radians(35 if vista == "frente" else 215))
+        sol.rotation_euler = (math.radians(48), 0, math.radians(215 if vista == "costas" else 35))
         w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
         bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = 0.4
-        sc.render.filepath = os.path.join(OUT, k + {"frente": "", "pisca": "_pisca", "costas": "_costas"}[vista] + ".png")
+        sc.render.filepath = os.path.join(OUT, k + {"frente": "", "pisca": "_pisca", "costas": "_costas", "retrato": "_retrato"}[vista] + ".png")
         bpy.ops.render.render(write_still=True)
         print("OK", k, vista)

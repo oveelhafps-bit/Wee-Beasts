@@ -12,4 +12,4 @@ Para pôr uma fera da reserva no jogo: copie `reserva/<k>.png`, `<k>_pisca.png` 
 ## Criaturas atuais (21/12)
 `criaturas.py` (Blender 5.2) modela as 20 criaturas do jogo com formas simples e sombreado de desenho; gera frente, `_pisca` e `_costas` em 512 px:
 `blender -b --factory-startup -P ferramentas/criaturas.py -- <saida> [chave1,chave2]`
-Depois: `converte_feras.gd` (feras do jogo) e `cartas.gd` com a frente copiada como `<k>_retrato.png`.
+Retrato das cartas (perspectiva, de perto): `VISTAS=retrato blender ... -- <pasta_retratos>`; depois `converte_feras.gd` (feras do jogo) e `cartas.gd` com essa pasta.

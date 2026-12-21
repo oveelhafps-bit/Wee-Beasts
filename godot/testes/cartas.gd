@@ -36,14 +36,16 @@ func fundo(el: String) -> Image:
 		for x in L:
 			var p := Vector2(x, y)
 			var d := (p - centro).length() / (L * 0.72)
-			var c := cor.lightened(0.5).lerp(cor.darkened(0.62), clampf(d, 0, 1))
+			var c := cor.lightened(0.42).lerp(cor.darkened(0.5), clampf(d, 0, 1))
 			# raios de luz saindo de trás da fera
 			var ang := (p - centro).angle()
 			var raio := 0.5 + 0.5 * sin(ang * 9.0)
-			c = c.lerp(cor.lightened(0.75), raio * 0.16 * clampf(1.2 - d, 0, 1))
+			c = c.lerp(cor.lightened(0.8), raio * 0.24 * clampf(1.2 - d, 0, 1))
+			# brilho central forte atrás da cabeça
+			c = c.lerp(Color(1, 1, 0.92), clampf(0.45 - d, 0, 1) * 0.9)
 			# vinheta e chão escurecido embaixo
 			var vin := clampf((Vector2(x, y) / L - Vector2(0.5, 0.5)).length() * 1.5 - 0.35, 0, 1)
-			c = c.darkened(vin * 0.45)
+			c = c.darkened(vin * 0.35)
 			im.set_pixel(x, y, Color(c, 1))
 	return im
 
@@ -51,11 +53,12 @@ func carta(src: Image, el: String) -> Image:
 	var out := fundo(el)
 	var bb := caixa_alfa(src)
 	var fig := src.get_region(bb)
-	var s := minf(236.0 / bb.size.x, 250.0 / bb.size.y)
+	# retrato grande: ocupa a largura e sai pela borda de baixo
+	var s := minf(200.0 / bb.size.x, 236.0 / bb.size.y)
 	fig.resize(maxi(1, int(bb.size.x * s)), maxi(1, int(bb.size.y * s)), Image.INTERPOLATE_LANCZOS)
 	var camada := Image.create(L, L, false, Image.FORMAT_RGBA8)
 	# encostada embaixo: o retrato "sai" da borda de baixo
-	camada.blend_rect(fig, Rect2i(Vector2i.ZERO, fig.get_size()), Vector2i((L - fig.get_width()) / 2, (L - fig.get_height() + 6) if fig.get_height() > 200 else (L - fig.get_height()) / 2 + 14))
+	camada.blend_rect(fig, Rect2i(Vector2i.ZERO, fig.get_size()), Vector2i((L - fig.get_width()) / 2, maxi(10, L - 4 - fig.get_height())))
 	# sombra suave atrás
 	var sombra := Image.create(L, L, false, Image.FORMAT_RGBA8)
 	for y in L:
