@@ -67,7 +67,8 @@ func _initialize() -> void:
 		var info: Dictionary = elenco[k]
 		var bb: Rect2i = ref.get(k, media)
 		var no_jogo: bool = info.get("jogo", false)
-		for suf in ["", "_pisca"]:
+		for suf in ["", "_pisca", "_costas"]:
+			if not FileAccess.file_exists(pasta.path_join(k + suf + ".png")): continue
 			var src := Image.load_from_file(pasta.path_join(k + suf + ".png"))
 			src.convert(Image.FORMAT_RGBA8)
 			var alt := float(bb.size.y) * 1.02

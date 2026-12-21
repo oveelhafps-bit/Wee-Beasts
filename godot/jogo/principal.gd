@@ -193,7 +193,7 @@ func le_eventos() -> void:
 					forte_cd[a.id] = 1.0
 			"morte":
 				var a: Dictionary = e.alvo
-				fx.append({"tipo": "morte", "chave": a.chave, "x": a.x, "y": a.y, "r": a.r, "voa": a.voa, "predio": a.predio, "id": a.id, "t": 0.55, "max": 0.55})
+				fx.append({"tipo": "morte", "chave": a.chave, "x": a.x, "y": a.y, "r": a.r, "voa": a.voa, "predio": a.predio, "lado": a.lado, "id": a.id, "t": 0.55, "max": 0.55})
 				faisca(a.x, a.y, D.COR[a.el], 10 if a.hpMax >= 800 else 4, 2.4 if a.hpMax >= 800 else 1.2)
 				fumo(a.x, a.y + a.r * 0.3, 7 if a.hpMax >= 800 else 4)
 				if a.hpMax >= 800:
@@ -798,7 +798,7 @@ func _gota(sz: float, cor: Color) -> void:
 func desenha_estr(s: Dictionary) -> void:
 	var tr := sin(s.treme * 80) * 0.07 if s.treme > 0 else 0.0
 	var f: float = s.hp / s.hpMax
-	var nome: String = s.tipo + str(s.lado) + ("_caido" if not s.vivo else ("_rachado" if f < 0.6 else ""))
+	var nome: String = s.tipo + str(s.lado) + ("_caido" if not s.vivo else ("_rachado" if f < 0.6 else "")) + ("_costas" if s.tipo == "totem" and s.lado == 0 and s.vivo else "")
 	var sx := 1.0
 	var sy := 1.0
 	if s.vivo and s.alvo != null and s.cd > s.cad - 0.16:
@@ -878,7 +878,8 @@ func desenha_unid(u: Dictionary) -> void:
 	var s: float = u.r * vis * esc / ARTE_FERA
 	m = m * Transform2D(0, Vector2(0, -u.r * (vis - 1) * 0.75 * esc)) * Transform2D(Vector2(s, 0), Vector2(0, s), Vector2.ZERO)
 	var pisca := fmod(tv * 0.31 + u.id * 0.618, 1.0) > 0.96
-	var tx := _t("feras/" + u.chave + ("_pisca" if pisca else ""))
+	# as suas feras andam rumo ao rival: aparecem de costas; as do rival, de frente
+	var tx := _t("feras/" + u.chave + ("_costas" if u.lado == 0 else ("_pisca" if pisca else "")))
 	draw_set_transform_matrix(m)
 	draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, a))
 	if u.flash > 0:
@@ -896,7 +897,7 @@ func desenha_morte(q: Dictionary) -> void:
 	var s: float = q.r * (1.15 if q.predio else 1.38) * esc / ARTE_FERA * (1 - k * 0.5)
 	var pe := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - k * 0.6)
 	draw_set_transform(pe, k * 0.6, Vector2(s * (1 + k * 0.3), s * (1 - k * 0.4)))
-	draw_texture(_t("feras/" + q.chave), Vector2(-128, -160), Color(1.4, 1.4, 1.4, 1 - k))
+	draw_texture(_t("feras/" + q.chave + ("_costas" if q.get("lado", 1) == 0 else "")), Vector2(-128, -160), Color(1.4, 1.4, 1.4, 1 - k))
 	draw_set_transform(Vector2.ZERO)
 
 func desenha_fx() -> void:

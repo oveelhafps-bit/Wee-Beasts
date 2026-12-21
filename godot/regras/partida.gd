@@ -180,7 +180,7 @@ func joga_carta(lado: int, i: int, x: float, y: float) -> void:
 		feit.append({"chave": chave, "lado": lado, "x": x, "y": y, "t": 0.2 if c.curaArea else D.T_FEITICO})
 		_ev("som", {"nome": "feitico"})
 	else:
-		var pos := [[0.0, -0.5], [-0.55, 0.4], [0.55, 0.4]] if c.qtd == 3 else [[0.0, 0.0]]
+		var pos := [[0.0, -0.5], [-0.55, 0.4], [0.55, 0.4]] if c.qtd == 3 else ([[-0.42, 0.0], [0.42, 0.0]] if c.qtd == 2 else [[0.0, 0.0]])
 		for p in pos:
 			unid.append(cria_unid(chave, lado, clampf(x + p[0], 0.5, D.W - 0.5), clampf(y + p[1], 0.5, D.H - 0.5)))
 		_ev("som", {"nome": "chama", "el": c.el})
