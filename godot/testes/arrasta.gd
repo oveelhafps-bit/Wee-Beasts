@@ -33,6 +33,7 @@ func _process(_dt: float) -> bool:
 		print("arrastando com dedo: mira em y ", snappedf(j.s2w(j.mira()).y, 0.01), " (dedo em y 26)")
 		manda("solta", j.w2s(12, 26), true)
 	if n == 13:
+		print("uso: ", j.p.stats.uso[0], " feiticos: ", j.p.feit.size(), " minhas: ", j.p.unid.filter(func(x): return x.lado == 0).map(func(x): return [x.chave, snappedf(x.x, 0.1), snappedf(x.y, 0.1)]))
 		var u = j.p.unid.filter(func(x): return x.lado == 0 and x.x > 9)
 		print("dedo: jogadas ", j.p.stats.cartas[0], " | fera em y ", snappedf(u[0].y, 0.01) if u.size() else -1.0)
 		return true
