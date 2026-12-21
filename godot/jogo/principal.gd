@@ -637,39 +637,6 @@ func oct(r: Rect2, k: float) -> PackedVector2Array:
 	return PackedVector2Array([r.position + Vector2(k, 0), Vector2(r.end.x - k, r.position.y), Vector2(r.end.x, r.position.y + k),
 		Vector2(r.end.x, r.end.y - k), Vector2(r.end.x - k, r.end.y), Vector2(r.position.x + k, r.end.y),
 		Vector2(r.position.x, r.end.y - k), Vector2(r.position.x, r.position.y + k)])
-
-## carta chanfrada: moldura grossa de metal com relevo, tingida pela cor do elemento, e a arte ocupando o miolo
-func carta_oct(chave: String, r: Rect2, mod: Color, metal: Color) -> void:
-	var bw := maxf(4.0, r.size.x * 0.075)
-	var k := r.size.x * 0.16
-	# sombra e fio escuro de fora
-	draw_colored_polygon(oct(Rect2(r.position + Vector2(0, 3), r.size), k), Color(0, 0, 0, 0.4))
-	draw_colored_polygon(oct(r, k), Color("#0a0f10"))
-	# metal: base, luz em cima e sombra embaixo
-	var m := Rect2(r.position + Vector2(1.5, 1.5), r.size - Vector2(3, 3))
-	draw_colored_polygon(oct(m, k - 0.6), metal.darkened(0.25))
-	draw_colored_polygon(oct(Rect2(m.position, Vector2(m.size.x, m.size.y - bw * 0.6)), k - 0.6), metal)
-	draw_colored_polygon(oct(Rect2(m.position, Vector2(m.size.x, m.size.y * 0.5)), k - 0.6), metal.lightened(0.18))
-	# arte no miolo
-	var a := r.grow(-bw)
-	var tx := _t("cartas/" + chave)
-	var t := tx.get_size()
-	var lw := t.x * minf(1.0, a.size.x / a.size.y)
-	var lh := t.y * minf(1.0, a.size.y / a.size.x)
-	var src := Rect2((t.x - lw) / 2, 0, lw, lh)
-	var pts := oct(a, k * 0.72)
-	var uvs := PackedVector2Array()
-	for q in pts:
-		uvs.append(Vector2((src.position.x + (q.x - a.position.x) / a.size.x * src.size.x) / t.x, (src.position.y + (q.y - a.position.y) / a.size.y * src.size.y) / t.y))
-	draw_polygon(pts, PackedColorArray([mod]), uvs, tx)
-	# relevo: fio claro por fora do metal e fio escuro em volta da arte
-	var fora := oct(r.grow(-2.5), k - 1.0); fora.append(fora[0])
-	draw_polyline(fora, Color(metal.lightened(0.5), 0.7), 1.2, true)
-	var dentro := pts.duplicate(); dentro.append(dentro[0])
-	draw_polyline(dentro, Color("#0a0f10"), 2.0, true)
-	var dentro2 := oct(a.grow(1.5), k * 0.72 + 0.6); dentro2.append(dentro2[0])
-	draw_polyline(dentro2, Color(metal.darkened(0.45), 0.9), 1.2, true)
-
 ## tipo da carta, escrito na placa: tirado das regras de cada uma
 func tipo_carta(c: Dictionary) -> String:
 	if c.get("feitico", false): return "Feitiço"
@@ -1189,15 +1156,17 @@ func desenha_mao(vs: Vector2) -> void:
 	var alt := minf(larg * 1.32, MAO - 74)
 	var ess: float = p.ess[0]
 	# próxima carta
-	var pr := Rect2(pad, y0 + 22, prox_w, prox_w * 1.2)
+	var pr := Rect2(pad, y0 + 22, prox_w, minf(prox_w * 1.42, MAO - 30))
 	escreve("Próxima", Vector2(pr.get_center().x, y0 + 12), 12, Color(0.89, 0.94, 0.9, 0.6), false)
-	carta_oct(p.maos[0].prox, pr, Color(0.75, 0.75, 0.75), Color("#6a7178"))
+	carta_mao(p.maos[0].prox, pr, true, false, false)
+	caixa(pr, Color(0.02, 0.03, 0.05, 0.28), Color(0, 0, 0, 0), 0, 8, false)
 	# as quatro da mão
 	for i in 4:
 		var chave: String = p.maos[0].mao[i]
 		var c := D.carta(chave)
 		var x := pad * 2 + prox_w + i * (larg + pad * 0.66)
 		var r := Rect2(x, y0 + 14 - (10 if sel == i else 0), larg, alt)
+		if sel != i and not toque and r.has_point(mouse): r.position.y -= 5   # sobe um pouco sob o mouse
 		var pode: bool = ess >= c.custo
 		if pode and not pronta[i] and contagem <= 0: brilho[i] = 0.35
 		pronta[i] = pode
@@ -1206,6 +1175,15 @@ func desenha_mao(vs: Vector2) -> void:
 			r = r.grow(4 * q)
 			caixa(r.grow(4), Color(D.COR[c.el], 0.0), Color(D.COR[c.el], 0.8 * q), 4, 14, false)
 		carta_mao(chave, r, pode, sel == i)
+		if brilho[i] > 0:   # faixa de luz que cruza a carta quando ela fica pronta
+			var q2: float = 1.0 - brilho[i] / 0.35
+			var sx := r.position.x - r.size.x * 0.3 + q2 * r.size.x * 1.9
+			var inc := r.size.y * 0.45
+			var faixa := PackedVector2Array([Vector2(sx, r.position.y), Vector2(sx + 16, r.position.y), Vector2(sx + 16 - inc, r.end.y), Vector2(sx - inc, r.end.y)])
+			var dentro := r.grow(-3)
+			var caixa_r := PackedVector2Array([dentro.position, Vector2(dentro.end.x, dentro.position.y), dentro.end, Vector2(dentro.position.x, dentro.end.y)])
+			for pedaco in Geometry2D.intersect_polygons(faixa, caixa_r):
+				if pedaco.size() >= 3: draw_colored_polygon(pedaco, Color(1, 1, 0.9, 0.4 * sin(q2 * PI)))
 		escreve(str(i + 1), Vector2(r.end.x - 10, r.position.y + 12), 11, Color(1, 1, 1, 0.55), false)
 		if not pode:
 			var falta := clampf(1.0 - (c.custo - ess) / c.custo, 0, 1)
@@ -1225,8 +1203,12 @@ func desenha_mao(vs: Vector2) -> void:
 	escreve("Essência", Vector2(bx + 46, by - 10), 12, Color(0.85, 0.78, 1, 0.7), false)
 	# carta levada pelo ponteiro enquanto ainda está fora do vale
 	if arrasta and sel >= 0 and tela == "partida" and not dentro_do_vale(mira()):
-		var lado := minf(larg, 120.0) * 0.85
-		draw_texture_rect(_t("cartas/" + p.maos[0].mao[sel]), Rect2(mouse - Vector2(lado / 2, lado / 2), Vector2(lado, lado)), false, Color(1, 1, 1, 0.85))
+		var lw := minf(larg, 120.0) * 0.8
+		var lh := lw * 1.42
+		draw_set_transform(mouse, -0.08 + sin(tv * 4.0) * 0.025, Vector2.ONE)
+		elipse(Vector2(6, lh * 0.5 + 8), lw * 0.5, 8, Color(0, 0, 0, 0.3))
+		carta_mao(p.maos[0].mao[sel], Rect2(-lw / 2, -lh / 2, lw, lh), true, true, false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if toque and arrasta and sel >= 0 and dentro_do_vale(mira()):
 		draw_dashed_line(mouse, mira(), Color(1, 1, 1, 0.5), 2.0, 6.0)
 	if not feed.is_empty():
@@ -1575,8 +1557,9 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	var c := D.carta(k)
 	var cor: Color = D.COR[c.el]
 	caixa(r, Color("#152523"), Color(cor, 0.6), 2, 12)
-	var lado := minf(r.size.y - 20, 170.0)
-	draw_texture_rect(_t("cartas/" + k), Rect2(r.position + Vector2(10, 10), Vector2(lado, lado)), false)
+	var alt := minf(r.size.y - 20, 200.0)
+	var lado := alt / 1.42
+	carta_mao(k, Rect2(r.position + Vector2(10, 10), Vector2(lado, alt)), true, false)
 	var x := r.position.x + lado + 24
 	var lw := r.end.x - x - 12
 	var y := r.position.y + 30
