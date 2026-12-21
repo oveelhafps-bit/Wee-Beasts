@@ -1,0 +1,7 @@
+# coisas que o Godot refaz sozinho
+godot/.godot/
+godot/versao.txt
+build/
+# fotos e modelos de trabalho ficam só no PC
+assets/
+*.tmp

@@ -1,0 +1,119 @@
+# Constrói o Wee Beasts a cada envio para a main:
+#  - versão de navegador no GitHub Pages (celular Android ou iPhone, e PC);
+#  - APK para Android na versão "ultima-versao" da página de versões.
+name: Construir e publicar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: construir
+  cancel-in-progress: true
+
+env:
+  GODOT: "4.8"
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot (editor e modelos de exportação web e Android)
+        id: modelos
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT }}-stable-web-android-v1
+
+      - name: Baixar o Godot oficial (só quando não está guardado)
+        if: steps.modelos.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          base=https://github.com/godotengine/godot-builds/releases/download/${GODOT}-stable
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT}.stable
+          cd ~/godot
+          curl -sSfL -o somas.txt $base/SHA512-SUMS.txt
+          for f in Godot_v${GODOT}-stable_linux.x86_64.zip Godot_v${GODOT}-stable_export_templates.tpz; do
+            curl -sSfL -o $f $base/$f
+            grep " $f\$" somas.txt | sha512sum -c -
+          done
+          unzip -q Godot_v${GODOT}-stable_linux.x86_64.zip
+          mv Godot_v${GODOT}-stable_linux.x86_64 godot
+          unzip -q -j Godot_v${GODOT}-stable_export_templates.tpz 'templates/web_nothreads_*' 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' \
+            -d ~/.local/share/godot/export_templates/${GODOT}.stable
+          rm -f *.zip *.tpz
+          ls -la ~/.local/share/godot/export_templates/${GODOT}.stable
+
+      - name: Chave do APK (criada uma vez e guardada no repositório)
+        run: |
+          if [ ! -f android/wee_beasts.keystore ]; then
+            mkdir -p android
+            keytool -genkeypair -v -keystore android/wee_beasts.keystore -alias weebeasts -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android -dname "CN=Wee Beasts"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android/wee_beasts.keystore
+            git commit -m "Chave do APK do Wee Beasts (criada pela construção automática)"
+            git push
+          fi
+
+      - name: Configurar o Android para o Godot
+        run: |
+          mkdir -p ~/.config/godot
+          for v in 4 ${GODOT}; do
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_SDK_ROOT" "$JAVA_HOME_17_X64" > ~/.config/godot/editor_settings-$v.tres
+          done
+
+      - name: Exportar
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android/wee_beasts.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: weebeasts
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/android/wee_beasts.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: weebeasts
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          set -e
+          n=${{ github.run_number }}
+          echo "Versão 0.$n · $(date -u +%d/%m/%Y)" > godot/versao.txt
+          sed -i "s/^version\/code=.*/version\/code=$n/; s/^version\/name=.*/version\/name=\"0.$n\"/" godot/export_presets.cfg
+          mkdir -p build/web build/android
+          ~/godot/godot --headless --path godot --import || true
+          ~/godot/godot --headless --path godot --export-release "Web" ../build/web/index.html
+          ~/godot/godot --headless --path godot --export-release "Android" ../build/android/WeeBeasts.apk
+          test -f build/web/index.html && test -f build/android/WeeBeasts.apk
+          cp -r prototipo build/web/prototipo
+          touch build/web/.nojekyll
+          ls -la build/web build/android
+
+      - name: APK na página de versões
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ultima-versao --yes --cleanup-tag || true
+          gh release create ultima-versao build/android/WeeBeasts.apk --title "Wee Beasts · última versão (0.${{ github.run_number }})" \
+            --notes "APK para Android, feito automaticamente a partir da main. Para jogar no navegador: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" --latest
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  publicar:
+    needs: construir
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

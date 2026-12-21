@@ -1,0 +1,204 @@
+## Wee Beasts · sons e música feitos por conta, sem arquivos de áudio (os mesmos do protótipo).
+## Na abertura cada som vira uma onda pronta na memória (AudioStreamWAV); tocar é só escolher um tocador livre.
+extends Node
+
+const TAXA := 22050
+const TOM_EL := {"fogo": 392.0, "agua": 330.0, "planta": 294.0, "eletrico": 523.0, "pedra": 196.0}
+
+var audio := 2                 # 2 = sons e música, 1 = só sons, 0 = mudo
+var sons := {}                 # nome -> Array de AudioStreamWAV (variações)
+var tocadores: Array = []
+var musica: AudioStreamPlayer
+var mus_calma: AudioStreamWAV
+var mus_corrida: AudioStreamWAV
+var corrida := false
+var ult_golpe := 0
+var rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	rng.seed = 12345
+	for i in 10:
+		var t := AudioStreamPlayer.new()
+		add_child(t)
+		tocadores.append(t)
+	musica = AudioStreamPlayer.new()
+	musica.volume_db = -6.0
+	add_child(musica)
+	_monta_sons()
+	# as músicas são feitas depois que a primeira tela aparece, para o celular não abrir com a tela parada
+	get_tree().create_timer(0.3).timeout.connect(func(): mus_calma = _monta_musica(false))
+	get_tree().create_timer(0.8).timeout.connect(func(): mus_corrida = _monta_musica(true))
+
+# ---------- sintetizador ----------
+## Uma nota: oscilador com volume que sobe em 8 ms e some até o fim (curva exponencial), tom que pode deslizar.
+func _nota(buf: PackedFloat32Array, freq: float, dur: float, tipo: String, vol: float, freq_fim := 0.0, atraso := 0.0) -> void:
+	var ini := int(atraso * TAXA)
+	var n := int((dur + 0.03) * TAXA)
+	if buf.size() < ini + n:
+		buf.resize(ini + n)
+	var fase := 0.0
+	for i in n:
+		var t := float(i) / TAXA
+		var f := freq
+		if freq_fim > 0.0:
+			f = freq * pow(freq_fim / freq, minf(t / dur, 1.0))
+		fase += f / TAXA
+		var ph := fmod(fase, 1.0)
+		var s: float
+		match tipo:
+			"square": s = 1.0 if ph < 0.5 else -1.0
+			"triangle": s = 4.0 * absf(ph - 0.5) - 1.0
+			"sawtooth": s = 2.0 * ph - 1.0
+			_: s = sin(TAU * ph)
+		var g: float
+		if t < 0.008:
+			g = 0.0001 * pow(vol / 0.0001, t / 0.008)
+		elif t < dur:
+			g = vol * pow(0.0001 / vol, (t - 0.008) / maxf(dur - 0.008, 0.001))
+		else:
+			g = 0.0
+		buf[ini + i] += s * g
+
+## Sopro: chiado passado por um filtro de banda, que some aos poucos.
+func _sopro(buf: PackedFloat32Array, dur: float, vol: float, freq: float, atraso := 0.0) -> void:
+	var ini := int(atraso * TAXA)
+	var n := int((dur + 0.05) * TAXA)
+	if buf.size() < ini + n:
+		buf.resize(ini + n)
+	var w0 := TAU * minf(freq, TAXA * 0.45) / TAXA
+	var alfa := sin(w0) / (2.0 * 0.8)
+	var a0 := 1.0 + alfa
+	var b0 := alfa / a0
+	var a1 := -2.0 * cos(w0) / a0
+	var a2 := (1.0 - alfa) / a0
+	var x1 := 0.0
+	var x2 := 0.0
+	var y1 := 0.0
+	var y2 := 0.0
+	for i in n:
+		var t := float(i) / TAXA
+		var x := rng.randf() * 2.0 - 1.0
+		var y := b0 * x - b0 * x2 - a1 * y1 - a2 * y2
+		x2 = x1; x1 = x; y2 = y1; y1 = y
+		var g := vol * pow(0.0001 / vol, minf(t / dur, 1.0))
+		buf[ini + i] += y * g
+
+func _wav(buf: PackedFloat32Array, laco := false) -> AudioStreamWAV:
+	var dados := PackedByteArray()
+	dados.resize(buf.size() * 2)
+	for i in buf.size():
+		dados.encode_s16(i * 2, int(clampf(buf[i] * 1.6, -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = TAXA
+	w.stereo = false
+	w.data = dados
+	if laco:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_end = buf.size()
+	return w
+
+func _faz(nome: String, f: Callable, variacoes := 1) -> void:
+	sons[nome] = []
+	for v in variacoes:
+		var b := PackedFloat32Array()
+		f.call(b)
+		sons[nome].append(_wav(b))
+
+func _monta_sons() -> void:
+	_faz("golpe", func(b): _nota(b, 170 + rng.randf() * 70, 0.06, "square", 0.03, 80); _sopro(b, 0.04, 0.03, 1800), 4)
+	_faz("tiro", func(b): _nota(b, 620 + rng.randf() * 120, 0.07, "sine", 0.025, 380), 4)
+	for el in TOM_EL:
+		var f: float = TOM_EL[el]
+		_faz("chama_" + el, func(b): _nota(b, f, 0.16, "triangle", 0.1, f * 1.5); _nota(b, f * 2, 0.12, "sine", 0.04, 0, 0.05))
+		_faz("mare_" + el, func(b): _nota(b, f, 0.5, "sine", 0.07); _nota(b, f * 1.5, 0.6, "sine", 0.05, 0, 0.12))
+	_faz("pouso", func(b): _sopro(b, 0.12, 0.09, 260); _nota(b, 110, 0.12, "sine", 0.1, 55))
+	_faz("feitico", func(b): _nota(b, 880, 0.35, "sine", 0.08, 180); _sopro(b, 0.3, 0.05, 1200))
+	_faz("estouro", func(b): _sopro(b, 0.35, 0.16, 500); _nota(b, 150, 0.3, "sine", 0.12, 50))
+	_faz("raio", func(b): _sopro(b, 0.22, 0.18, 3200); _nota(b, 1200, 0.18, "sawtooth", 0.05, 90))
+	_faz("cura", func(b): _nota(b, 660, 0.14, "sine", 0.025, 990))
+	_faz("queda", func(b): _nota(b, 120, 0.7, "sawtooth", 0.12, 32); _nota(b, 70, 0.8, "sine", 0.2, 28); _sopro(b, 0.6, 0.2, 300))
+	_faz("nega", func(b): _nota(b, 150, 0.12, "square", 0.05, 110))
+	_faz("clique", func(b): _nota(b, 520, 0.05, "triangle", 0.05, 700))
+	_faz("tic", func(b): _nota(b, 880, 0.06, "square", 0.035))
+	_faz("vai", func(b): _nota(b, 523, 0.14, "triangle", 0.1); _nota(b, 784, 0.3, "triangle", 0.1, 0, 0.1))
+	_faz("moeda", func(b):
+		for k in 5:
+			_nota(b, 1320 + k * 90, 0.09, "triangle", 0.045, 0, k * 0.07)
+			_nota(b, 1980 + k * 120, 0.06, "sine", 0.025, 0, k * 0.07 + 0.02))
+	_faz("liga", func(b):
+		var fs := [523.0, 659.0, 784.0, 1047.0]
+		for k in 4:
+			_nota(b, fs[k], 0.4, "triangle", 0.09, 0, k * 0.09)
+			_nota(b, fs[k] * 2, 0.25, "sine", 0.03, 0, k * 0.09))
+	_faz("vitoria", func(b):
+		var fs := [392.0, 494.0, 587.0, 784.0]
+		for i in 4: _nota(b, fs[i], 0.3, "triangle", 0.1, 0, i * 0.13))
+	_faz("derrota", func(b):
+		var fs := [392.0, 330.0, 262.0, 196.0]
+		for i in 4: _nota(b, fs[i], 0.35, "triangle", 0.1, 0, i * 0.16))
+
+## Música: o mesmo laço curto do protótipo, em ré menor; mais rápido e com chimbal na maré alta.
+func _monta_musica(rapida: bool) -> AudioStreamWAV:
+	var raizes := [146.83, 130.81, 98.0, 110.0]
+	var acordes := [[0, 3, 7, 12], [0, 4, 7, 12], [0, 3, 7, 12], [0, 3, 7, 10]]
+	var arpejo := [0, 2, 1, 2, 3, 2, 1, 2]
+	var canto = [null, null, 12, null, null, 15, null, 14, null, null, 12, null, 10, null, null, null,
+		null, null, 7, null, 10, null, 12, null, null, 15, null, 14, null, 12, null, null]
+	var dur := 60.0 / (116.0 if rapida else 92.0) / 2.0
+	var b := PackedFloat32Array()
+	var total := int(32 * dur * TAXA)
+	for i in 32:
+		var compasso := (i / 8) % 4
+		var s := i % 8
+		var at := i * dur
+		var raiz: float = raizes[compasso]
+		var ac: Array = acordes[compasso]
+		_nota(b, raiz * 2 * pow(2.0, ac[arpejo[s]] / 12.0), dur * 1.6, "sine", 0.09, 0, at)
+		if s == 0 or s == 4:
+			_nota(b, raiz, dur * 3.2, "triangle", 0.13, 0, at)
+		if canto[i] != null:
+			_nota(b, 293.66 * pow(2.0, canto[i] / 12.0), dur * 2.4, "triangle", 0.06, 0, at)
+		if rapida and s % 2 == 1:
+			_sopro(b, 0.04, 0.04, 5000, at)
+	# o que passou do fim do laço volta para o começo, para emendar sem estalo
+	for i in range(total, b.size()):
+		b[i - total] += b[i]
+	b.resize(total)
+	# filtro passa-baixa suave, como o do protótipo
+	var a := 1.0 - exp(-TAU * 2400.0 / TAXA)
+	var y := 0.0
+	for i in b.size():
+		y += a * (b[i] - y)
+		b[i] = y * 0.5
+	return _wav(b, true)
+
+# ---------- uso ----------
+func toca(nome: String, el := "") -> void:
+	if audio == 0:
+		return
+	if nome == "golpe":
+		var agora := Time.get_ticks_msec()
+		if agora - ult_golpe < 70: return
+		ult_golpe = agora
+	if nome == "chama" or nome == "mare":
+		nome += "_" + (el if TOM_EL.has(el) else "agua")
+	if not sons.has(nome):
+		return
+	var lista: Array = sons[nome]
+	for t in tocadores:
+		if not t.playing:
+			t.stream = lista[rng.randi() % lista.size()]
+			t.play()
+			return
+
+## Liga, troca ou desliga a música conforme o ajuste e a fase da partida.
+func ajusta_musica(rapida: bool) -> void:
+	if audio != 2:
+		if musica.playing: musica.stop()
+		return
+	var alvo := mus_corrida if rapida else mus_calma
+	if alvo == null: return
+	if musica.stream != alvo or not musica.playing:
+		musica.stream = alvo
+		musica.play()

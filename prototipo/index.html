@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Wee Beasts</title>
+<meta name="claude:search" content="Wee Beasts é um protótipo jogável de um jogo original de arena com cartas em tempo real, em português. O jogador monta um baralho de 8 cartas entre 12 feras e feitiços elementais, gasta essência para chamá-las no seu lado de um vale e tenta derrubar os totens e o Coração do rival controlado pelo computador. Visual de vale ao anoitecer, com pedra talhada e cristais. Também chamado de jogo de torres e cartas, batalha de arena ou duelo de criaturas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<main id="jogo">
+  <aside id="guia" class="guia" aria-label="Guia do jogo"></aside>
+
+  <div id="palco"><canvas id="arena" aria-label="Arena do vale: seu lado fica embaixo, o do rival em cima"></canvas></div>
+
+  <header id="placar">
+    <div class="duelo">
+      <span class="lado voce"><span class="rot">Você</span><b id="ptsVoce">0</b></span>
+      <span id="tempo" aria-label="Tempo restante">3:00</span>
+      <span class="lado rival"><b id="ptsRival">0</b><span class="rot" id="nomeRival">Rival</span></span>
+    </div>
+    <div class="botoes">
+      <button type="button" id="btPausa" aria-label="Pausar a partida"><span class="longo">Pausa</span><span class="curto" aria-hidden="true">II</span></button>
+      <button type="button" id="btSom" aria-label="Mudar o áudio">Som</button>
+      <button type="button" id="btTela">Tela cheia</button>
+      <button type="button" id="btGuia" aria-label="Abrir o guia das feras"><span class="longo">Guia</span><span class="curto" aria-hidden="true">?</span></button>
+    </div>
+    <div class="mare" id="mare">
+      <span class="rot">Maré</span>
+      <span class="chip" id="mareChip"></span>
+      <span class="trilho"><i id="mareBarra"></i></span>
+      <span class="depois">depois <b id="mareProx"></b></span>
+    </div>
+    <p class="feed" id="feed" aria-live="polite"></p>
+  </header>
+
+  <section id="mesa" aria-label="Sua mão de cartas">
+    <div class="ess" id="ess">
+      <span class="num" id="essNum" aria-label="Essência">5</span>
+      <div class="segs" id="segs"></div>
+    </div>
+    <div class="fileira">
+      <div class="prox"><span class="rot">Próxima</span><canvas id="proxArte" width="76" height="76"></canvas><b id="proxNome"></b></div>
+      <div class="mao" id="mao"></div>
+    </div>
+    <div class="foco" id="foco"></div>
+    <div class="reacoes" id="reacoes" aria-label="Reações"></div>
+    <div class="fantasma" id="fantasma" hidden aria-hidden="true"><canvas width="120" height="120"></canvas></div>
+    <p class="teclas"><kbd>1</kbd>–<kbd>4</kbd> escolhe a carta · <kbd>clique</kbd> coloca · <kbd>botão direito</kbd> ou <kbd>Esc</kbd> cancela · <kbd>Espaço</kbd> pausa · <kbd>M</kbd> áudio · <kbd>F</kbd> tela cheia</p>
+  </section>
+</main>
+
+<div class="veu" id="veuInicio">
+  <div class="painel largo">
+    <div class="inicio">
+      <div>
+        <h1>Wee Beasts</h1>
+        <span class="selo">Protótipo 1.5</span><span class="liga" id="liga"></span>
+        <canvas id="heroi" width="720" height="260" aria-hidden="true"></canvas>
+        <div class="missoes" id="missoes"></div>
+        <p class="lema">Chame suas feras, atravesse a fenda e derrube o Coração do rival. <button type="button" class="bt sec mini" id="btComoJogar">Como jogar</button></p>
+        <fieldset class="difs" id="rivais">
+          <legend class="rot">Escolha o rival</legend>
+        </fieldset>
+        <p id="rivalInfo" class="monta-info"></p>
+
+      </div>
+      <div>
+        <h2 class="sub">Seu baralho</h2>
+        <p class="conta"><span id="montaConta"></span> <b id="moedas" class="moedas"></b></p>
+        <div class="monta" id="monta"></div>
+        <p class="monta-info" id="montaInfo">Clique numa carta para colocar ou tirar do baralho.</p>
+        <p class="monta-aviso" id="montaAviso"></p>
+        <div class="acoes">
+          <button type="button" class="bt sec mini" id="btPadrao">Baralho padrão</button>
+          <button type="button" class="bt sec mini" id="btSortear">Sortear baralho</button>
+          <button type="button" class="bt sec mini" id="btMelhorar" aria-pressed="false">Melhorar cartas</button>
+        </div>
+      </div>
+    </div>
+    <div class="acoes fixa">
+      <button type="button" class="bt" id="btComecar">Começar partida</button>
+      <span id="historico" class="rot"></span>
+      <span class="amigo">
+        <span class="rot">Com um amigo</span>
+        <button type="button" class="bt sec mini" id="btCriar">Criar sala</button>
+        <button type="button" class="bt sec mini" id="btEntrar">Entrar numa sala</button>
+        <button type="button" class="bt sec mini" id="btAbas">Duas abas neste PC</button>
+      </span>
+    </div>
+  </div>
+</div>
+
+<div class="veu" id="veuFim" hidden>
+  <div class="painel">
+    <h2 id="fimTitulo">Vitória</h2>
+    <p id="fimTexto"></p>
+    <div class="resumo">
+      <div><span class="rot">Placar</span><b id="fimPlacar">0 × 0</b></div>
+      <div><span class="rot">Duração</span><b id="fimTempo">0:00</b></div>
+      <div><span class="rot">Suas cartas</span><b id="fimCartas">0</b></div>
+      <div><span class="rot">Dano em totens</span><b id="fimDano">0</b></div>
+    </div>
+    <div class="bau" id="bauBox" hidden><canvas id="bau" width="260" height="190" aria-hidden="true"></canvas><button type="button" class="bt mini" id="btBau">Abrir baú</button></div>
+    <p id="fimTrofeus" class="trofeus"></p>
+    <p id="fimMoedas" class="moedas"></p>
+    <p id="fimDica"></p>
+    <div class="acoes">
+      <button type="button" class="bt" id="btDeNovo">Jogar de novo</button>
+      <button type="button" class="bt sec" id="btTrocar">Mudar baralho</button>
+    </div>
+  </div>
+</div>
+
+<div class="veu" id="veuPausa" hidden>
+  <div class="painel">
+    <h2 id="pausaTitulo">Partida em pausa</h2>
+    <div class="acoes">
+      <button type="button" class="bt" id="btVoltar">Voltar à partida</button>
+      <button type="button" class="bt sec" id="btRecomecar">Recomeçar</button>
+      <button type="button" class="bt sec" id="btSair">Sair da partida</button>
+    </div>
+    <label class="opcao" for="opTremor"><input type="checkbox" id="opTremor"> Tremor de tela e clarões nos golpes fortes</label>
+    <p class="atalhos"><kbd>1</kbd>–<kbd>4</kbd> escolhe a carta · <kbd>clique</kbd> coloca · <kbd>botão direito</kbd> ou <kbd>Esc</kbd> cancela · <kbd>Espaço</kbd> pausa · <kbd>M</kbd> áudio · <kbd>F</kbd> tela cheia</p>
+  </div>
+</div>
+
+<div class="veu" id="veuSala" hidden>
+  <div class="painel">
+    <h2 id="salaTitulo">Jogar com um amigo</h2>
+    <p id="salaTexto"></p>
+    <label class="apelido" for="apelido"><span class="rot">Seu nome no jogo</span><input id="apelido" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Como o amigo vai ver você"></label>
+    <div class="sala">
+      <div id="salaGrupoMeu">
+        <label class="rot" for="salaMeu" id="salaRotMeu"></label>
+        <textarea id="salaMeu" rows="3" readonly spellcheck="false"></textarea>
+        <button type="button" class="bt sec mini" id="btSalaCopiar">Copiar</button>
+      </div>
+      <div id="salaGrupoDele">
+        <label class="rot" for="salaDele" id="salaRotDele"></label>
+        <textarea id="salaDele" rows="3" spellcheck="false" autocomplete="off"></textarea>
+        <button type="button" class="bt sec mini" id="btSalaUsar">Ligar</button>
+      </div>
+    </div>
+    <p id="salaEstado" class="monta-info" role="status"></p>
+    <div class="acoes">
+      <button type="button" class="bt sec" id="btSalaFechar">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<div class="veu" id="veuGuia" hidden>
+  <div class="painel guia">
+    <div id="guiaCorpo"></div>
+    <div class="acoes fixa">
+      <button type="button" class="bt" id="btFecharGuia">Fechar o guia</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/dados.js"></script>
+<script src="js/som.js"></script>
+<script src="js/desenho.js"></script>
+<script src="js/ia.js"></script>
+<script src="js/jogo.js"></script>
+<script src="js/rede.js"></script>
+<script src="js/interface.js"></script>
+</body>
+</html>
