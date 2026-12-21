@@ -13,3 +13,9 @@ Para pôr uma fera da reserva no jogo: copie `reserva/<k>.png`, `<k>_pisca.png` 
 `criaturas.py` (Blender 5.2) modela as 20 criaturas do jogo com formas simples e sombreado de desenho; gera frente, `_pisca` e `_costas` em 512 px:
 `blender -b --factory-startup -P ferramentas/criaturas.py -- <saida> [chave1,chave2]`
 Retrato das cartas (perspectiva, de perto): `VISTAS=retrato blender ... -- <pasta_retratos>`; depois `converte_feras.gd` (feras do jogo) e `cartas.gd` com essa pasta.
+
+## Artes das cartas, logo e ícone (21/12)
+
+- **Cartas:** ilustração pintada gerada de graça com FLUX.1-schnell (Space do Hugging Face), usando o token do Junior guardado na variável de usuário `HF_TOKEN` (nunca no repositório). Molde: criatura original + cenário do elemento, "no text, no signature". A imagem 1024 é cortada nas bordas (some a assinatura falsa dos cantos) e reduzida a 512 em `godot/arte/cartas/<chave>.png`. A conta grátis gera umas 8 por dia.
+- **Logo:** `godot --path godot -s res://testes/monta_logo.gd -- <saida.png>` (com janela, não headless) monta o nome com as feras atuais atrás.
+- **Ícones:** `godot --headless --path godot -s res://testes/monta_icone.gd -- <arte.png> <x> <y> <lado>` recorta a arte e grava todos os `arte/marca/icone_*.png` e os do Android.
