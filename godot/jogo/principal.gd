@@ -606,7 +606,7 @@ func escreve(s: String, centro: Vector2, tam: int, cor: Color, contorno := true,
 	var pos := centro + Vector2(-w / 2, tam * 0.35)
 	if contorno:
 		draw_string_outline(fonte, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(3, tam / 7), Color(0.05, 0.07, 0.07, cor.a * 0.85))
-	draw_string(fonte_texto, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+	draw_string(fonte, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
 
 func elipse(c: Vector2, rx: float, ry: float, cor: Color, borda := -1.0, tracejada := false) -> void:
 	var pts := PackedVector2Array()
@@ -668,29 +668,109 @@ func carta_oct(chave: String, r: Rect2, mod: Color, metal: Color) -> void:
 	var dentro2 := oct(a.grow(1.5), k * 0.72 + 0.6); dentro2.append(dentro2[0])
 	draw_polyline(dentro2, Color(metal.darkened(0.45), 0.9), 1.2, true)
 
-## carta da mão e do baralho: formato chanfrado, moldura de metal na cor do elemento e gema do custo saindo do canto
-func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := false) -> void:
+## tipo da carta, escrito na placa: tirado das regras de cada uma
+func tipo_carta(c: Dictionary) -> String:
+	if c.get("feitico", false): return "Feitiço"
+	if c.get("gera", "") != "": return "Invocação"
+	if c.get("predio", false): return "Construção"
+	if c.get("voa", false): return "Aéreo"
+	if c.get("cura", 0) > 0: return "Suporte"
+	if c.get("soEstr", false): return "Derruba torres"
+	if int(c.get("qtd", 1)) > 1: return "Bando"
+	if float(c.get("hp", 0)) >= 1400: return "Tanque"
+	if c.get("proj", false): return "À distância"
+	return "Corpo a corpo"
+
+## hexágono em pé (gema do custo)
+func hexa(c: Vector2, r: float) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in 6:
+		var a := PI / 6 + TAU * i / 6.0
+		p.append(c + Vector2(cos(a), sin(a)) * r)
+	return p
+
+## carta ilustrada: moldura ornamentada na cor do elemento com friso dourado, gema hexagonal do custo
+## no canto e placa embaixo com o nome e o tipo
+func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := true) -> void:
 	var c := D.carta(chave)
-	var cor_el: Color = D.COR[c.el]
-	var metal := Color("#9aa3ab").lerp(cor_el, 0.38)
-	if escolhida: metal = Color("#f2d27a")
-	if not pode: metal = metal.darkened(0.45).lerp(Color("#5a5e64"), 0.4)
-	carta_oct(chave, r, Color.WHITE if pode else Color(0.42, 0.42, 0.46), metal)
+	var el: Color = D.COR[c.el]
+	var ouro := Color("#f2cf73") if escolhida else Color("#c9a24e")
+	var cinza := not pode
+	var banda := el.darkened(0.5)
+	if cinza:
+		el = el.lerp(Color("#666a70"), 0.7); banda = banda.lerp(Color("#2a2c30"), 0.7); ouro = ouro.lerp(Color("#7a7a7a"), 0.7)
+	var w := r.size.x
+	var k := w * 0.07
+	var bw := maxf(4.0, w * 0.05)
+	draw_colored_polygon(oct(Rect2(r.position + Vector2(0, 3), r.size), k), Color(0, 0, 0, 0.45))
+	draw_colored_polygon(oct(r, k), Color("#08090c"))
+	draw_colored_polygon(oct(r.grow(-1.5), k - 0.5), banda)
+	draw_colored_polygon(oct(Rect2(r.position + Vector2(1.5, 1.5), Vector2(w - 3, r.size.y * 0.45)), k - 0.5), banda.lightened(0.12))
+	# arte
+	var a := r.grow(-bw)
+	var tx := _t("cartas/" + chave)
+	var t := tx.get_size()
+	var lw := t.x * minf(1.0, a.size.x / a.size.y)
+	var lh := t.y * minf(1.0, a.size.y / a.size.x)
+	var src := Rect2((t.x - lw) / 2, 0, lw, lh)
+	var pts := oct(a, k * 0.55)
+	var uvs := PackedVector2Array()
+	for q in pts:
+		uvs.append(Vector2((src.position.x + (q.x - a.position.x) / a.size.x * src.size.x) / t.x, (src.position.y + (q.y - a.position.y) / a.size.y * src.size.y) / t.y))
+	draw_polygon(pts, PackedColorArray([Color.WHITE if pode else Color(0.45, 0.45, 0.5)]), uvs, tx)
+	# frisos dourados: por fora da moldura e em volta da arte
+	var f1 := oct(r.grow(-2.5), k - 1.0); f1.append(f1[0])
+	draw_polyline(f1, ouro, maxf(1.2, w * 0.012), true)
+	var f2 := pts.duplicate(); f2.append(f2[0])
+	draw_polyline(f2, Color("#08090c"), 2.0, true)
+	var f3 := oct(a.grow(1.8), k * 0.55 + 0.8); f3.append(f3[0])
+	draw_polyline(f3, ouro.darkened(0.15), maxf(1.0, w * 0.01), true)
+	# placa do nome
+	var ph := maxf(22.0, r.size.y * (0.2 if nome else 0.0))
 	if nome:
-		escreve(c.nome, Vector2(r.get_center().x, r.end.y - r.size.x * 0.17), clampi(int(r.size.x / 7.6), 10, 15), Color.WHITE if pode else Color(1, 1, 1, 0.55))
-	# gema do custo, por cima do canto de cima à esquerda
-	var s := clampf(r.size.x / 95.0, 0.75, 1.3)
-	var g := r.position + Vector2(8, 8) * s
-	var gema := PackedVector2Array()
-	for v in [Vector2(0, -15), Vector2(13, -4), Vector2(8, 13), Vector2(-8, 13), Vector2(-13, -4)]:
-		gema.append(g + v * s)
-	draw_colored_polygon(gema, Color("#8a55e8") if pode else Color("#3a2f4a"))
-	draw_colored_polygon(PackedVector2Array([gema[0], gema[1], g, gema[4]]), Color(1, 1, 1, 0.28 if pode else 0.08))
-	draw_colored_polygon(PackedVector2Array([g, gema[2], gema[3]]), Color(0, 0, 0, 0.18))
-	gema.append(gema[0])
-	draw_polyline(gema, Color("#0a0f10"), 3.0, true)
-	draw_polyline(gema, Color(1, 1, 1, 0.6), 1.0, true)
-	escreve(str(int(c.custo)), g + Vector2(0, 1) * s, roundi(18 * s), Color.WHITE)
+		var pl := Rect2(r.position.x + w * 0.035, r.end.y - ph - w * 0.035, w * 0.93, ph)
+		var pp := oct(pl, ph * 0.22)
+		draw_colored_polygon(pp, Color("#121318"))
+		draw_colored_polygon(oct(Rect2(pl.position, Vector2(pl.size.x, pl.size.y * 0.5)), ph * 0.22), Color(el.darkened(0.55), 0.9))
+		pp.append(pp[0])
+		draw_polyline(pp, el.darkened(0.1), maxf(1.5, w * 0.018), true)
+		var pi := oct(pl.grow(-2.5), ph * 0.18); pi.append(pi[0])
+		draw_polyline(pi, Color(ouro, 0.8), 1.0, true)
+		# losango no alto da placa
+		var lz := Vector2(pl.get_center().x, pl.position.y)
+		var ls := maxf(4.0, w * 0.045)
+		var los := PackedVector2Array([lz + Vector2(0, -ls), lz + Vector2(ls, 0), lz + Vector2(0, ls), lz + Vector2(-ls, 0)])
+		draw_colored_polygon(los, el.lightened(0.2))
+		los.append(los[0]); draw_polyline(los, ouro, 1.2, true)
+		var nm: String = c.nome.to_upper()
+		var tipo := tipo_carta(c).to_upper()
+		var cabe_tipo := ph >= 26
+		var tam := clampi(int(minf(ph * (0.42 if cabe_tipo else 0.55), pl.size.x / maxf(5.0, nm.length()) * 1.45)), 9, 30)
+		var cy := pl.position.y + ph * (0.4 if cabe_tipo else 0.52)
+		var cor_txt := Color("#fff1d0") if pode else Color(1, 1, 1, 0.6)
+		escreve(nm, Vector2(pl.get_center().x, cy), tam, cor_txt)
+		if cabe_tipo:
+			var tt := clampi(int(ph * 0.2), 7, 14)
+			var ty := pl.position.y + ph * 0.76
+			escreve(tipo, Vector2(pl.get_center().x, ty), tt, Color(ouro.lightened(0.3), 0.95), false)
+			var tw := fonte.get_string_size(tipo, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tt * 1.12)).x / 2 + 6
+			var ll := minf(w * 0.12, pl.size.x / 2 - tw - 6)
+			if ll > 3:
+				draw_line(Vector2(pl.get_center().x - tw - ll, ty), Vector2(pl.get_center().x - tw, ty), Color(ouro, 0.7), 1.0)
+				draw_line(Vector2(pl.get_center().x + tw, ty), Vector2(pl.get_center().x + tw + ll, ty), Color(ouro, 0.7), 1.0)
+	# gema do custo: hexágono na cor do elemento, saindo do canto
+	var gr := clampf(w * 0.15, 11.0, 26.0)
+	var g := r.position + Vector2(gr * 0.95, gr * 0.98)
+	var gc := el if pode else Color("#3a3c44")
+	var hx := hexa(g, gr)
+	draw_colored_polygon(hexa(g + Vector2(0, 2), gr + 2), Color(0, 0, 0, 0.5))
+	draw_colored_polygon(hx, gc.darkened(0.25))
+	draw_colored_polygon(hexa(g, gr * 0.78), gc)
+	draw_colored_polygon(PackedVector2Array([hx[3], hx[4], hx[5], g]), Color(1, 1, 1, 0.22))
+	hx.append(hx[0])
+	draw_polyline(hx, Color("#08090c"), 3.0, true)
+	draw_polyline(hx, Color(1, 1, 1, 0.75), 1.2, true)
+	escreve(str(int(c.custo)), g + Vector2(0, 1), roundi(gr * 1.15), Color.WHITE)
 
 func caixa(r: Rect2, fundo: Color, borda := Color(1, 1, 1, 0.18), larg := 2, raio := 10, sombra := true) -> void:
 	var sb := StyleBoxFlat.new()
@@ -1434,7 +1514,7 @@ func desenha_baralho(vs: Vector2) -> void:
 	var cols := 5
 	var pad := 10.0
 	var w := (vs.x - pad * (cols + 1)) / cols
-	var h := w * 1.3
+	var h := w * 1.42
 	for i in todas.size():
 		var k: String = todas[i]
 		var c := D.carta(k)
@@ -1442,7 +1522,7 @@ func desenha_baralho(vs: Vector2) -> void:
 		var dentro: bool = perfil.baralho.has(k)
 		var livre: bool = perfil.liberada(k)
 		var nv: int = perfil.nivel(k)
-		carta_mao(k, r, livre, dentro, true)
+		carta_mao(k, r, livre, dentro)
 		if not livre:
 			var cad := r.get_center() + Vector2(0, -10)
 			draw_rect(Rect2(cad + Vector2(-11, -2), Vector2(22, 17)), Color("#ffd54f"))
@@ -1451,11 +1531,11 @@ func desenha_baralho(vs: Vector2) -> void:
 		elif modo_melhora:
 			var custo: int = perfil.custo_nivel(k)
 			var cor := Color("#9dffb0") if custo >= 0 and perfil.moedas >= custo else Color("#ff8a80")
-			escreve("máx" if custo < 0 else "◆ " + str(custo), Vector2(r.get_center().x, r.end.y - 30), 14, cor)
+			escreve("máx" if custo < 0 else "◆ " + str(custo), r.get_center() + Vector2(0, 10), 15, cor)
 		if nv > 1:
 			escreve("★".repeat(nv - 1), Vector2(r.end.x - 8 - (nv - 1) * 5, r.position.y + 12), 12, Color("#ffd54f"))
 		if dentro and not modo_melhora:
-			escreve("✓", Vector2(r.end.x - 12, r.end.y - 30), 18, Color("#9dffb0"))
+			escreve("✓", Vector2(r.end.x - 13, r.position.y + 30), 18, Color("#9dffb0"))
 		if r.has_point(mouse): foco_k = k
 		botoes.append({"r": r, "f": ficha_baralho.bind(k)})
 	var linhas := ceili(todas.size() / float(cols))
