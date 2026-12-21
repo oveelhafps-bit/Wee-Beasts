@@ -1035,16 +1035,11 @@ func desenha_menu(vs: Vector2) -> void:
 	var r: Dictionary = D.RIVAIS[rival_i]
 	draw_texture_rect(_t("fundos/" + r.tema), Rect2(Vector2.ZERO, vs), false, Color(0.55, 0.55, 0.55))
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.03, 0.05, 0.05, 0.45))
-	escreve("Wee Beasts", Vector2(vs.x / 2, vs.y * 0.08), 60, Color("#f6e9bd"), true, true)
-	escreve("Chame suas feras, atravesse a fenda e derrube o Coração do rival.", Vector2(vs.x / 2, vs.y * 0.08 + 48), 16, Color(0.89, 0.94, 0.9, 0.85), false)
-	# feras de enfeite
-	var enfeite := ["javabrasa", "coralina", "cascudo", "faiscol", "orvalha"]
-	for i in enfeite.size():
-		var x := vs.x * (0.14 + i * 0.18)
-		var y := vs.y * 0.22 + sin(tv * 2 + i) * 6
-		draw_set_transform(Vector2(x, y), 0, Vector2(0.5, 0.5))
-		draw_texture(_t("feras/" + enfeite[i]), Vector2(-128, -160))
-		draw_set_transform(Vector2.ZERO)
+	# a logo, balançando de leve
+	var lg := _t("marca/logo")
+	var lh := minf(vs.y * 0.26, vs.x * 0.96 * lg.get_height() / lg.get_width())
+	var lwid := lh * lg.get_width() / lg.get_height()
+	draw_texture_rect(lg, Rect2(Vector2((vs.x - lwid) / 2, 8 + sin(tv * 1.6) * 4), Vector2(lwid, lh)), false)
 	# liga, troféus e moedas
 	var liga: Array = perfil.LIGAS[perfil.liga_de(perfil.trofeus)]
 	var linha := "▲ %d troféus · Liga %s     ◆ %d moedas" % [perfil.trofeus, liga[1], perfil.moedas]

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Marca</title>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@800&family=Grenze+Gotisch:wght@900&display=swap" rel="stylesheet">
+<style>body{background:#334;margin:0;padding:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}canvas{background:repeating-conic-gradient(#444 0 25%,#555 0 50%) 0 0/20px 20px;max-width:46vw}</style>
+</head><body>
+<canvas id="arena" width="2" height="2" style="display:none"></canvas>
+<canvas id="logo" width="1600" height="820"></canvas>
+<canvas id="icone" width="1024" height="1024"></canvas>
+<canvas id="frente" width="432" height="432"></canvas>
+<canvas id="fundo_ic" width="432" height="432"></canvas>
+<script src="js/dados.js"></script>
+<script src="js/desenho.js"></script>
+<script>
+'use strict';
+// Logo e ícone do Wee Beasts, desenhados com as mesmas funções das feras do jogo.
+function fera(g, k, x, y, alt, t, vira) {
+  const r = CARTAS[k].r;
+  g.save(); g.translate(x, y); const s = alt / (r * 2.6); g.scale(vira ? -s : s, s);
+  DES[k](g, r * 1.38, { t: t || 0.4, f: 3 }); g.restore();
+}
+function sombra(g, x, y, w, h, a) { g.save(); g.fillStyle = 'rgba(4,12,12,' + a + ')'; g.beginPath(); g.ellipse(x, y, w, h, 0, 0, 6.3); g.fill(); g.restore(); }
+
+function titulo(g, cx, cy, tam) {
+  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.font = '900 ' + tam + 'px "Grenze Gotisch"';
+  const s = 'Wee Beasts';
+  // bloco de profundidade
+  for (let i = 14; i > 0; i--) { g.fillStyle = i > 10 ? '#0b1412' : '#5a2a12'; g.fillText(s, cx, cy + i * tam / 110); }
+  g.strokeStyle = '#0b1412'; g.lineWidth = tam * 0.11; g.strokeText(s, cx, cy + tam * 0.13);
+  g.strokeStyle = '#0b1412'; g.lineWidth = tam * 0.11; g.strokeText(s, cx, cy);
+  const gr = g.createLinearGradient(0, cy - tam * 0.45, 0, cy + tam * 0.4);
+  gr.addColorStop(0, '#fff6cf'); gr.addColorStop(0.45, '#ffd76a'); gr.addColorStop(0.75, '#ff9f3d'); gr.addColorStop(1, '#e2552e');
+  g.fillStyle = gr; g.fillText(s, cx, cy);
+  // brilho em cima das letras
+  g.save(); g.beginPath(); g.rect(0, cy - tam, g.canvas.width, tam * 0.78); g.clip();
+  g.globalCompositeOperation = 'source-atop'; g.restore();
+  g.lineWidth = tam * 0.025; g.strokeStyle = 'rgba(255,255,240,.55)'; g.save(); g.translate(0, -tam * 0.03); g.beginPath(); g.restore();
+  g.restore();
+}
+
+function logo() {
+  const c = $('logo'), g = c.getContext('2d'), w = c.width, h = c.height;
+  g.clearRect(0, 0, w, h);
+  // brilho do Coração atrás de tudo
+  const gl = g.createRadialGradient(w / 2, h * 0.42, 20, w / 2, h * 0.42, w * 0.42);
+  gl.addColorStop(0, 'rgba(150,230,255,.45)'); gl.addColorStop(1, 'rgba(150,230,255,0)');
+  g.fillStyle = gl; g.fillRect(0, 0, w, h);
+  // feras espiando por trás do nome
+  fera(g, 'zunivolt', w * 0.63, h * 0.215, 150, 1.1, true);
+  fera(g, 'javabrasa', w * 0.15, h * 0.44, 300, 0.4);
+  fera(g, 'coralina', w * 0.85, h * 0.47, 240, 0.7, true);
+  fera(g, 'cogumago', w * 0.4, h * 0.25, 220, 0.9);
+  titulo(g, w / 2, h * 0.6, 300);
+  // faixa embaixo
+  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fy = h * 0.86, fw = 760, fh = 78;
+  g.fillStyle = '#0b1412'; g.beginPath(); g.roundRect(w / 2 - fw / 2 - 6, fy - fh / 2 - 6, fw + 12, fh + 12, 22); g.fill();
+  const fg = g.createLinearGradient(0, fy - fh / 2, 0, fy + fh / 2); fg.addColorStop(0, '#7b4fd0'); fg.addColorStop(1, '#4a2b8f');
+  g.fillStyle = fg; g.beginPath(); g.roundRect(w / 2 - fw / 2, fy - fh / 2, fw, fh, 18); g.fill();
+  g.font = '800 44px "Alegreya Sans"'; g.fillStyle = '#f3ecff'; g.fillText('ARENA DE FERAS E CARTAS', w / 2, fy + 2);
+  g.restore();
+}
+
+function fundoIcone(g, n, cantos) {
+  g.save();
+  if (cantos) { g.beginPath(); g.roundRect(0, 0, n, n, n * 0.22); g.clip(); }
+  const gr = g.createRadialGradient(n / 2, n * 0.42, n * 0.05, n / 2, n * 0.5, n * 0.75);
+  gr.addColorStop(0, '#2f7a63'); gr.addColorStop(0.6, '#173f38'); gr.addColorStop(1, '#0b1a18');
+  g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  // a fenda brilhando atravessando o fundo
+  g.save(); g.translate(n / 2, n * 0.7); g.rotate(-0.18);
+  const fg = g.createLinearGradient(0, -n * 0.08, 0, n * 0.08);
+  fg.addColorStop(0, 'rgba(120,220,255,0)'); fg.addColorStop(0.5, 'rgba(140,230,255,.55)'); fg.addColorStop(1, 'rgba(120,220,255,0)');
+  g.fillStyle = fg; g.fillRect(-n, -n * 0.08, n * 2, n * 0.16);
+  g.fillStyle = '#06100f'; g.beginPath(); g.moveTo(-n, -n * 0.025);
+  for (let i = 0; i <= 12; i++) g.lineTo(-n + i * n / 6, (i % 2 ? -1 : 1) * n * 0.022);
+  for (let i = 12; i >= 0; i--) g.lineTo(-n + i * n / 6, n * 0.03 + (i % 2 ? 1 : -1) * n * 0.012);
+  g.fill(); g.restore();
+  // pontinhos de luz
+  for (let i = 0; i < 26; i++) { const x = (i * 0.618 % 1) * n, y = ((i * 0.377 + 0.1) % 1) * n; g.fillStyle = 'rgba(220,255,210,' + (0.15 + (i % 3) * 0.1) + ')'; g.beginPath(); g.arc(x, y, n * (0.004 + (i % 3) * 0.002), 0, 6.3); g.fill(); }
+  g.restore();
+}
+
+function icone() {
+  const c = $('icone'), g = c.getContext('2d'), n = c.width;
+  g.clearRect(0, 0, n, n);
+  fundoIcone(g, n, true);
+  g.save(); g.beginPath(); g.roundRect(0, 0, n, n, n * 0.22); g.clip();
+  sombra(g, n * 0.5, n * 0.85, n * 0.26, n * 0.05, 0.45);
+  fera(g, 'javabrasa', n * 0.5, n * 0.57, n * 0.66, 0.4);
+  g.restore();
+  // moldura dourada
+  g.save(); g.lineWidth = n * 0.03; const bg = g.createLinearGradient(0, 0, 0, n); bg.addColorStop(0, '#ffe7a0'); bg.addColorStop(1, '#c9822e');
+  g.strokeStyle = bg; g.beginPath(); g.roundRect(n * 0.015, n * 0.015, n * 0.97, n * 0.97, n * 0.21); g.stroke(); g.restore();
+}
+
+// Android: o sistema recorta o ícone em círculo/gota; a fera fica nos 66% do meio
+function adaptativo() {
+  const f = $('frente').getContext('2d'), n = 432;
+  f.clearRect(0, 0, n, n); sombra(f, n * 0.5, n * 0.7, n * 0.2, n * 0.04, 0.45); fera(f, 'javabrasa', n * 0.5, n * 0.5, n * 0.52, 0.4);
+  const b = $('fundo_ic').getContext('2d'); fundoIcone(b, n, false);
+}
+
+async function salva(id, nome, tam) {
+  let c = $(id);
+  if (tam && tam !== c.width) { const d = document.createElement('canvas'); d.width = d.height = tam; const g = d.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, tam, tam); c = d; }
+  const r = await fetch('/salva?n=' + nome, { method: 'POST', body: c.toDataURL('image/png') });
+  return nome + ' ' + r.status;
+}
+
+document.fonts.load('900 300px "Grenze Gotisch"').then(() => document.fonts.load('800 44px "Alegreya Sans"')).then(async () => {
+  while (!(FOTO.javabrasa && FOTO.coralina && FOTO.cascudo)) await new Promise(r => setTimeout(r, 100));
+  logo(); icone(); adaptativo(); document.title = 'pronto';
+});
+window.salvaTudo = async () => Promise.all([
+  salva('logo', 'marca/logo.png'), salva('icone', 'marca/icone_1024.png'), salva('icone', 'marca/icone_512.png', 512),
+  salva('icone', 'marca/icone_192.png', 192), salva('icone', 'marca/icone_180.png', 180), salva('icone', 'marca/icone_144.png', 144),
+  salva('frente', 'marca/android_frente.png'), salva('fundo_ic', 'marca/android_fundo.png')]);
+</script></body></html>
