@@ -69,6 +69,12 @@ const _CARTAS := {
 		"papel": "Construção que atira", "desc": "Forno de pedra que cospe brasas em área nas feras de chão, por 30 segundos."},
 	"maremoto": {"nome": "Maremoto", "el": "agua", "custo": 4, "feitico": true, "qtd": 1, "liga": 3, "raio": 2.8, "dano": 260, "empurra": 2.4,
 		"papel": "Feitiço que empurra", "desc": "Onda que fere e empurra as feras de chão para trás."},
+	"cogulinhos": {"nome": "Cogulinhos", "el": "planta", "custo": 2, "qtd": 2, "liga": 1, "hp": 210, "dano": 52, "cad": 1.1, "alc": 0.3, "vel": 1.3, "r": 0.34,
+		"papel": "Dupla barata", "desc": "Dois cogumelinhos que correm juntos e mordem rápido."},
+	"dentuco": {"nome": "Dentuço", "el": "pedra", "custo": 3, "qtd": 1, "liga": 2, "hp": 520, "dano": 118, "cad": 1.2, "alc": 0.3, "vel": 1.5, "r": 0.45,
+		"papel": "Mordedor veloz", "desc": "Corre de boca aberta e morde forte o que estiver na frente."},
+	"nevasco": {"nome": "Nevasco", "el": "agua", "custo": 5, "qtd": 1, "liga": 4, "hp": 1500, "dano": 92, "cad": 1.6, "alc": 0.3, "vel": 0.85, "r": 0.72, "areaCorpo": 1.0,
+		"papel": "Gigante de gelo", "desc": "Bola de pelo gelada e lenta: aguenta muito e bate em todos em volta."},
 	# feras que só nascem de outras cartas; não entram no baralho
 	"bolhinha": {"nome": "Bolhinha", "el": "agua", "custo": 1, "qtd": 1, "hp": 200, "dano": 38, "cad": 1.0, "alc": 0.25, "vel": 1.3, "r": 0.32, "ficha": true},
 	"zangao": {"nome": "Zangão", "el": "eletrico", "custo": 1, "qtd": 1, "hp": 100, "dano": 32, "cad": 0.8, "alc": 0.4, "vel": 1.9, "r": 0.26, "voa": true, "ar": true, "ficha": true},
