@@ -54,6 +54,8 @@ var menu_reacao := false
 var foco_k := ""              # carta mostrada no guia da tela de baralho
 const REACOES := ["Boa jogada!", "Uau!", "Haha!", "Grrr!"]
 const FORMA := {"fogo": "chama", "agua": "gota", "planta": "folha", "eletrico": "raio", "pedra": "lasca"}
+var dicas := {}               # dicas já mostradas nesta partida
+var vibra_cd := 0.0
 var toque := false            # último clique veio de dedo na tela (o Godot transforma toque em mouse)
 
 var versao := "Versão de teste"   # o GitHub grava o número da construção em versao.txt
@@ -101,6 +103,7 @@ func comeca() -> void:
 	p = Partida.new({"rival": r, "semente": randi(), "baralhos": [perfil.baralho.duplicate(), r.baralho.duplicate()], "niveis": perfil.todos_niveis()})
 	tela = "partida"
 	premio = {}; bau = {}; ultimo_tic = 99
+	dicas = {}
 	contagem = 3.0; vai = 0.0; baloes = [{}, {}]; menu_reacao = false; reacao_cd = 0.0
 	som.toca("tic")
 	acum = 0.0; pausa = false; sel = -1; arrasta = false
@@ -122,7 +125,7 @@ func _process(delta: float) -> void:
 			var antes := ceili(contagem)
 			contagem -= delta
 			if contagem <= 0:
-				contagem = 0.0; vai = 0.7; som.toca("vai")
+				contagem = 0.0; vai = 0.7; som.toca("vai"); dica("inicio")
 			elif ceili(contagem) != antes: som.toca("tic")
 		else: acum += delta
 		while acum >= D.PASSO and p.fim == null:
@@ -132,6 +135,7 @@ func _process(delta: float) -> void:
 		if p.fim != null:
 			tela = "fim"
 			sel = -1
+			if not perfil.tutor: perfil.tutor = true
 			premio = perfil.encerra(p)
 			if premio.bau > 0: bau = {"fase": "fechado", "valor": premio.bau, "t0": 0.0}
 			som.toca("vitoria" if p.fim.vencedor == 0 else "derrota")
@@ -151,6 +155,9 @@ func _process(delta: float) -> void:
 
 ## Botão voltar do Android: pausa a partida ou volta ao menu, em vez de fechar o jogo.
 func _notification(what: int) -> void:
+	# saiu do app ou da aba no meio da partida: pausa sozinho
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		if tela == "partida" and p != null and p.fim == null and not OS.has_feature("editor") and not "teste" in OS.get_cmdline_user_args(): pausa = true
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if tela == "partida": pausa = not pausa
 		elif tela == "baralho" or tela == "fim": vai_menu()
@@ -178,6 +185,7 @@ func le_eventos() -> void:
 					recuo[a.id] = (recuo.get(a.id, Vector2.ZERO) + d * 0.13).clamp(Vector2(-0.25, -0.25), Vector2(0.25, 0.25))
 				if e.forte and forte_cd.get(a.id, 0.0) <= 0:
 					texto(a.x, a.y - a.r - 0.7, "Forte!", D.COR[e.el], 0.62)
+					if a.lado == 1: dica("forte", e.el, a.el)
 					forte_cd[a.id] = 1.0
 			"morte":
 				var a: Dictionary = e.alvo
@@ -239,6 +247,7 @@ func le_eventos() -> void:
 			"mare":
 				anel(9, 16, 0.3, 5, D.COR[e.el], 0.9)
 				texto(9, 14.2, "Maré de " + D.EL[e.el], D.COR[e.el], 0.8)
+				dica("mare", e.el)
 			"fase":
 				if e.fase == "alta": avisa("Maré alta", "Essência em dobro e ponte de raízes no meio", 3.4)
 				else: avisa("Último fôlego", "Quem derrubar um totem primeiro vence", 3.4)
@@ -273,6 +282,39 @@ func cor_el(el: String, lado: int) -> Color:
 
 func treme(q: float) -> void:
 	trauma = minf(1.0, trauma + q)
+	# celular: um toque de vibração nos impactos grandes (totem caindo, golpe pesado)
+	if q >= 0.3 and vibra_cd <= 0 and perfil.audio != 0:
+		Input.vibrate_handheld(int(25 + q * 45))
+		vibra_cd = 0.25
+
+## Dicas da primeira partida, como no protótipo; cada uma aparece uma vez só.
+func dica(chave: String, a := "", b := "") -> void:
+	if perfil.tutor or dicas.has(chave): return
+	dicas[chave] = true
+	var v := "Toque" if toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else "Clique"
+	match chave:
+		"inicio": avisa("Escolha uma carta", "Toque numa carta da sua mão" if v == "Toque" else "Clique nela ou aperte de 1 a 4", 7)
+		"escolheu": avisa("Agora o lugar", v + " no seu lado do vale, a parte de baixo", 7)
+		"jogou": avisa("A essência enche sozinha", "Guarde um pouco para se defender", 4)
+		"mare": avisa("Maré de " + D.EL[a], "Feras de " + D.EL[a] + " ficam mais rápidas e fortes", 4)
+		"forte": avisa(D.EL[a] + " bate forte em " + D.EL[b], "É a roda dos elementos: veja no guia das cartas", 4)
+
+## Conselho de uma linha na derrota, olhando o que aconteceu na partida.
+func dica_fim() -> String:
+	var st: Dictionary = p.stats
+	if st.cartas[0] < st.cartas[1] * 0.75:
+		return "O rival jogou %d cartas e você %d. Essência parada no 10 é essência perdida." % [st.cartas[1], st.cartas[0]]
+	var dele_voa := false
+	for k in p.baralhos[1]:
+		if D.carta(k).voa or D.carta(k).gera != "": dele_voa = true
+	var meu_ar := false
+	for k in p.baralhos[0]:
+		if D.carta(k).ar: meu_ar = true
+	if dele_voa and not meu_ar:
+		return "O rival tinha voadores e seu baralho não acerta o ar. Leve a Coralina, a Orvalha, o Zunivolt ou o Espinheiro."
+	if st.dano_estr[0] < 400:
+		return "Quase nenhum dano chegou aos totens. Ponha um tanque na frente e uma atiradora atrás."
+	return "Olhe a maré no placar: a fera do elemento da vez anda e bate mais."
 
 func anel(x: float, y: float, r0: float, r1: float, cor: Color, dur: float) -> void:
 	fx.append({"tipo": "anel", "x": x, "y": y, "r0": r0, "r1": r1, "cor": cor, "t": dur, "max": dur})
@@ -321,6 +363,7 @@ func efeitos(dt: float) -> void:
 		for k in dic.keys():
 			dic[k] -= dt
 	vai = maxf(0.0, vai - dt)
+	vibra_cd -= dt
 	reacao_cd -= dt
 	for b in baloes:
 		if not b.is_empty(): b.t -= dt
@@ -487,6 +530,7 @@ func escolhe(i: int) -> void:
 	if pausa or p == null or p.fim != null:
 		return
 	sel = -1 if sel == i else i
+	if sel >= 0: dica("escolheu")
 
 func solta(pos: Vector2) -> void:
 	if contagem > 0: return
@@ -499,6 +543,7 @@ func solta(pos: Vector2) -> void:
 		texto(w.x, w.y, "Aqui não", Color("#ff8a80"), 0.55); som.toca("nega"); return
 	p.joga_carta(0, sel, w.x, w.y)
 	le_eventos()
+	dica("jogou")
 	sel = -1
 
 # ---------- desenho ----------
@@ -1178,6 +1223,8 @@ func desenha_fim(vs: Vector2) -> void:
 			escreve("Fera nova liberada: " + ", ".join(premio.novas) + "!", Vector2(vs.x / 2, ly), 18, Color("#9dffb0")); ly += 26
 		for m in premio.cumpridas:
 			escreve("Missão cumprida: " + m + " (+%d)" % perfil.MISSAO_PREMIO, Vector2(vs.x / 2, ly), 16, Color("#9dffb0")); ly += 24
+	if v != 0:
+		draw_multiline_string(fonte_texto, Vector2(30, ly + 14), dica_fim(), HORIZONTAL_ALIGNMENT_CENTER, vs.x - 60, 18, 3, Color(0.89, 0.94, 0.9, 0.85))
 		if premio.liberou != "":
 			escreve("Rival liberado: " + premio.liberou, Vector2(vs.x / 2, ly), 16, Color("#f6e9bd")); ly += 24
 	# baú da vitória

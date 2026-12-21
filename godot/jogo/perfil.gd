@@ -26,6 +26,8 @@ var missoes = null              # {dia, lista: [{k, el, prog, ok}]}
 var trofeus := 0
 var liga_max := 0
 
+var tutor := false             # já viu as dicas da primeira partida
+
 func carrega() -> void:
 	if not FileAccess.file_exists(ARQUIVO):
 		return
@@ -38,6 +40,7 @@ func carrega() -> void:
 	audio = clampi(int(s.get("audio", 2)), 0, 2)
 	v = int(s.get("v", 0)); d = int(s.get("d", 0)); e = int(s.get("e", 0)); seq = int(s.get("seq", 0))
 	moedas = maxi(0, int(s.get("moedas", 0)))
+	tutor = bool(s.get("tutor", false))
 	niveis = s.get("niveis", {}) if s.get("niveis") is Dictionary else {}
 	trofeus = maxi(0, int(s.get("trofeus", 0)))
 	liga_max = clampi(int(s.get("ligaMax", 0)), 0, LIGAS.size() - 1)
@@ -54,7 +57,7 @@ func carrega() -> void:
 func salva() -> void:
 	var f := FileAccess.open(ARQUIVO, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"rival": rival, "venceu": venceu, "audio": audio, "v": v, "d": d, "e": e, "seq": seq,
-		"baralho": baralho, "moedas": moedas, "niveis": niveis, "missoes": missoes, "trofeus": trofeus, "ligaMax": liga_max}))
+		"baralho": baralho, "moedas": moedas, "niveis": niveis, "missoes": missoes, "trofeus": trofeus, "ligaMax": liga_max, "tutor": tutor}))
 
 # ---------- rivais, cartas e níveis ----------
 func indice_rival(id: String) -> int:
