@@ -61,6 +61,8 @@ var dicas := {}               # dicas já mostradas nesta partida
 var vibra_cd := 0.0
 var pronta := [false, false, false, false]   # a carta já tinha essência no quadro anterior
 var brilho := [0.0, 0.0, 0.0, 0.0]          # pulso quando a carta acaba de ficar pronta
+var mao_r := [Rect2(), Rect2(), Rect2(), Rect2()]   # onde cada carta da mão foi desenhada
+var voos: Array = []                         # cartas jogadas voando da mão até o vale
 var toque := false            # último clique veio de dedo na tela (o Godot transforma toque em mouse)
 
 var versao := "Versão de teste"   # o GitHub grava o número da construção em versao.txt
@@ -108,7 +110,7 @@ func comeca() -> void:
 	perfil.salva()
 	p = Partida.new({"rival": r, "semente": randi(), "baralhos": [perfil.baralho.duplicate(), r.baralho.duplicate()], "niveis": perfil.todos_niveis()})
 	tela = "partida"
-	premio = {}; bau = {}; ultimo_tic = 99
+	premio = {}; bau = {}; ultimo_tic = 99; voos.clear()
 	dicas = {}
 	contagem = 3.0; vai = 0.0; baloes = [{}, {}]; menu_reacao = false; reacao_cd = 0.0
 	som.toca("tic")
@@ -372,6 +374,8 @@ func efeitos(dt: float) -> void:
 	vai = maxf(0.0, vai - dt)
 	vibra_cd -= dt
 	for i in 4: brilho[i] = maxf(0.0, brilho[i] - dt)
+	for v in voos: v.t += dt
+	voos = voos.filter(func(v): return v.t < v.max)
 	reacao_cd -= dt
 	for b in baloes:
 		if not b.is_empty(): b.t -= dt
@@ -549,11 +553,25 @@ func solta(pos: Vector2) -> void:
 		texto(w.x, w.y, "Falta essência", Color("#ff8a80"), 0.55); som.toca("nega"); return
 	if not p.pode_colocar(0, chave, w.x, w.y):
 		texto(w.x, w.y, "Aqui não", Color("#ff8a80"), 0.55); som.toca("nega"); return
+	voos.append({"chave": chave, "de": mao_r[sel].get_center(), "tam": mao_r[sel].size, "ate": w2s(w.x, w.y), "t": 0.0, "max": 0.26})
 	p.joga_carta(0, sel, w.x, w.y)
 	le_eventos()
 	dica("jogou")
 	if perfil.audio != 0: Input.vibrate_handheld(15)
 	sel = -1
+
+## A carta jogada voa da mão até onde caiu, encolhe girando um pouco e some.
+func desenha_voos() -> void:
+	for v in voos:
+		var e: float = v.t / v.max
+		var q := 1.0 - pow(1.0 - e, 2)
+		var meio: Vector2 = (v.de + v.ate) / 2 + Vector2(0, -60)
+		var pos: Vector2 = v.de.lerp(meio, q).lerp(meio.lerp(v.ate, q), q)
+		var sc := lerpf(0.85, 0.15, q * q)
+		draw_set_transform(pos, -0.25 * q, Vector2(sc, sc))
+		var t2: Vector2 = v.tam
+		carta_mao(v.chave, Rect2(-t2 / 2, t2), true, true, false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 # ---------- desenho ----------
 func _draw() -> void:
@@ -574,6 +592,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	desenha_placar(vs)
 	desenha_mao(vs)
+	desenha_voos()
 	if not aviso.is_empty() and tela == "partida" and contagem <= 0 and vai <= 0:
 		var a := clampf(minf(aviso.t, aviso.max - aviso.t) * 4, 0, 1)
 		var y := ori.y + D.H * esc * 0.42
@@ -1179,6 +1198,7 @@ func desenha_mao(vs: Vector2) -> void:
 			r = r.grow(4 * q)
 			caixa(r.grow(4), Color(D.COR[c.el], 0.0), Color(D.COR[c.el], 0.8 * q), 4, 14, false)
 		carta_mao(chave, r, pode, sel == i)
+		mao_r[i] = r
 		if brilho[i] > 0:   # faixa de luz que cruza a carta quando ela fica pronta
 			var q2: float = 1.0 - brilho[i] / 0.35
 			var sx := r.position.x - r.size.x * 0.3 + q2 * r.size.x * 1.9
