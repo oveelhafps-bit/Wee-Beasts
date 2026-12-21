@@ -541,14 +541,30 @@ func troca_audio() -> void:
 func nome_audio() -> String:
 	return ["Mudo", "Só sons", "Som e música"][perfil.audio]
 
+var toque_k := ""             # carta tocada uma vez com o dedo na tela de baralho: o segundo toque é que mexe nela
 func abre_baralho() -> void:
-	tela = "baralho"; modo_melhora = false
-	info = "Clique numa carta para colocar ou tirar do baralho."
+	tela = "baralho"; modo_melhora = false; toque_k = ""
+	info = "Toque numa carta para ver a ficha dela e de novo para pôr ou tirar do baralho." if toque else "Clique numa carta para colocar ou tirar do baralho."
 	som.toca("clique")
 
 func ficha_baralho(k: String) -> void:
 	var c := D.carta(k)
+	# com o dedo não há "passar por cima": o primeiro toque mostra a ficha e diz o que o segundo vai fazer
+	if toque and toque_k != k:
+		toque_k = k; foco_k = k; som.toca("clique")
+		var preco: int = perfil.custo_nivel(k)
+		if not perfil.liberada(k): info = perfil.troca(k)          # trancada: só o aviso da liga, não muda nada
+		elif modo_melhora and preco < 0: info = c.nome + " já está no nível máximo."
+		elif modo_melhora and perfil.moedas < preco: info = "Faltam %d moedas para melhorar %s (◆ %d)." % [preco - perfil.moedas, c.nome, preco]
+		elif modo_melhora: info = "Toque de novo para melhorar %s por ◆ %d." % [c.nome, preco]
+		elif perfil.baralho.has(k): info = "Toque de novo para tirar %s do baralho." % c.nome
+		elif perfil.baralho.size() >= 8: info = "O baralho já tem 8 cartas. Tire uma para trocar."
+		else: info = "Toque de novo para pôr %s no baralho." % c.nome
+		return
+	toque_k = ""
 	if modo_melhora:
+		if not perfil.liberada(k):
+			info = perfil.troca(k); som.toca("nega"); return
 		var custo: int = perfil.custo_nivel(k)
 		if custo < 0:
 			info = c.nome + " já está no nível máximo."
@@ -567,13 +583,19 @@ func ficha_baralho(k: String) -> void:
 
 func alterna_melhora() -> void:
 	modo_melhora = not modo_melhora
-	info = "Clique numa carta para subir o nível dela. Os níveis valem contra o computador." if modo_melhora else "Clique numa carta para colocar ou tirar do baralho."
+	toque_k = ""             # o toque pendente era de outro modo: não pode virar compra num toque só
+	if toque:
+		info = "Toque numa carta para ver o preço e de novo para subir o nível dela. Os níveis valem contra o computador." if modo_melhora else "Toque numa carta para ver a ficha dela e de novo para pôr ou tirar do baralho."
+	else:
+		info = "Clique numa carta para subir o nível dela. Os níveis valem contra o computador." if modo_melhora else "Clique numa carta para colocar ou tirar do baralho."
 	som.toca("clique")
 
 func baralho_padrao() -> void:
+	toque_k = ""
 	perfil.baralho = D.BARALHO_PADRAO.duplicate(); perfil.salva(); som.toca("clique")
 
 func baralho_sorteado() -> void:
+	toque_k = ""
 	var livres := D.todas().filter(func(k): return perfil.liberada(k))
 	var r = preload("res://regras/rng.gd").new(randi())
 	perfil.baralho = D.baralho_rival(r, livres); perfil.salva(); som.toca("clique")
@@ -714,11 +736,27 @@ func tipo_carta(c: Dictionary) -> String:
 	if c.get("predio", false): return "Construção"
 	if c.get("voa", false): return "Aéreo"
 	if c.get("cura", 0) > 0: return "Suporte"
-	if c.get("soEstr", false): return "Derruba torres"
+	if c.get("soEstr", false): return "Derruba totens"
 	if int(c.get("qtd", 1)) > 1: return "Bando"
 	if float(c.get("hp", 0)) >= 1400: return "Tanque"
 	if c.get("proj", false): return "À distância"
 	return "Corpo a corpo"
+
+## quem a carta acerta e com que pressa anda (textos da ficha do protótipo)
+func alvos_de(c: Dictionary) -> String:
+	if c.curaArea > 0: return "suas feras no círculo"
+	if c.gera != "": return "não ataca; as crias atacam"
+	if c.feitico: return "quem anda no chão" if c.raiz > 0 else "tudo no círculo, chão e ar"
+	if c.soEstr: return "só totens, Coração e construções"
+	return "chão e ar" if c.ar else "só chão"
+
+func vel_de(c: Dictionary) -> String:
+	if c.predio: return "não anda"
+	return "lenta" if c.vel < 0.85 else ("média" if c.vel < 1.3 else ("rápida" if c.vel < 1.8 else "muito rápida"))
+
+## número com até duas casas e vírgula: 2.4 -> "2,4", 0.65 -> "0,65", 5.0 -> "5"
+func decimal_br(x: float) -> String:
+	return str(roundi(x)) if is_equal_approx(x, roundf(x)) else String.num(x, 2).replace(".", ",")
 
 ## hexágono em pé (gema do custo)
 func hexa(c: Vector2, r: float) -> PackedVector2Array:
@@ -730,10 +768,18 @@ func hexa(c: Vector2, r: float) -> PackedVector2Array:
 
 ## carta ilustrada: moldura ornamentada na cor do elemento com friso dourado, gema hexagonal do custo
 ## no canto e placa embaixo com o nome e o tipo
-func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := true) -> void:
+## nv: nível no selo "Nv"; 0 = automático (o do seu perfil quando a carta tem nome; nada na partida a dois,
+## onde todas jogam no nível 1). Friso de ouro claro do nível 3 em diante e borda que pulsa no 5.
+func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := true, nv := 0) -> void:
+	# carta sempre em pé: numa faixa mais larga que alta (tela deitada) ela fica no meio, sem esticar a arte
+	if r.size.x > r.size.y * 0.9:
+		var nw := r.size.y * 0.9
+		r = Rect2(r.position.x + (r.size.x - nw) / 2, r.position.y, nw, r.size.y)
+	if nv == 0 and nome:
+		nv = 1 if p != null and p.rede and (tela == "partida" or tela == "fim") else perfil.nivel(chave)
 	var c := D.carta(chave)
 	var el: Color = D.COR[c.el]
-	var ouro := Color("#f2cf73") if escolhida else Color("#c9a24e")
+	var ouro := Color("#f2cf73") if escolhida or nv >= 3 else Color("#c9a24e")
 	var cinza := not pode
 	var banda := el.darkened(0.5)
 	if cinza:
@@ -775,22 +821,24 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 		draw_polyline(pp, el.darkened(0.1), maxf(1.5, w * 0.018), true)
 		var pi := oct(pl.grow(-2.5), ph * 0.18); pi.append(pi[0])
 		draw_polyline(pi, Color(ouro, 0.8), 1.0, true)
-		# losango no alto da placa
-		var lz := Vector2(pl.get_center().x, pl.position.y)
+		# medalhão no alto da placa com o desenho do elemento (chama, gota, folha, raio, lasca), não só a cor;
+		# um pouco acima da borda para não encostar no nome
 		var ls := maxf(4.0, w * 0.045)
-		var los := PackedVector2Array([lz + Vector2(0, -ls), lz + Vector2(ls, 0), lz + Vector2(0, ls), lz + Vector2(-ls, 0)])
-		draw_colored_polygon(los, el.lightened(0.2))
-		los.append(los[0]); draw_polyline(los, ouro, 1.2, true)
+		var lz := Vector2(pl.get_center().x, pl.position.y - ls * 0.6)
+		draw_circle(lz, ls + 4.5, Color("#08090c"), true, -1.0, true)
+		draw_circle(lz, ls + 3, el.darkened(0.45), true, -1.0, true)
+		draw_arc(lz, ls + 3.5, 0, TAU, 24, ouro, 1.2, true)
+		glifo(c.el, lz, (ls + 3) * 1.55, el.lightened(0.35))
 		var nm: String = c.nome.to_upper()
-		var tipo := tipo_carta(c).to_upper()
+		var tipo := tipo_carta(c)
 		var cabe_tipo := ph >= 26
 		var tam := clampi(int(minf(ph * (0.42 if cabe_tipo else 0.55), pl.size.x / maxf(5.0, nm.length()) * 1.45)), 9, 30)
-		var cy := pl.position.y + ph * (0.4 if cabe_tipo else 0.52)
+		var cy := pl.position.y + ph * (0.36 if cabe_tipo else 0.52)
 		var cor_txt := Color("#fff1d0") if pode else Color(1, 1, 1, 0.6)
 		escreve(nm, Vector2(pl.get_center().x, cy), tam, cor_txt)
 		if cabe_tipo:
-			var tt := clampi(int(ph * 0.2), 7, 14)
-			var ty := pl.position.y + ph * 0.76
+			var tt := clampi(int(ph * 0.3), 9, 14)
+			var ty := pl.position.y + ph * 0.8
 			escreve(tipo, Vector2(pl.get_center().x, ty), tt, Color(ouro.lightened(0.3), 0.95), false)
 			var tw := fonte.get_string_size(tipo, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tt * 1.12)).x / 2 + 6
 			var ll := minf(w * 0.12, pl.size.x / 2 - tw - 6)
@@ -810,6 +858,21 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 	draw_polyline(hx, Color("#08090c"), 3.0, true)
 	draw_polyline(hx, Color(1, 1, 1, 0.75), 1.2, true)
 	escreve(str(int(c.custo)), g + Vector2(0, 1), roundi(gr * 1.15), Color.WHITE)
+	# selo do nível embaixo da gema e, no nível 5, borda dourada que pulsa
+	if nv > 1 and nome:
+		var sh := clampf(gr * 1.1, 15.0, 18.0)
+		var sr := Rect2(r.position.x + 6, r.position.y + gr * 2.05, sh * 2.0, sh)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.05, 0.07, 0.9)
+		sb.border_color = Color("#ffd54f") if pode else Color(0.62, 0.62, 0.62)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(roundi(sh / 2))
+		sb.anti_aliasing = true
+		draw_style_box(sb, sr)
+		escreve("Nv %d" % nv, sr.get_center(), roundi(sh * 0.78), Color("#ffe08a") if pode else Color(1, 1, 1, 0.6), false)
+	if nv >= D.NIVEL_MAX:
+		var b5 := oct(r.grow(1), k); b5.append(b5[0])
+		draw_polyline(b5, Color(1, 0.88, 0.45, (0.6 + 0.3 * sin(tv * 4)) * (1.0 if pode else 0.45)), 2.5, true)
 
 func caixa(r: Rect2, fundo: Color, borda := Color(1, 1, 1, 0.18), larg := 2, raio := 10, sombra := true) -> void:
 	var sb := StyleBoxFlat.new()
@@ -1698,18 +1761,39 @@ func desenha_baralho(vs: Vector2) -> void:
 	var topo := "%d de 8 cartas · custo médio %s     ◆ %d moedas" % [n, str(snappedf(media, 0.1)).replace(".", ","), perfil.moedas]
 	escreve(topo, Vector2(vs.x / 2, 70), 17, Color(0.89, 0.94, 0.9, 0.85), false)
 	var todas: Array = D.todas()
-	var cols := 5
 	var pad := 10.0
-	var w := (vs.x - pad * (cols + 1)) / cols
+	# colunas que cabem: embaixo da grade sobram uns 270 px para o aviso e a ficha da carta, e 140 para os botões
+	var area_h := vs.y - 92 - 140 - 270
+	var cols := 5
+	var w := 0.0
+	while true:
+		w = minf((vs.x - pad * (cols + 1)) / cols, 150.0)
+		if ceili(todas.size() / float(cols)) * (w * 1.42 + pad) <= area_h or cols >= 12: break
+		cols += 1
 	var h := w * 1.42
+	var gx := (vs.x - (cols * w + (cols - 1) * pad)) / 2
 	for i in todas.size():
 		var k: String = todas[i]
 		var c := D.carta(k)
-		var r := Rect2(pad + (i % cols) * (w + pad), 92 + (i / cols) * (h + pad), w, h)
+		var r := Rect2(gx + (i % cols) * (w + pad), 92 + (i / cols) * (h + pad), w, h)
 		var dentro: bool = perfil.baralho.has(k)
 		var livre: bool = perfil.liberada(k)
 		var nv: int = perfil.nivel(k)
-		carta_mao(k, r, livre, dentro)
+		carta_mao(k, r, livre, dentro, true, nv)
+		# as 8 do baralho: contorno verde e selo de visto; as de fora ficam apagadas (no modo melhorar, todas acesas)
+		if livre and not modo_melhora:
+			if dentro:
+				var o := oct(r.grow(2.5), r.size.x * 0.07 + 1.5); o.append(o[0])
+				draw_polyline(o, Color("#7dffa0"), 3.0, true)
+				var b := Vector2(r.end.x - 16, r.position.y + 17)
+				draw_circle(b, 13, Color("#0b1a12"), true, -1.0, true)
+				draw_circle(b, 11, Color("#2fae5e"), true, -1.0, true)
+				draw_polyline(PackedVector2Array([b + Vector2(-5.5, 0.5), b + Vector2(-1.5, 4.5), b + Vector2(6, -4.5)]), Color.WHITE, 3.0, true)
+			else:
+				draw_colored_polygon(oct(r, r.size.x * 0.07), Color(0.02, 0.04, 0.04, 0.5))
+		if toque_k == k:   # tocada uma vez com o dedo: brilho esperando o segundo toque
+			var realce := oct(r.grow(6), r.size.x * 0.07 + 4.5); realce.append(realce[0])
+			draw_polyline(realce, Color(1, 0.95, 0.7, 0.55 + 0.35 * sin(tv * 6)), 2.0, true)
 		if not livre:
 			var cad := r.get_center() + Vector2(0, -10)
 			draw_rect(Rect2(cad + Vector2(-11, -2), Vector2(22, 17)), Color("#ffd54f"))
@@ -1722,14 +1806,13 @@ func desenha_baralho(vs: Vector2) -> void:
 			var pl := Rect2(r.get_center() + Vector2(-30, -2), Vector2(60, 24))
 			caixa(pl, Color(0.05, 0.06, 0.08, 0.82), Color(cor, 0.7), 1, 12, false)
 			escreve(etq, pl.get_center(), 15, cor, false)
-		if nv > 1:
-			escreve("★".repeat(nv - 1), Vector2(r.end.x - 8 - (nv - 1) * 5, r.position.y + 12), 12, Color("#ffd54f"))
-		if dentro and not modo_melhora:
-			escreve("✓", Vector2(r.end.x - 13, r.position.y + 30), 18, Color("#9dffb0"))
 		if r.has_point(mouse): foco_k = k
 		botoes.append({"r": r, "f": ficha_baralho.bind(k)})
 	var linhas := ceili(todas.size() / float(cols))
 	var y := 92 + linhas * (h + pad) + 4
+	# coluna do meio para o aviso, a ficha e os botões (na tela deitada não se esticam de ponta a ponta)
+	var col_w := minf(vs.x - pad * 2, 880.0)
+	var col_x := (vs.x - col_w) / 2
 	# aviso sobre o baralho, como no protótipo
 	var aviso_b := ""
 	if n == 8 and not modo_melhora:
@@ -1741,53 +1824,84 @@ func desenha_baralho(vs: Vector2) -> void:
 		if not ar: aviso_b = "Nenhuma carta sua acerta quem voa."
 		elif not tot: aviso_b = "Falta uma fera que vá direto nos totens, como a Javabrasa ou o Pedregão."
 		elif media > 3.9: aviso_b = "Baralho caro: você vai jogar poucas cartas por minuto."
-	draw_string(fonte_texto, Vector2(pad, y + 18), info, HORIZONTAL_ALIGNMENT_LEFT, vs.x - pad * 2, 15, Color(0.89, 0.94, 0.9, 0.85))
+	# a linha de explicação pode quebrar em duas; o que vem embaixo desce junto
+	draw_multiline_string(fonte_texto, Vector2(col_x, y + 18), info, HORIZONTAL_ALIGNMENT_LEFT, col_w, 15, 2, Color(0.89, 0.94, 0.9, 0.85))
+	var extra := maxf(0.0, fonte_texto.get_multiline_string_size(info, HORIZONTAL_ALIGNMENT_LEFT, col_w, 15, 2).y - fonte_texto.get_height(15))
 	if aviso_b != "":
-		draw_string(fonte_texto, Vector2(pad, y + 42), aviso_b, HORIZONTAL_ALIGNMENT_LEFT, vs.x - pad * 2, 15, Color("#ffd54f"))
-	var bw := (vs.x - pad * 4) / 3
+		draw_string(fonte_texto, Vector2(col_x, y + 42 + extra), aviso_b, HORIZONTAL_ALIGNMENT_LEFT, col_w, 15, Color("#ffd54f"))
+	var bw := (col_w - pad * 2) / 3
 	var by := vs.y - 140
 	if foco_k != "":
-		desenha_guia(Rect2(pad, y + 56, vs.x - pad * 2, by - y - 68), foco_k)
-	botao(Rect2(pad, by, bw, 54), "Padrão", baralho_padrao, Color("#203432"))
-	botao(Rect2(pad * 2 + bw, by, bw, 54), "Sortear", baralho_sorteado, Color("#203432"))
-	botao(Rect2(pad * 3 + bw * 2, by, bw, 54), "Voltar ao baralho" if modo_melhora else "Melhorar", alterna_melhora, Color("#5a4a1c"))
+		desenha_guia(Rect2(col_x, y + 56 + extra, col_w, by - y - 68 - extra), foco_k)
+	botao(Rect2(col_x, by, bw, 54), "Padrão", baralho_padrao, Color("#203432"))
+	botao(Rect2(col_x + bw + pad, by, bw, 54), "Sortear", baralho_sorteado, Color("#203432"))
+	botao(Rect2(col_x + (bw + pad) * 2, by, bw, 54), "Voltar ao baralho" if modo_melhora else "Melhorar", alterna_melhora, Color("#5a4a1c"))
 	var pronto := "Pronto" if n == 8 else ("Falta 1 carta" if n == 7 else "Faltam %d cartas" % (8 - n))
-	botao(Rect2(pad, by + 66, vs.x - pad * 2, 58), pronto, vai_menu if n == 8 else func(): som.toca("nega"), Color("#6a3fb0") if n == 8 else Color("#3a2f4a"))
+	botao(Rect2(col_x, by + 66, col_w, 58), pronto, vai_menu if n == 8 else func(): som.toca("nega"), Color("#6a3fb0") if n == 8 else Color("#3a2f4a"))
 
-## Ficha da carta: arte, papel, números e contra quem ela é forte.
+## Ficha da carta: arte, papel, números do seu nível, o que ela acerta e contra quem é forte.
 func desenha_guia(r: Rect2, k: String) -> void:
 	if r.size.y < 90: return
 	var c := D.carta(k)
 	var cor: Color = D.COR[c.el]
 	caixa(r, Color("#152523"), Color(cor, 0.6), 2, 12)
-	var alt := minf(r.size.y - 20, 200.0)
+	# a carta grande à esquerda, no meio da altura do painel
+	var alt := minf(r.size.y - 24, 270.0)
 	var lado := alt / 1.42
-	carta_mao(k, Rect2(r.position + Vector2(10, 10), Vector2(lado, alt)), true, false)
-	var x := r.position.x + lado + 24
-	var lw := r.end.x - x - 12
-	var y := r.position.y + 30
+	carta_mao(k, Rect2(r.position + Vector2(12, (r.size.y - alt) / 2), Vector2(lado, alt)), true, false)
+	var x := r.position.x + lado + 28
+	var lw := r.end.x - x - 14
+	var y := r.position.y + (r.size.y - alt) / 2 + 26
 	draw_string(fonte_titulo, Vector2(x, y), c.nome, HORIZONTAL_ALIGNMENT_LEFT, lw, 34, Color("#f6e9bd"))
-	y += 28
+	y += 30
 	var nv: int = perfil.nivel(k)
 	draw_string(fonte, Vector2(x, y), "%s · %s · custo %d · nível %d" % [c.papel, D.EL[c.el], int(c.custo), nv], HORIZONTAL_ALIGNMENT_LEFT, lw, 18, cor)
-	y += 26
+	y += 28
 	draw_multiline_string(fonte_texto, Vector2(x, y), c.desc, HORIZONTAL_ALIGNMENT_LEFT, lw, 19, 2, Color(0.89, 0.94, 0.9, 0.9))
-	y += 52
+	y += fonte_texto.get_multiline_string_size(c.desc, HORIZONTAL_ALIGNMENT_LEFT, lw, 19, 2).y - fonte_texto.get_height(19) + 34
+	# números do seu nível: o feitiço mostra o círculo e o efeito; a Colmeia, a fera que ela solta
 	var mult := 1.0 + (nv - 1) * D.NIVEL_GANHO
 	var nums := ""
 	if c.feitico:
-		nums = "Dano %d · área %s casas" % [roundi(c.dano * mult), str(snappedf(c.area if c.area > 0 else c.raioCura, 0.1)).replace(".", ",")] if c.dano > 0 else "Área %s casas" % str(snappedf(c.raioCura if c.raioCura > 0 else c.area, 0.1)).replace(".", ",")
+		var cura: bool = c.curaArea > 0
+		nums = "%s %d · círculo de %s casas" % ["Cura" if cura else "Dano", roundi((c.curaArea if cura else c.dano) * mult), decimal_br(c.raio)]
+		if c.raiz > 0: nums += " · prende %s s" % decimal_br(c.raiz)
+		elif c.atordoa > 0: nums += " · atordoa %s s" % decimal_br(c.atordoa)
+		elif c.empurra > 0: nums += " · empurra %s casas" % decimal_br(c.empurra)
+	elif c.gera != "":
+		nums = "Vida %d · solta 1 %s a cada %s s" % [roundi(c.hp * mult), D.carta(c.gera).nome, decimal_br(c.tGera)]
 	else:
-		nums = "Vida %d · dano %d · %s%s" % [roundi(c.hp * mult), roundi(c.dano * mult), "voa · " if c.voa else "", ("×%d · " % int(c.qtd)) if c.qtd > 1 else ""]
-		nums += "alcance %s" % str(snappedf(c.alc, 0.1)).replace(".", ",")
+		nums = "Vida %d%s · golpe %d a cada %s s" % [roundi(c.hp * mult), (" cada, ×%d" % int(c.qtd)) if c.qtd > 1 else "", roundi(c.dano * mult), decimal_br(c.cad)]
 	draw_string(fonte, Vector2(x, y), nums, HORIZONTAL_ALIGNMENT_LEFT, lw, 18, Color.WHITE)
-	y += 28
+	y += 30
+	# no modo melhorar: como ela fica no próximo nível, antes de gastar as moedas
+	if modo_melhora and perfil.liberada(k) and nv < D.NIVEL_MAX:
+		var m2 := 1.0 + nv * D.NIVEL_GANHO
+		var preco: int = perfil.custo_nivel(k)
+		var prox := "No nível %d (◆ %d): " % [nv + 1, preco]
+		if c.feitico: prox += ("cura %d" if c.curaArea > 0 else "dano %d") % roundi((c.curaArea if c.curaArea > 0 else c.dano) * m2)
+		else: prox += "vida %d" % roundi(c.hp * m2) + (" · golpe %d" % roundi(c.dano * m2) if c.dano > 0 else "")
+		draw_string(fonte, Vector2(x, y), prox, HORIZONTAL_ALIGNMENT_LEFT, lw, 18, Color("#9dffb0") if perfil.moedas >= preco else Color("#ff8a80"))
+		y += 30
+	# quem ela acerta (o ar, só o chão, só totens) e, embaixo, o passo e o alcance
+	var linhas: Array[String] = ["Atinge " + alvos_de(c)]
+	if not c.feitico:
+		var passo := "Não anda" if c.predio else "Velocidade " + vel_de(c)
+		linhas.append(passo + ("" if c.gera != "" else " · " + ("corpo a corpo" if c.alc < 1 else "alcance %s casas" % decimal_br(c.alc))))
+	for s in linhas:
+		if y > r.end.y - 8: return
+		draw_multiline_string(fonte, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, lw, 17, 2, Color(0.89, 0.94, 0.9))
+		y += fonte.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, lw, 17, 2).y - fonte.get_height(17) + 28
+	# forte e fraca contra, com o desenho do elemento (a Seiva só cura, não tem)
+	if c.curaArea > 0 or y > r.end.y - 8: return
 	var forte: String = D.FORTE[c.el]
 	var fraco := ""
 	for e in D.FORTE:
 		if D.FORTE[e] == c.el: fraco = e
-	draw_string(fonte, Vector2(x, y), "Forte contra " + D.EL[forte], HORIZONTAL_ALIGNMENT_LEFT, lw, 18, D.COR[forte])
-	draw_string(fonte, Vector2(x + lw * 0.5, y), "Fraca contra " + D.EL[fraco], HORIZONTAL_ALIGNMENT_LEFT, lw * 0.5, 18, D.COR[fraco])
+	glifo(forte, Vector2(x + 8, y - 6), 16, D.COR[forte])
+	draw_string(fonte, Vector2(x + 20, y), "Forte contra " + D.EL[forte], HORIZONTAL_ALIGNMENT_LEFT, lw * 0.5 - 20, 18, D.COR[forte])
+	glifo(fraco, Vector2(x + lw * 0.5 + 8, y - 6), 16, D.COR[fraco])
+	draw_string(fonte, Vector2(x + lw * 0.5 + 20, y), "Fraca contra " + D.EL[fraco], HORIZONTAL_ALIGNMENT_LEFT, lw * 0.5 - 20, 18, D.COR[fraco])
 
 func desenha_fim(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.62))

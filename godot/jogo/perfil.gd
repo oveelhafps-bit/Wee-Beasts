@@ -80,6 +80,8 @@ func custo_nivel(k: String) -> int:
 	return -1 if n >= D.NIVEL_MAX else NIVEL_CUSTO[n + 1]
 
 func melhora(k: String) -> bool:
+	if not liberada(k):            # carta trancada não sobe de nível nem cobra moedas
+		return false
 	var c := custo_nivel(k)
 	if c < 0 or moedas < c:
 		return false
