@@ -43,6 +43,7 @@ var botoes: Array = []       # áreas clicáveis desta tela: {r: Rect2, f: Calla
 var perfil                   # progresso salvo
 var som                      # sons e música
 var premio := {}             # o que a partida pagou, para a tela de fim
+var fim_alt := 600.0          # altura do painel do fim (medida no quadro anterior)
 var bau := {}                # baú da vitória: {fase: fechado, treme ou aberto, valor, t0}
 var info := ""               # linha de explicação da tela de baralho
 var modo_melhora := false
@@ -1021,24 +1022,42 @@ func desenha_fx() -> void:
 						elipse(c, r, r * 0.6, Color(q.cor, (1 - k) * 0.3))
 
 func desenha_placar(vs: Vector2) -> void:
-	draw_rect(Rect2(0, 0, vs.x, TOPO), Color(0.05, 0.08, 0.08, 0.92))
+	# fundo com degradê e fio de luz embaixo
+	draw_rect(Rect2(0, 0, vs.x, TOPO), Color(0.04, 0.06, 0.07, 0.94))
+	draw_rect(Rect2(0, TOPO - 18, vs.x, 18), Color(0, 0, 0, 0.25))
+	draw_line(Vector2(0, TOPO), Vector2(vs.x, TOPO), Color(1, 1, 1, 0.1), 2)
 	var pt: Array = p.pontos()
-	escreve("Você", Vector2(vs.x * 0.16, 20), 15, Color(D.COR.luar, 0.8), false)
-	escreve(str(pt[0]), Vector2(vs.x * 0.16, 44), 26, D.COR.luar, true, true)
 	var nome: String = p.rival.nome if p.rival != null else "Rival"
-	escreve(nome, Vector2(vs.x * 0.84, 20), 15, Color(D.COR.ocaso, 0.9), false)
-	escreve(str(pt[1]), Vector2(vs.x * 0.84, 44), 26, D.COR.ocaso, true, true)
+	# plaquinhas de cada lado: nome em cima, pontos num círculo
+	var pw := minf(vs.x * 0.27, 170.0)
+	for lado in 2:
+		var cor: Color = D.COR.luar if lado == 0 else D.COR.ocaso
+		var x0: float = 8.0 if lado == 0 else vs.x - 8 - pw - 50
+		if lado == 1: x0 = vs.x - 58 - pw
+		var r := Rect2(x0, 10, pw, 44)
+		caixa(r, Color(cor.darkened(0.78), 0.95), Color(cor, 0.45), 2, 22, false)
+		var bola := Vector2(r.position.x + 22, r.get_center().y) if lado == 0 else Vector2(r.end.x - 22, r.get_center().y)
+		draw_circle(bola, 17, cor.darkened(0.35))
+		draw_arc(bola, 17, 0, TAU, 24, cor, 2.0, true)
+		escreve(str(pt[lado]), bola + Vector2(0, -1), 24, Color.WHITE, true, true)
+		var txt: String = "Você" if lado == 0 else nome
+		var tx := r.position.x + 44 + (pw - 52) / 2 if lado == 0 else r.position.x + 8 + (pw - 52) / 2
+		escreve(txt, Vector2(tx, r.get_center().y), 16, cor.lightened(0.2), false)
+	# relógio numa cápsula, maré embaixo
 	var s := maxi(0, ceili(p.resta))
 	var rel := "%d:%02d" % [s / 60, s % 60]
-	var cor_t := Color("#ff8a80") if p.resta <= 10 and p.fase != "partida" else Color.WHITE
-	escreve(rel, Vector2(vs.x / 2, 30), 32, cor_t, true, true)
-	var fase: String = {"partida": "", "alta": "Maré alta · essência em dobro", "folego": "Último fôlego"}[p.fase]
-	if fase != "":
-		escreve(fase, Vector2(vs.x / 2, 54), 13, Color("#8fdcff"), false)
+	var alerta: bool = p.resta <= 10 and p.fase != "partida"
+	var cor_t := Color("#ff8a80") if alerta else Color.WHITE
+	var cap := Rect2(vs.x / 2 - 52, 4, 104, 36)
+	caixa(cap, Color(0.02, 0.03, 0.04, 0.95), Color(cor_t, 0.35 if not alerta else 0.5 + 0.4 * sin(tv * 10)), 2, 18, false)
+	escreve(rel, cap.get_center() + Vector2(0, -1), 28, cor_t, true, true)
 	var mare: String = p.mare.atual
-	escreve("Maré: " + D.EL[mare], Vector2(vs.x * 0.31, 22), 13, D.COR[mare], false)
+	var fase: String = {"partida": "", "alta": "Maré alta · essência x2", "folego": "Último fôlego"}[p.fase]
+	var linha: String = ("Maré: " + D.EL[mare]) if fase == "" else fase
+	glifo(mare, Vector2(vs.x / 2 - fonte.get_string_size(linha, 0, -1, 14).x / 2 - 10, 51), 7, D.COR[mare])
+	escreve(linha, Vector2(vs.x / 2 + 4, 51), 12, D.COR[mare] if fase == "" else Color("#8fdcff"), false)
 	botao(Rect2(vs.x - 50, 12, 40, 40), "II", alterna_pausa, Color("#203432"))
-	botao(Rect2(vs.x * 0.69 - 20, 12, 40, 40), "!", func(): menu_reacao = not menu_reacao; som.toca("clique"), Color("#3a3520") if not menu_reacao else Color("#6a5a20"))
+	botao(Rect2(vs.x - 50, TOPO + 8, 40, 40), "!", func(): menu_reacao = not menu_reacao; som.toca("clique"), Color("#3a3520") if not menu_reacao else Color("#6a5a20"))
 
 func desenha_mao(vs: Vector2) -> void:
 	var y0 := vs.y - MAO
@@ -1386,15 +1405,14 @@ func desenha_baralho(vs: Vector2) -> void:
 		var dentro: bool = perfil.baralho.has(k)
 		var livre: bool = perfil.liberada(k)
 		var nv: int = perfil.nivel(k)
-		caixa(r, Color("#24463d") if dentro else Color("#152523"), Color(1, 1, 1, 0), 0, 8)
-		draw_texture_rect(_t("cartas/" + k), Rect2(r.position + Vector2(3, 3), Vector2(w - 6, w - 6)), false, Color(1, 1, 1, 1.0 if livre else 0.3))
-		var borda := Color("#ffd54f") if nv >= 3 else (Color("#f6e9bd") if dentro else Color(1, 1, 1, 0.15))
-		contorno(r, borda, 3 if dentro else 1, 8)
-		draw_string(fonte_texto, Vector2(r.position.x, r.end.y - 10), c.nome, HORIZONTAL_ALIGNMENT_CENTER, w, clampi(int(w / 8), 10, 15), Color.WHITE if livre else Color(1, 1, 1, 0.4))
-		draw_circle(r.position + Vector2(13, 13), 11, Color("#6a3fb0"))
-		escreve(str(int(c.custo)), r.position + Vector2(13, 13), 14, Color.WHITE)
+		carta_mao(k, r, livre, dentro)
+		if dentro or nv >= 3:
+			caixa(r.grow(3), Color(0, 0, 0, 0), Color("#ffd54f") if nv >= 3 else Color("#f6e9bd", 0.85), 2, 10, false)
 		if not livre:
-			escreve("Liga " + perfil.LIGAS[int(c.liga)][1], r.position + Vector2(w / 2, w / 2), 14, Color("#ffd54f"))
+			var cad := r.get_center() + Vector2(0, -10)
+			draw_rect(Rect2(cad + Vector2(-11, -2), Vector2(22, 17)), Color("#ffd54f"))
+			draw_arc(cad + Vector2(0, -3), 7, PI, TAU, 12, Color("#ffd54f"), 3)
+			escreve("Liga " + perfil.LIGAS[int(c.liga)][1], cad + Vector2(0, 30), 14, Color("#ffd54f"))
 		elif modo_melhora:
 			var custo: int = perfil.custo_nivel(k)
 			var cor := Color("#9dffb0") if custo >= 0 and perfil.moedas >= custo else Color("#ff8a80")
@@ -1475,7 +1493,22 @@ func desenha_fim(vs: Vector2) -> void:
 		for i in 12:
 			var a := tv * 0.4 + i * TAU / 12
 			draw_line(Vector2(vs.x / 2, y), Vector2(vs.x / 2, y) + Vector2(cos(a), sin(a)) * vs.x * 0.6, Color(1, 0.85, 0.4, 0.07), 26)
-	escreve(titulo, Vector2(vs.x / 2, y), 60, cor, true, true)
+	# painel por trás de tudo (altura medida no quadro anterior)
+	var pw := minf(vs.x - 32, 520.0)
+	var painel := Rect2(vs.x / 2 - pw / 2, y - 20, pw, fim_alt)
+	caixa(painel, Color(0.05, 0.07, 0.08, 0.88), Color(cor, 0.55), 2, 18)
+	caixa(painel.grow(-6), Color(0, 0, 0, 0), Color(1, 1, 1, 0.07), 1, 14, false)
+	# faixa do título, com pontas cortadas
+	var fw := pw * 0.86; var fh := 66.0; var fx := vs.x / 2 - fw / 2; var fy := y - 34
+	var escura := cor.darkened(0.55)
+	for lado in [-1, 1]:
+		var px: float = vs.x / 2 + lado * fw / 2
+		draw_colored_polygon(PackedVector2Array([Vector2(px - lado * 30, fy + 12), Vector2(px + lado * 26, fy + 12), Vector2(px + lado * 12, fy + fh / 2 + 6), Vector2(px + lado * 26, fy + fh), Vector2(px - lado * 30, fy + fh)]), escura.darkened(0.3))
+	draw_colored_polygon(PackedVector2Array([Vector2(fx, fy), Vector2(fx + fw, fy), Vector2(fx + fw - 8, fy + fh - 10), Vector2(fx + 8, fy + fh - 10)]), escura)
+	draw_rect(Rect2(fx + 6, fy + 4, fw - 12, 6), Color(1, 1, 1, 0.12))
+	draw_polyline(PackedVector2Array([Vector2(fx, fy), Vector2(fx + fw, fy), Vector2(fx + fw - 8, fy + fh - 10), Vector2(fx + 8, fy + fh - 10), Vector2(fx, fy)]), cor, 2.0, true)
+	escreve(titulo, Vector2(vs.x / 2, y - 6), 54, cor.lightened(0.2), true, true)
+	y += 14
 	var textos_fim := {
 		"coracao": ["Você derrubou o Coração do rival.", "O rival derrubou o seu Coração."],
 		"tempo": ["O tempo acabou e você derrubou mais totens.", "O tempo acabou e o rival derrubou mais totens."],
@@ -1489,9 +1522,21 @@ func desenha_fim(vs: Vector2) -> void:
 	# prêmios
 	var ly := y + 166
 	if not premio.is_empty():
-		escreve("◆ +%d moedas · agora %d" % [premio.moedas, perfil.moedas], Vector2(vs.x / 2, ly), 20, Color("#ffd54f")); ly += 30
 		var tr: int = premio.trofeus
-		escreve("▲ %s%d troféus · %d no total · Liga %s" % ["+" if tr >= 0 else "", tr, perfil.trofeus, perfil.LIGAS[perfil.liga_de(perfil.trofeus)][1]], Vector2(vs.x / 2, ly), 18, Color("#cfe6ec")); ly += 28
+		var lw := pw * 0.8
+		for linha in [["moeda", "+%d moedas" % premio.moedas, "agora %d" % perfil.moedas, Color("#ffd54f")],
+				["trofeu", "%s%d troféus" % ["+" if tr >= 0 else "", tr], "Liga %s · %d" % [perfil.LIGAS[perfil.liga_de(perfil.trofeus)][1], perfil.trofeus], Color("#cfe6ec")]]:
+			var lr := Rect2(vs.x / 2 - lw / 2, ly - 17, lw, 34)
+			caixa(lr, Color(1, 1, 1, 0.05), Color(linha[3], 0.25), 1, 17, false)
+			var ic := lr.position + Vector2(22, 17)
+			if linha[0] == "moeda":
+				draw_colored_polygon(PackedVector2Array([ic + Vector2(0, -10), ic + Vector2(9, 0), ic + Vector2(0, 10), ic + Vector2(-9, 0)]), linha[3])
+				draw_colored_polygon(PackedVector2Array([ic + Vector2(0, -10), ic + Vector2(9, 0), ic, ic + Vector2(-9, 0)]), Color(1, 1, 1, 0.35))
+			else:
+				escudo(ic, 11, linha[3], "")
+			escreve(linha[1], Vector2(lr.position.x + 44 + fonte.get_string_size(linha[1], 0, -1, 22).x / 2, lr.get_center().y), 20, linha[3], false)
+			escreve(linha[2], Vector2(lr.end.x - 16 - fonte.get_string_size(linha[2], 0, -1, 18).x / 2, lr.get_center().y), 16, Color(1, 1, 1, 0.6), false)
+			ly += 42
 		if premio.subiu != "":
 			escreve("Você subiu para a Liga " + premio.subiu + "! (+100 moedas)", Vector2(vs.x / 2, ly), 18, Color("#9dffb0")); ly += 26
 		if not premio.novas.is_empty():
@@ -1513,6 +1558,7 @@ func desenha_fim(vs: Vector2) -> void:
 		by += 160
 	botao(Rect2(vs.x / 2 - 130, by + 10, 260, 56), "Jogar de novo", comeca, Color("#6a3fb0"))
 	botao(Rect2(vs.x / 2 - 130, by + 76, 260, 56), "Menu", vai_menu)
+	fim_alt = by + 76 + 56 + 24 - (vs.y * 0.2 - 20)
 
 func desenha_bau(c: Vector2) -> void:
 	var d: float = tv - bau.t0
@@ -1525,14 +1571,11 @@ func desenha_bau(c: Vector2) -> void:
 		for i in 16:
 			var a := i * TAU / 16 + tv * 0.5
 			draw_line(base + Vector2(0, -10), base + Vector2(0, -10) + Vector2(cos(a), sin(a)) * 90 * abre, Color(1, 0.85, 0.4, 0.15 * abre), 8)
-	draw_rect(Rect2(base + Vector2(-60, -10), Vector2(120, 50)), Color("#7a4a24"))
-	draw_rect(Rect2(base + Vector2(-60, -10), Vector2(120, 50)), Color("#3a2410"), false, 3)
-	draw_rect(Rect2(base + Vector2(-60, 8), Vector2(120, 8)), Color("#c9a24a"))
-	var tampa_y := -10.0 - 28.0 - abre * 26.0
-	draw_rect(Rect2(base + Vector2(-62, tampa_y), Vector2(124, 28)), Color("#8a5a2c"))
-	draw_rect(Rect2(base + Vector2(-62, tampa_y), Vector2(124, 28)), Color("#3a2410"), false, 3)
+	var pop := 1.0 + 0.18 * sin(minf(abre, 1.0) * PI)
+	var lado := 190.0 * pop
+	var tx := _t("ui/bau_aberto" if bau.fase == "aberto" else "ui/bau")
+	draw_texture_rect(tx, Rect2(base + Vector2(-lado / 2, -lado * 0.62), Vector2(lado, lado)), false)
 	if bau.fase != "aberto":
-		draw_rect(Rect2(base + Vector2(-10, -16), Vector2(20, 22)), Color("#f2c14e"))
-		draw_circle(base + Vector2(0, -6), 3.5, Color("#3a2410"))
+		pass
 	else:
-		escreve("+%d" % bau.valor, base + Vector2(0, -64 - abre * 10), 34, Color("#ffd54f"), true, true)
+		escreve("+%d" % bau.valor, base + Vector2(0, -34 - abre * 8), 34, Color("#ffd54f"), true, true)

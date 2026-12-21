@@ -112,6 +112,7 @@ for k, info in elenco.items():
         for nome, en, rot in (("chave", 3.0, (45, 0, 30)), ("contra", 2.0, (-50, 0, 190)), ("baixo", 0.6, (150, 0, 0))):
             l = bpy.data.objects.new(nome, bpy.data.lights.new(nome, 'SUN')); l.data.energy = en
             l.rotation_euler = tuple(math.radians(x) for x in rot); sc.collection.objects.link(l)
+            if COSTAS: l.rotation_euler.z += math.pi   # de costas, a luz principal vem de trás da câmera
         w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
         bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND')
         bg.inputs[0].default_value = (0.9, 0.92, 1.0, 1); bg.inputs[1].default_value = 0.9

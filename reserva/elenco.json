@@ -19,7 +19,7 @@
  "rolapedra":  {"jogo": true, "modelo": "Green Blob", "el": "pedra", "cores": {"Main": "857a6a"}},
  "cogulinhos": {"jogo": true, "modelo": "Mushnub", "el": "planta", "cores": {"Secondary": "8cc040"}},
  "dentuco":    {"jogo": true, "modelo": "Dino", "el": "pedra", "cores": {"Main": "8f6c4c", "Secondary": "d0aa68"}},
- "nevasco":    {"jogo": true, "modelo": "Yeti", "el": "agua", "cores": {"Main": "eef3f6", "Secondary": "4aa6d0"}},
+ "nevasco":    {"jogo": true, "modelo": "Yeti", "el": "agua", "cores": {"Main": "a8c4d8", "Secondary": "3a90c0"}},
  "brotolho":   {"nome": "Brotolho", "modelo": "Alien-RRliSQBP7r", "el": "planta", "ideia": "anda e prende com os chifres-raiz"},
  "coroavolt":  {"nome": "Coroavolt", "modelo": "Alpaking Evolved", "el": "eletrico", "ideia": "voador que dá choque em área"},
  "garoeiro":   {"nome": "Garoeiro", "modelo": "Birb", "el": "agua", "ideia": "pássaro que molha e atrasa"},
