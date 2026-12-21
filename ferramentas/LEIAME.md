@@ -8,3 +8,8 @@ As feras vêm do pacote **Ultimate Monsters**, de Quaternius (CC0), baixado do P
    `Godot --headless --path godot -s res://testes/converte_feras.gd -- <pasta_saida> reserva/elenco.json reserva`
 
 Para pôr uma fera da reserva no jogo: copie `reserva/<k>.png`, `<k>_pisca.png` para `godot/arte/feras/` e `<k>_carta.png` como `godot/arte/cartas/<k>.png`, cadastre a carta em `godot/regras/dados.gd` e marque `"jogo": true` no elenco.
+
+## Criaturas atuais (21/12)
+`criaturas.py` (Blender 5.2) modela as 20 criaturas do jogo com formas simples e sombreado de desenho; gera frente, `_pisca` e `_costas` em 512 px:
+`blender -b --factory-startup -P ferramentas/criaturas.py -- <saida> [chave1,chave2]`
+Depois: `converte_feras.gd` (feras do jogo) e `cartas.gd` com a frente copiada como `<k>_retrato.png`.

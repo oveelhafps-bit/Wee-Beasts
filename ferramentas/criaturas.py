@@ -1,0 +1,535 @@
+# Criaturas de elemento do Wee Beasts, modeladas com formas simples no Blender.
+# Estilo: formas grandes e robustas, sombreado suave de desenho, olhos que brilham. Desenhos próprios.
+# blender -b --factory-startup -P ferramentas/criaturas.py -- <saida_pasta> [chave1,chave2]
+import bpy, sys, os, math, random
+from mathutils import Vector, Euler, noise
+
+a = sys.argv[sys.argv.index("--") + 1:]
+OUT = a[0]
+SO = a[1].split(",") if len(a) > 1 and a[1] else None
+
+def lin(h): return tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)) + (1,)
+
+def toon(nome, hx, emis=0.0):
+    """sombreado de desenho suave: sombra fria, meio-tom e luz, com passagem curta entre eles"""
+    m = bpy.data.materials.new(nome); m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    dif = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    s2r = nt.nodes.new("ShaderNodeShaderToRGB")
+    rp = nt.nodes.new("ShaderNodeValToRGB"); rp.color_ramp.interpolation = 'EASE'
+    e = rp.color_ramp.elements
+    b = Vector(lin(hx)[:3])
+    sombra = Vector((b.x * 0.45, b.y * 0.5, b.z * 0.62))       # sombra puxando para o azul
+    e[0].position = 0.08; e[0].color = tuple(sombra) + (1,)
+    e[1].position = 0.32; e[1].color = tuple(b * 0.9) + (1,)
+    e3 = e.new(0.55); e3.color = tuple(b) + (1,)
+    e4 = e.new(0.85); e4.color = tuple(min(1, c * 1.18 + 0.04) for c in b) + (1,)
+    nt.links.new(dif.outputs[0], s2r.inputs[0]); nt.links.new(s2r.outputs["Color"], rp.inputs["Fac"])
+    em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 1.0 + emis
+    nt.links.new(rp.outputs["Color"], em.inputs["Color"]); nt.links.new(em.outputs[0], out.inputs[0])
+    return m
+
+def luz(nome, hx, forca=2.5):
+    m = bpy.data.materials.new(nome); m.use_nodes = True
+    nt = m.node_tree; nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial"); em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = lin(hx); em.inputs["Strength"].default_value = forca
+    nt.links.new(em.outputs[0], out.inputs[0]); return m
+
+def liso(o, n=1, suave=True):
+    for p in o.data.polygons: p.use_smooth = suave
+    if n:
+        md = o.modifiers.new("liso", "SUBSURF"); md.levels = n; md.render_levels = n
+
+def bola(pos, esc, mat, rot=(0, 0, 0), n=1):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, location=pos)
+    o = bpy.context.object; o.scale = esc; o.rotation_euler = Euler(rot); o.data.materials.append(mat); liso(o, n); return o
+
+def pedra(pos, esc, mat, rot=(0, 0, 0), sem=0, forca=0.22):
+    """bloco de pedra facetado: icosfera deformada com ruído, faces chapadas e cantos chanfrados"""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1, location=pos)
+    o = bpy.context.object
+    off = Vector((sem * 3.1, sem * 1.7, sem * 2.3))
+    for v in o.data.vertices:
+        d = noise.noise(v.co * 1.3 + off)
+        v.co *= 1 + d * forca
+        v.co.z = max(v.co.z, -0.75)      # base mais reta
+    o.scale = esc; o.rotation_euler = Euler(rot); o.data.materials.append(mat)
+    bv = o.modifiers.new("chanfro", "BEVEL"); bv.width = 0.04; bv.segments = 2
+    for p in o.data.polygons: p.use_smooth = False
+    return o
+
+def cristal(pos, alt, larg, mat, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=larg, radius2=larg * 0.25, depth=alt, location=pos)
+    o = bpy.context.object; o.rotation_euler = Euler(rot); o.data.materials.append(mat)
+    # ponta facetada
+    for v in o.data.vertices:
+        if v.co.z > 0: v.co.z += larg * 0.6 if abs(v.co.x) < 0.01 else 0
+    bv = o.modifiers.new("chanfro", "BEVEL"); bv.width = 0.02
+    return o
+
+def tubo(pts, raio, mat, raios=None):
+    cu = bpy.data.curves.new("t", 'CURVE'); cu.dimensions = '3D'
+    sp = cu.splines.new('BEZIER'); sp.bezier_points.add(len(pts) - 1)
+    for i, (p, c) in enumerate(zip(sp.bezier_points, pts)):
+        p.co = c; p.handle_left_type = p.handle_right_type = 'AUTO'; p.radius = raios[i] if raios else 1.0
+    cu.bevel_depth = raio; cu.bevel_resolution = 5; cu.use_fill_caps = True
+    o = bpy.data.objects.new("t", cu); bpy.context.scene.collection.objects.link(o); o.data.materials.append(mat); return o
+
+PISCA = False
+
+def olhos_luz(c, sep, tam, cor, bravo=0.0, forma=(1.0, 0.75)):
+    """olhos que brilham; 'bravo' inclina uma sobrancelha de pedra por cima"""
+    m = luz("olho", cor, 4.0)
+    for lado in (-1, 1):
+        bola(c + Vector((lado * sep, 0, 0)), (tam * forma[0], tam * 0.4, tam * forma[1] * (0.12 if PISCA else 1)), m, n=1)
+
+def chama(base, tam, cores=("ff5a1a", "ff9a2a", "ffe25a"), lado=0.0):
+    for i, (cor, s) in enumerate(zip(cores, (1.0, 0.74, 0.48))):
+        m = toon("chama%d" % i, cor, emis=0.5)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16)
+        o = bpy.context.object; o.data.materials.append(m)
+        for v in o.data.vertices:
+            z = v.co.z
+            if z > 0:
+                k = (1 - z) ** 1.3
+                v.co.x = v.co.x * k + lado * z * z * 0.6; v.co.y *= k; v.co.z = z * 2.4
+        o.scale = (tam * s, tam * s * 0.8, tam * s); o.location = base + Vector((0, -0.06 * i, tam * 0.1 * i)); liso(o, 1)
+    return o
+
+# ---------------------------------------------------------------- criaturas
+def fagulhas():
+    """espírito de fogo pequeno: cabeça de labaredas, olhos ocos claros e capa com fivela"""
+    rosto = toon("rosto", "ffa02a", 0.5)
+    bola(Vector((0, 0, 0.95)), (0.5, 0.42, 0.48), rosto)
+    for (x, alt, tam, lado) in [(0, 1.15, 0.42, 0.0), (-0.3, 1.0, 0.3, -0.5), (0.32, 1.05, 0.32, 0.6), (-0.12, 1.2, 0.24, -0.3), (0.18, 1.2, 0.22, 0.4)]:
+        chama(Vector((x, 0.05, alt)), tam, lado=lado)
+    olhos_luz(Vector((0, -0.42, 0.95)), 0.18, 0.13, "fff0b0", forma=(0.8, 1.0))
+    capa = toon("capa", "b0302a"); couro = toon("couro", "6a3a22"); ouro = toon("ouro", "f2b23a")
+    bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=0.72, radius2=0.32, depth=0.7, location=(0, 0.02, 0.35))
+    o = bpy.context.object; o.data.materials.append(capa)
+    for v in o.data.vertices:
+        if v.co.z < 0: v.co.x *= 1 + 0.08 * math.sin(math.atan2(v.co.y, v.co.x) * 7)
+    liso(o, 1)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.36, minor_radius=0.1, location=(0, 0, 0.68)); o = bpy.context.object; o.data.materials.append(capa); liso(o, 1)
+    bola(Vector((0, -0.42, 0.68)), (0.1, 0.05, 0.1), ouro)
+    bola(Vector((0, -0.4, 0.3)), (0.3, 0.12, 0.07), couro)
+    bola(Vector((0, -0.5, 0.3)), (0.09, 0.03, 0.07), ouro)
+    for lado in (-1, 1):
+        bola(Vector((lado * 0.17, -0.12, 0.03)), (0.11, 0.14, 0.08), couro)
+
+def pedregao():
+    """golem de pedra: cabeça-bloco, punhos enormes, olhos de brasa e cinto com runa"""
+    p = toon("pedra", "8a8a90"); p2 = toon("pedra2", "6e6e78"); cinto = toon("cinto", "8a5a3a"); runa = luz("runa", "ff9a3a", 3.0)
+    pedra((0, 0, 1.0), (0.75, 0.6, 0.62), p, sem=1)                       # tronco
+    pedra((0, -0.05, 1.72), (0.55, 0.48, 0.45), p2, sem=2)                # cabeça
+    pedra((0, -0.4, 1.86), (0.42, 0.12, 0.1), p, sem=8, forca=0.1)        # sobrancelha brava
+    olhos_luz(Vector((0, -0.5, 1.7)), 0.2, 0.06, "e8f4ff")
+    for lado in (-1, 1):
+        pedra((lado * 0.95, 0, 1.35), (0.38, 0.38, 0.36), p2, sem=3 + lado)       # ombro
+        pedra((lado * 1.05, -0.05, 0.85), (0.28, 0.28, 0.4), p, sem=5 + lado)     # braço
+        pedra((lado * 1.08, -0.15, 0.32), (0.42, 0.42, 0.36), p2, sem=7 + lado)   # punho
+        pedra((lado * 0.38, 0, 0.28), (0.3, 0.32, 0.32), p, sem=9 + lado)         # perna
+        bola(Vector((lado * 0.95, -0.36, 1.4)), (0.06, 0.02, 0.06), runa)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.66, minor_radius=0.09, location=(0, 0, 0.62)); o = bpy.context.object; o.scale = (1, 0.82, 1); o.data.materials.append(cinto)
+    pedra((0, -0.55, 0.62), (0.2, 0.08, 0.2), toon("fivela", "a0703a"), sem=4, forca=0.05)
+    bola(Vector((0, -0.64, 0.62)), (0.08, 0.02, 0.08), runa)
+
+def nevasco():
+    """golem de gelo: corpanzil facetado, grandes cristais nas costas e nos punhos, boca de dentes"""
+    gelo = toon("gelo", "4a8ed0"); gelo2 = toon("gelo2", "6aaee8"); cris = toon("cristal", "9ae0ff", 0.35); dente = toon("dente", "e8eef4")
+    pedra((0, 0.1, 1.05), (0.85, 0.7, 0.7), gelo, sem=11, forca=0.12)
+    pedra((0, -0.5, 1.2), (0.46, 0.4, 0.36), gelo2, sem=12, forca=0.1)
+    pedra((0, -0.75, 1.0), (0.38, 0.2, 0.16), gelo, sem=13, forca=0.08)
+    pedra((0, -0.78, 1.38), (0.36, 0.12, 0.08), gelo, sem=14, forca=0.05)
+    for i in range(6):
+        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.055, radius2=0, depth=0.16, location=(-0.25 + i * 0.1, -0.9, 1.12))
+        o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(dente)
+    olhos_luz(Vector((0, -0.86, 1.3)), 0.15, 0.05, "ffffff")
+    for (x, y, z, h, r, rx) in [(0, 0.3, 1.6, 1.2, 0.28, -0.35), (-0.42, 0.3, 1.5, 0.9, 0.22, -0.3), (0.45, 0.3, 1.52, 1.0, 0.24, -0.3), (-0.15, 0.55, 1.4, 0.7, 0.18, -0.6), (0.25, 0.6, 1.35, 0.6, 0.16, -0.7), (-0.65, 0.1, 1.35, 0.55, 0.15, -0.2), (0.7, 0.1, 1.38, 0.6, 0.15, -0.2)]:
+        cristal((x, y, z), h, r, cris, rot=(rx, x * 0.5, 0))
+    for lado in (-1, 1):
+        pedra((lado * 0.95, -0.1, 1.2), (0.36, 0.36, 0.34), gelo2, sem=15 + lado)
+        pedra((lado * 1.05, -0.25, 0.7), (0.28, 0.28, 0.4), gelo, sem=17 + lado)
+        pedra((lado * 1.1, -0.35, 0.28), (0.42, 0.4, 0.32), gelo2, sem=19 + lado)
+        cristal((lado * 1.25, -0.3, 0.55), 0.7, 0.16, cris, rot=(0, lado * 0.7, 0))
+        cristal((lado * 1.0, -0.1, 1.5), 0.55, 0.14, cris, rot=(0, lado * 0.4, 0))
+        pedra((lado * 0.42, 0.05, 0.25), (0.3, 0.32, 0.28), gelo, sem=21 + lado)
+
+def faiscol():
+    """sapo elétrico mal-humorado: barrigão, olhos amarelos semicerrados, faíscas nas costas"""
+    pele = toon("pele", "3a6ae0"); barriga = toon("barriga", "f4e2c0"); olho = toon("olho", "ffd23a"); preto = luz("preto", "111111", 1.0)
+    maos = toon("maos", "b8e04a"); raio = luz("raio", "fff27a", 3.0)
+    bola(Vector((0, 0, 0.62)), (0.72, 0.62, 0.58), pele)
+    bola(Vector((0, -0.28, 0.52)), (0.6, 0.38, 0.45), barriga)
+    for lado in (-1, 1):
+        bola(Vector((lado * 0.36, -0.15, 1.12)), (0.24, 0.22, 0.24), olho)
+        bola(Vector((lado * 0.36, -0.36, 1.15)), (0.15, 0.02, 0.025), preto)      # pálpebra de tédio
+        bola(Vector((lado * 0.36, -0.1, 1.22)), (0.25, 0.2, 0.12), pele)          # pálpebra de cima
+        bola(Vector((lado * 0.62, -0.25, 0.48)), (0.16, 0.18, 0.2), maos)
+        bola(Vector((lado * 0.45, -0.3, 0.08)), (0.28, 0.24, 0.08), maos)
+        bola(Vector((lado * 0.08, -0.6, 0.92)), (0.015, 0.01, 0.015), preto)
+    for k in range(3):
+        x = -0.3 + k * 0.3
+        tubo([Vector((x, 0.45, 0.95)), Vector((x + 0.12, 0.55, 1.12)), Vector((x - 0.04, 0.58, 1.2)), Vector((x + 0.1, 0.62, 1.4))], 0.035, raio, [1, 0.8, 0.8, 0.2])
+
+def espinheiro():
+    """árvore viva: tronco com rosto, copa de folhas grandes, braços de galho e raízes nos pés"""
+    casca = toon("casca", "8a5a34"); casca2 = toon("casca2", "6a4226"); folha = toon("folha", "7ac83a"); folha2 = toon("folha2", "a8e04a")
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.42, depth=1.3, location=(0, 0, 0.85))
+    o = bpy.context.object; o.data.materials.append(casca)
+    for v in o.data.vertices:
+        v.co.x *= 1 + 0.2 * (v.co.z < 0) ; v.co.y *= 1 + 0.2 * (v.co.z < 0)
+    liso(o, 1)
+    for i in range(14):
+        ang = i / 14 * math.tau; rr = 0.5 + 0.15 * (i % 3)
+        bola(Vector((math.cos(ang) * rr, math.sin(ang) * rr * 0.8, 1.75 + 0.2 * math.sin(i * 1.7))), (0.32, 0.28, 0.26), folha if i % 2 else folha2, rot=(0, 0, ang))
+    bola(Vector((0, 0, 1.95)), (0.55, 0.5, 0.4), folha2)
+    olhos_luz(Vector((0, -0.42, 1.12)), 0.15, 0.06, "ffd0e8")
+    bola(Vector((0, -0.4, 1.28)), (0.3, 0.06, 0.05), casca2, rot=(0, 0.2, 0))
+    tubo([Vector((-0.15, -0.42, 0.82)), Vector((0, -0.45, 0.76)), Vector((0.15, -0.42, 0.82))], 0.03, toon("boca", "2a1a10"))
+    for lado in (-1, 1):
+        tubo([Vector((lado * 0.35, 0, 1.15)), Vector((lado * 0.75, -0.1, 1.0)), Vector((lado * 0.85, -0.2, 0.65))], 0.13, casca, [1, 0.9, 0.8])
+        bola(Vector((lado * 0.88, -0.22, 0.55)), (0.2, 0.2, 0.2), casca2)
+        bola(Vector((lado * 0.72, -0.1, 1.05)), (0.15, 0.12, 0.1), folha)
+        for r in range(3):
+            ang = lado * (0.3 + r * 0.45)
+            tubo([Vector((lado * 0.25, 0, 0.3)), Vector((math.sin(ang) * 0.55, -math.cos(ang) * 0.35, 0.08)), Vector((math.sin(ang) * 0.75, -math.cos(ang) * 0.5, 0.0))], 0.08, casca2, [1, 0.6, 0.2])
+
+def asa(lado, pos, larg, alt, mat, rot=0.0):
+    """asa de membrana: três gomos achatados em leque, saindo do ombro, com nervuras"""
+    p = Vector(pos)
+    for k, (ang, comp) in enumerate([(0.55, 1.0), (0.05, 0.85), (-0.45, 0.65)]):
+        dx = math.cos(ang) * larg * comp * 0.5; dz = math.sin(ang) * alt * comp * 0.6
+        bola(p + Vector((lado * dx, 0.05, dz)), (larg * comp * 0.5, 0.025, alt * 0.32), mat, rot=(0, -lado * ang, 0))
+        tubo([p, p + Vector((lado * dx * 2, 0.02, dz * 2))], 0.022, mat, [1.0, 0.3])
+    return None
+def chifre(base, lado, tam, mat, curva=0.6):
+    tubo([base, base + Vector((lado * tam * 0.4, 0, tam * 0.5)), base + Vector((lado * tam * curva, 0.05, tam * 0.95))], tam * 0.16, mat, [1.0, 0.6, 0.1])
+
+def javabrasa():
+    """diabinho alado de fogo: sorriso de dentes, chifres curvos, garras escuras e cauda de ponta"""
+    pele = toon("pele", "c8303a"); escuro = toon("escuro", "3a3442"); osso = toon("osso", "b8b0a0"); dente = toon("dente", "fff4d0"); boca_m = toon("bocam", "4a1a3a")
+    bola(Vector((0, 0, 0.75)), (0.32, 0.28, 0.4), pele)
+    bola(Vector((0, -0.18, 0.72)), (0.2, 0.12, 0.25), toon("barriga", "a8a08a"))
+    c = Vector((0, -0.05, 1.32)); r = 0.42
+    bola(c, (r * 1.05, r * 0.92, r * 0.85), pele)
+    bola(c + Vector((0, -r * 0.62, -r * 0.25)), (r * 0.62, r * 0.32, r * 0.3), boca_m)
+    for i in range(5):
+        x = -0.2 + i * 0.1
+        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.04, radius2=0, depth=0.14 if i in (0, 4) else 0.09, location=c + Vector((x, -r * 0.88, -r * 0.08)))
+        o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(dente)
+    olhos_luz(c + Vector((0, -r * 0.8, r * 0.28)), 0.17, 0.08, "fff6e0", forma=(1, 1))
+    for lado in (-1, 1):
+        chifre(c + Vector((lado * r * 0.5, 0, r * 0.6)), lado, 0.55, osso)
+        bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.2, radius2=0.0, depth=0.5, location=c + Vector((lado * r * 1.05, 0.05, r * 0.15)))
+        o = bpy.context.object; o.rotation_euler = (0, lado * math.radians(80), 0); o.scale = (1, 0.35, 1); o.data.materials.append(pele); liso(o, 1)
+        asa(lado, Vector((lado * 0.2, 0.25, 0.95)), 0.75, 0.55, escuro, rot=0.3)
+        tubo([Vector((lado * 0.25, -0.05, 0.95)), Vector((lado * 0.45, -0.2, 0.7)), Vector((lado * 0.5, -0.3, 0.5))], 0.06, pele)
+        for d in range(3):
+            tubo([Vector((lado * 0.5, -0.3, 0.5)), Vector((lado * (0.5 + (d - 1) * 0.06), -0.42, 0.42)), Vector((lado * (0.5 + (d - 1) * 0.1), -0.45, 0.36))], 0.025, escuro, [1, 0.7, 0.1])
+        tubo([Vector((lado * 0.15, 0, 0.45)), Vector((lado * 0.2, -0.05, 0.2)), Vector((lado * 0.22, -0.12, 0.05))], 0.07, escuro)
+    tubo([Vector((0, 0.25, 0.5)), Vector((0.3, 0.5, 0.3)), Vector((0.55, 0.45, 0.55)), Vector((0.6, 0.35, 0.8))], 0.05, pele, [1, 0.8, 0.6, 0.4])
+    bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=0.12, radius2=0, depth=0.2, location=(0.6, 0.35, 0.9)); bpy.context.object.data.materials.append(escuro)
+
+def cinzalada():
+    """morcego de brasa: corpo redondo de carvão, asas largas com veios em brasa e olhos acesos"""
+    carvao = toon("carvao", "3a2a2e"); brasa = toon("brasa", "ff6a2a", 0.8); asa_m = toon("asa", "5a2a2a")
+    bola(Vector((0, 0, 0.9)), (0.48, 0.42, 0.48), carvao)
+    bola(Vector((0, -0.25, 0.85)), (0.3, 0.18, 0.3), brasa)
+    olhos_luz(Vector((0, -0.42, 1.05)), 0.18, 0.08, "ffd23a", forma=(1, 0.8))
+    for lado in (-1, 1):
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.15, radius2=0, depth=0.45, location=(lado * 0.28, 0, 1.4))
+        o = bpy.context.object; o.rotation_euler = (0, lado * 0.3, 0); o.data.materials.append(carvao)
+        asa(lado, Vector((lado * 0.35, 0.05, 1.0)), 1.0, 0.75, asa_m, rot=0.15)
+        for k in range(3):
+            tubo([Vector((lado * 0.4, 0, 1.3)), Vector((lado * (0.6 + k * 0.18), -0.05, 1.0 - k * 0.12)), Vector((lado * (0.7 + k * 0.22), -0.08, 0.72 - k * 0.1))], 0.02, brasa, [1, 0.7, 0.3])
+        bola(Vector((lado * 0.15, -0.05, 0.4)), (0.07, 0.08, 0.1), carvao)
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.05, radius2=0, depth=0.12, location=(-0.1, -0.44, 0.78)); o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(toon("d", "fff4d0"))
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.05, radius2=0, depth=0.12, location=(0.1, -0.44, 0.78)); o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(toon("d", "fff4d0"))
+    chama(Vector((0, 0.05, 1.3)), 0.22)
+
+def fornalha():
+    """fornalha viva: torre de tijolos com boca de fogo, olhos de brasa e chaminé soltando chama"""
+    tijolo = toon("tijolo", "a0523a"); tijolo2 = toon("tijolo2", "7a3a2a"); ferro = toon("ferro", "3a3a44"); fogo = luz("fogo", "ffb03a", 3.0)
+    pedra((0, 0, 0.55), (0.62, 0.58, 0.58), tijolo, sem=31, forca=0.06)
+    pedra((0, 0, 1.15), (0.5, 0.48, 0.42), tijolo2, sem=32, forca=0.06)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.2, depth=0.6, location=(0.15, 0.1, 1.7)); bpy.context.object.data.materials.append(ferro)
+    chama(Vector((0.15, 0.1, 2.0)), 0.25)
+    bola(Vector((0, -0.52, 0.6)), (0.34, 0.1, 0.26), fogo)
+    for i in range(5):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(-0.24 + i * 0.12, -0.58, 0.6)); o = bpy.context.object; o.scale = (0.03, 0.03, 0.5); o.data.materials.append(ferro)
+    olhos_luz(Vector((0, -0.48, 1.2)), 0.18, 0.08, "ffd23a")
+    bola(Vector((0, -0.46, 1.36)), (0.4, 0.06, 0.05), ferro, rot=(0, 0, 0))
+    for lado in (-1, 1):
+        pedra((lado * 0.55, -0.1, 0.2), (0.22, 0.22, 0.2), tijolo2, sem=33 + lado)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.12, minor_radius=0.03, location=(lado * 0.6, -0.1, 0.9)); o = bpy.context.object; o.rotation_euler = (0, math.pi / 2, 0); o.data.materials.append(ferro)
+
+def coralina():
+    """axolote d'água: cabeça larga, guelras de coral nas laterais, sorriso e rabinho de remo"""
+    pele = toon("pele", "4ab0f0"); barriga = toon("barriga", "c8ecff"); coral = toon("coral", "ff7aa8", 0.3)
+    bola(Vector((0, 0.05, 0.55)), (0.42, 0.5, 0.38), pele)
+    bola(Vector((0, -0.2, 0.5)), (0.3, 0.25, 0.25), barriga)
+    c = Vector((0, -0.25, 1.0)); r = 0.5
+    bola(c, (r * 1.15, r * 0.85, r * 0.75), pele)
+    olhos(c, r, "1a3a7a") if False else None
+    for lado in (-1, 1):
+        bola(c + Vector((lado * r * 0.48, -r * 0.7, r * 0.12)), (0.09, 0.05, 0.1), luz("oj", "101018", 1.0))
+        bola(c + Vector((lado * r * 0.45, -r * 0.76, r * 0.2)), (0.03, 0.02, 0.03), luz("br", "ffffff", 2.0))
+        for k in range(3):
+            ang = (k - 1) * 0.5
+            tubo([c + Vector((lado * r * 0.95, 0, r * 0.1)), c + Vector((lado * (r * 1.25 + 0.05 * k), 0.05, r * 0.1 + math.sin(ang) * 0.35)), c + Vector((lado * (r * 1.45), 0.1, r * 0.1 + math.sin(ang) * 0.5))], 0.06, coral, [1, 0.8, 0.3])
+        bola(Vector((lado * 0.3, -0.25, 0.1)), (0.12, 0.15, 0.08), pele)
+        bola(c + Vector((lado * r * 0.75, -r * 0.55, -r * 0.2)), (0.07, 0.02, 0.04), luz("bo", "ff9ab0", 0.9))
+    tubo([c + Vector((-r * 0.35, -r * 0.82, -r * 0.2)), c + Vector((0, -r * 0.88, -r * 0.32)), c + Vector((r * 0.35, -r * 0.82, -r * 0.2))], 0.02, toon("bc", "1a2a4a"))
+    tubo([Vector((0, 0.5, 0.5)), Vector((0, 0.9, 0.55)), Vector((0, 1.15, 0.7))], 0.12, pele, [1, 0.8, 0.3])
+    bola(Vector((0, 0.9, 0.7)), (0.04, 0.35, 0.18), barriga)
+
+def orvalha():
+    """água-viva curandeira: sino translúcido que brilha, tentáculos ondulados e carinha serena"""
+    sino = toon("sino", "7ad8ff", 0.5); dentro = luz("dentro", "c8f4ff", 1.2); tent = toon("tent", "a8e4ff", 0.4)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, location=(0, 0, 1.0))
+    o = bpy.context.object; o.data.materials.append(sino)
+    for v in o.data.vertices:
+        if v.co.z < -0.1: v.co.z = -0.1 - 0.06 * math.sin(math.atan2(v.co.y, v.co.x) * 8)
+    o.scale = (0.6, 0.6, 0.55); liso(o, 1)
+    bola(Vector((0, 0, 1.05)), (0.32, 0.32, 0.25), dentro)
+    olhos_luz(Vector((0, -0.55, 1.05)), 0.16, 0.06, "1a3a6a", forma=(1, 0.5))
+    for lado in (-1, 1):
+        bola(Vector((lado * 0.3, -0.52, 0.92)), (0.07, 0.02, 0.04), luz("bo", "ff9ab0", 0.8))
+    for k in range(7):
+        ang = k / 7 * math.tau; x, y = math.cos(ang) * 0.35, math.sin(ang) * 0.35
+        tubo([Vector((x, y, 0.95)), Vector((x * 1.1 + 0.05, y, 0.6)), Vector((x * 0.9 - 0.05, y, 0.35)), Vector((x * 1.05, y, 0.1))], 0.04, tent, [1, 0.8, 0.6, 0.2])
+    for k in range(5):
+        bola(Vector((-0.6 + k * 0.3, -0.2, 1.6 + 0.1 * (k % 2))), (0.04, 0.04, 0.04), dentro)
+
+def slime(cor, brilho_cor, s=1.0, coroa=False):
+    gosma = toon("gosma", cor, 0.15); brilho = luz("brilho", brilho_cor, 1.6)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=24, location=(0, 0, 0))
+    o = bpy.context.object; o.data.materials.append(gosma)
+    for v in o.data.vertices:
+        x, y, z = v.co
+        if z > 0: v.co.z = z * 1.25; v.co.x *= 1 - z * 0.18; v.co.y *= 1 - z * 0.18
+        else:
+            ondas = 1 + 0.12 * math.sin(math.atan2(y, x) * 5)
+            v.co.x *= (1.1 - z * 0.25) * ondas; v.co.y *= (1.1 - z * 0.25) * ondas; v.co.z = z * 0.55
+        if z > 0.95: v.co.z += 0.12; v.co.x += 0.05
+    o.scale = (0.62 * s, 0.55 * s, 0.62 * s); o.location = (0, 0, 0.36 * s); liso(o, 2)
+    for (x, y, z, h) in [(-0.5, -0.2, 0.42, 0.14), (-0.3, -0.45, 0.3, 0.1), (0.48, -0.3, 0.25, 0.12), (0.2, -0.5, 0.55, 0.08)]:
+        bola(Vector((x * s, y * s, z * s)), (0.06 * s, 0.06 * s, h * s), gosma)
+        bola(Vector((x * s, y * s, (z - h) * s)), (0.075 * s, 0.075 * s, 0.075 * s), gosma)
+    bola(Vector((0.85 * s, -0.25 * s, 0.02)), (0.16 * s, 0.12 * s, 0.02), gosma)
+    bola(Vector((-0.38 * s, -0.3 * s, 0.8 * s)), (0.06 * s, 0.03 * s, 0.14 * s), brilho, rot=(0, 0.6, 0))
+    bola(Vector((-0.18 * s, -0.48 * s, 0.68 * s)), (0.03 * s, 0.02 * s, 0.03 * s), brilho)
+    olhos_luz(Vector((0.12 * s, -0.52 * s, 0.66 * s)), 0.17 * s, 0.09 * s, "ffffff", forma=(1, 1))
+    tubo([Vector((0.0, -0.56 * s, 0.48 * s)), Vector((0.1 * s, -0.58 * s, 0.51 * s)), Vector((0.2 * s, -0.57 * s, 0.47 * s)), Vector((0.3 * s, -0.54 * s, 0.5 * s))], 0.012 * s, toon("bc", "0a2a4a"))
+    if coroa:
+        for k in range(5):
+            ang = (k - 2) * 0.35
+            bola(Vector((math.sin(ang) * 0.35 * s, -0.1 * s, 1.15 * s + math.cos(ang) * 0.12 * s)), (0.07 * s, 0.07 * s, 0.11 * s), gosma)
+        for k in range(3):
+            bola(Vector(((-0.2 + k * 0.2) * s, -0.15 * s, 0.25 * s)), (0.1 * s, 0.08 * s, 0.1 * s), brilho)
+
+def bolhinha():
+    """slime d'água pequeno"""
+    slime("3aa8f0", "e0f6ff", 1.0)
+
+def bolhuda():
+    """slime d'água grande, que se divide em bolhinhas: mais alto, com coroa de gotas e bolhas por dentro"""
+    slime("2a8ae0", "d0f0ff", 1.0, coroa=True)
+
+def cogumago():
+    """mago cogumelo: chapéu grande pintado, barba de musgo e cajado com esporo que brilha"""
+    chapeu = toon("chapeu", "d84a4a"); pinta = toon("pinta", "fff4e0"); caule = toon("caule", "f0e0c0"); musgo = toon("musgo", "5ab83a"); madeira = toon("mad", "7a4a2a")
+    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.32, depth=0.8, location=(0, 0, 0.45)); o = bpy.context.object; o.data.materials.append(caule)
+    for v in o.data.vertices: v.co.x *= 1 + 0.25 * (v.co.z < 0); v.co.y *= 1 + 0.25 * (v.co.z < 0)
+    liso(o, 1)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, location=(0, 0, 1.0))
+    o = bpy.context.object; o.data.materials.append(chapeu)
+    for v in o.data.vertices: v.co.z = max(v.co.z, -0.05) * (1.0 if v.co.z > 0 else 1)
+    o.scale = (0.85, 0.8, 0.55); liso(o, 1)
+    for k in range(7):
+        ang = k / 7 * math.tau + 0.3; rr = 0.5 if k % 2 else 0.3
+        bola(Vector((math.cos(ang) * rr * 0.85, math.sin(ang) * rr * 0.8, 1.0 + 0.48 * math.sqrt(max(0, 1 - rr * rr)))), (0.11, 0.11, 0.05), pinta, rot=(math.sin(ang) * rr, -math.cos(ang) * rr, 0))
+    bola(Vector((0, 0, 0.98)), (0.82, 0.78, 0.08), toon("lamina", "f4d8b8"))
+    olhos_luz(Vector((0, -0.32, 0.72)), 0.12, 0.07, "203020", forma=(0.8, 1.1))
+    for lado in (-1, 1):
+        bola(Vector((lado * 0.12, -0.36, 0.78)), (0.025, 0.01, 0.025), luz("b", "ffffff", 2))
+    bola(Vector((0, -0.3, 0.48)), (0.22, 0.1, 0.18), musgo)
+    tubo([Vector((0.45, -0.2, 0.0)), Vector((0.48, -0.22, 0.6)), Vector((0.42, -0.2, 1.05))], 0.04, madeira)
+    bola(Vector((0.42, -0.2, 1.12)), (0.1, 0.1, 0.1), luz("esporo", "b0ff7a", 3.0))
+    bola(Vector((0.36, -0.25, 0.55)), (0.08, 0.08, 0.08), caule)
+    bola(Vector((-0.36, -0.2, 0.45)), (0.08, 0.08, 0.08), caule)
+
+def cogulinhos():
+    """brotinho de cogumelo: chapeuzinho de bolinhas, corpo de raiz e carinha valente"""
+    chapeu = toon("chapeu", "e8a03a"); pinta = toon("pinta", "fff4e0"); caule = toon("caule", "f4e8d0"); raiz = toon("raiz", "a8784a")
+    bola(Vector((0, 0, 0.42)), (0.32, 0.3, 0.38), caule)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, location=(0, 0, 0.82))
+    o = bpy.context.object; o.data.materials.append(chapeu)
+    for v in o.data.vertices: v.co.z = max(v.co.z, -0.1)
+    o.scale = (0.55, 0.52, 0.45); liso(o, 1)
+    for k in range(5):
+        ang = k / 5 * math.tau
+        bola(Vector((math.cos(ang) * 0.3, math.sin(ang) * 0.3, 1.05)), (0.08, 0.08, 0.04), pinta)
+    olhos_luz(Vector((0, -0.3, 0.55)), 0.11, 0.06, "202020", forma=(0.8, 1.1))
+    bola(Vector((0, -0.31, 0.66)), (0.22, 0.03, 0.03), raiz, rot=(0, 0.15, 0))
+    for lado in (-1, 1):
+        tubo([Vector((lado * 0.15, 0, 0.15)), Vector((lado * 0.25, -0.1, 0.05)), Vector((lado * 0.35, -0.15, 0.0))], 0.05, raiz, [1, 0.7, 0.2])
+        tubo([Vector((lado * 0.28, -0.05, 0.45)), Vector((lado * 0.42, -0.15, 0.35)), Vector((lado * 0.45, -0.22, 0.25))], 0.04, raiz, [1, 0.8, 0.5])
+
+def zunivolt():
+    """coruja de tempestade: corpo redondo de penas, tufos de raio, asas abertas com faíscas"""
+    pena = toon("pena", "5a6ae0"); creme = toon("creme", "fff2c8"); raio = luz("raio", "fff27a", 3.0); bico = toon("bico", "ffb83a")
+    bola(Vector((0, 0, 0.75)), (0.5, 0.45, 0.6), pena)
+    bola(Vector((0, -0.25, 0.7)), (0.32, 0.2, 0.4), creme)
+    c = Vector((0, -0.05, 1.38)); r = 0.46
+    bola(c, (r * 1.15, r, r * 0.9), pena)
+    for lado in (-1, 1):
+        bola(c + Vector((lado * r * 0.42, -r * 0.62, 0)), (r * 0.42, r * 0.2, r * 0.42), creme)
+        bola(c + Vector((lado * r * 0.42, -r * 0.8, 0)), (r * 0.2, r * 0.06, r * 0.2), luz("olho", "ffd23a", 3.5))
+        bola(c + Vector((lado * r * 0.42, -r * 0.84, 0)), (r * 0.08, r * 0.03, r * 0.12), luz("pu", "101018", 1))
+        tubo([c + Vector((lado * r * 0.6, 0, r * 0.6)), c + Vector((lado * r * 0.85, -0.02, r * 0.95)), c + Vector((lado * r * 0.7, -0.02, r * 1.05)), c + Vector((lado * r * 1.0, -0.03, r * 1.45))], 0.06, raio, [1, 0.8, 0.7, 0.2])
+        asa(lado, Vector((lado * 0.4, 0.05, 0.9)), 0.8, 0.6, pena, rot=0.2)
+        tubo([Vector((lado * 0.8, -0.1, 0.9)), Vector((lado * 1.0, -0.12, 0.75)), Vector((lado * 0.95, -0.12, 0.65)), Vector((lado * 1.15, -0.12, 0.5))], 0.03, raio, [1, 0.8, 0.7, 0.2])
+        bola(Vector((lado * 0.18, -0.1, 0.12)), (0.1, 0.14, 0.06), bico)
+    cone("bico", c + Vector((0, -r * 0.95, -r * 0.25)), 0.07, 0.0, 0.14, bico, rot=(math.radians(110), 0, 0)) if False else None
+    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.07, radius2=0, depth=0.14, location=c + Vector((0, -r * 0.95, -r * 0.25)))
+    o = bpy.context.object; o.rotation_euler = (math.radians(110), 0, 0); o.data.materials.append(bico)
+
+def zangao():
+    """abelhinha elétrica: corpo listrado com faixas que brilham, asinhas de vidro e ferrão de faísca"""
+    amarelo = toon("amarelo", "ffd23a"); preto = toon("preto", "2a2a3a"); asa_m = toon("asa", "e0f4ff", 0.6); raio = luz("raio", "fff27a", 3.0)
+    bola(Vector((0, 0.1, 0.7)), (0.4, 0.48, 0.4), amarelo)
+    for k in range(2):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.36, minor_radius=0.07, location=(0, 0.05 + k * 0.22, 0.7)); o = bpy.context.object; o.rotation_euler = (math.pi / 2, 0, 0); o.data.materials.append(preto)
+    c = Vector((0, -0.38, 0.9)); r = 0.38
+    bola(c, (r, r * 0.9, r * 0.9), amarelo)
+    for lado in (-1, 1):
+        bola(c + Vector((lado * r * 0.42, -r * 0.7, r * 0.1)), (0.13, 0.06, 0.15), luz("o", "101018", 1))
+        bola(c + Vector((lado * r * 0.36, -r * 0.78, r * 0.22)), (0.04, 0.02, 0.04), luz("b", "ffffff", 2))
+        tubo([c + Vector((lado * r * 0.3, 0, r * 0.8)), c + Vector((lado * r * 0.5, -0.05, r * 1.3)), c + Vector((lado * r * 0.7, -0.1, r * 1.5))], 0.025, preto)
+        bola(c + Vector((lado * r * 0.7, -0.1, r * 1.55)), (0.06, 0.06, 0.06), raio)
+        bola(Vector((lado * 0.35, 0.15, 1.15)), (0.3, 0.05, 0.18), asa_m, rot=(0, lado * -0.5, lado * 0.3))
+    bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.08, radius2=0, depth=0.25, location=(0, 0.6, 0.65)); o = bpy.context.object; o.rotation_euler = (math.radians(-90), 0, 0); o.data.materials.append(raio)
+
+def colmeia():
+    """colmeia elétrica: casa de favo em camadas, bobina de cobre em cima soltando raios, porta que brilha"""
+    favo = toon("favo", "f0b83a"); favo2 = toon("favo2", "d8962a"); cobre = toon("cobre", "c87a3a"); raio = luz("raio", "fff27a", 3.0); madeira = toon("mad", "6a4a2a")
+    for i, (z, r) in enumerate([(0.25, 0.7), (0.65, 0.78), (1.05, 0.7), (1.4, 0.55), (1.68, 0.36)]):
+        bpy.ops.mesh.primitive_torus_add(major_radius=r * 0.8, minor_radius=r * 0.28, location=(0, 0, z)); o = bpy.context.object; o.data.materials.append(favo if i % 2 else favo2); liso(o, 1)
+    bola(Vector((0, 0, 0.9)), (0.62, 0.62, 0.8), favo2)
+    bola(Vector((0, -0.62, 0.55)), (0.18, 0.06, 0.18), raio)
+    bola(Vector((0, -0.6, 0.55)), (0.24, 0.05, 0.24), madeira)
+    for k in range(4):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.12, minor_radius=0.035, location=(0, 0, 1.95 + k * 0.09)); bpy.context.object.data.materials.append(cobre)
+    bola(Vector((0, 0, 2.35)), (0.1, 0.1, 0.1), raio)
+    for lado in (-1, 1):
+        tubo([Vector((0, 0, 2.35)), Vector((lado * 0.25, -0.05, 2.45)), Vector((lado * 0.2, -0.05, 2.55)), Vector((lado * 0.45, -0.05, 2.65))], 0.025, raio, [1, 0.8, 0.7, 0.2])
+        bola(Vector((lado * 0.35, -0.55, 1.05)), (0.08, 0.05, 0.08), raio)
+
+def cascudo():
+    """tartaruga de rocha: casco de pedras facetadas, cabeça robusta e patas grossas"""
+    pele = toon("pele", "8aa86a"); pele2 = toon("pele2", "6a8a4a"); casco = toon("casco", "8a7a6a"); casco2 = toon("casco2", "6a5e52"); musgo = toon("musgo", "5ab83a")
+    bola(Vector((0, 0.05, 0.45)), (0.7, 0.72, 0.38), pele2)
+    pedra((0, 0.1, 0.75), (0.72, 0.7, 0.42), casco, sem=41, forca=0.08)
+    for k in range(5):
+        ang = k / 5 * math.tau
+        pedra((math.cos(ang) * 0.35, 0.1 + math.sin(ang) * 0.35, 1.05), (0.2, 0.2, 0.14), casco2, sem=42 + k, forca=0.1)
+    pedra((0, 0.1, 1.18), (0.22, 0.22, 0.12), casco2, sem=48, forca=0.1)
+    bola(Vector((-0.3, 0.3, 1.1)), (0.14, 0.12, 0.05), musgo)
+    c = Vector((0, -0.75, 0.62)); r = 0.32
+    bola(c, (r, r * 1.05, r * 0.9), pele)
+    olhos_luz(c + Vector((0, -r * 0.8, r * 0.3)), 0.13, 0.06, "ffd23a")
+    bola(c + Vector((0, -r * 0.85, r * 0.48)), (0.22, 0.04, 0.04), casco2, rot=(0, 0, 0))
+    tubo([c + Vector((-0.12, -r * 0.95, -0.08)), c + Vector((0, -r * 1.0, -0.12)), c + Vector((0.12, -r * 0.95, -0.08))], 0.02, toon("bc", "1a2a1a"))
+    for lx in (-1, 1):
+        for ly in (-1, 1):
+            bola(Vector((lx * 0.55, 0.05 + ly * 0.4, 0.15)), (0.2, 0.2, 0.18), pele)
+
+def rolapedra():
+    """pedra que rola: bola de rocha com rachaduras de brasa, rostinho bravo e poeira em volta"""
+    rocha = toon("rocha", "9a8a7a"); rocha2 = toon("rocha2", "7a6a5a"); veio = luz("veio", "ffb84a", 2.2)
+    pedra((0, 0, 0.62), (0.62, 0.6, 0.6), rocha, sem=51, forca=0.12)
+    for k in range(6):
+        ang = k / 6 * math.tau
+        pedra((math.cos(ang) * 0.52, math.sin(ang) * 0.45, 0.62 + math.sin(ang * 2) * 0.3), (0.18, 0.16, 0.16), rocha2, sem=52 + k)
+    for k in range(3):
+        tubo([Vector((-0.3 + k * 0.2, -0.52, 0.95 - k * 0.05)), Vector((-0.2 + k * 0.2, -0.56, 0.8)), Vector((-0.28 + k * 0.22, -0.55, 0.62))], 0.015, veio)
+    olhos_luz(Vector((0.05, -0.58, 0.62)), 0.16, 0.07, "ffe6a0")
+    pedra((0.05, -0.58, 0.75), (0.3, 0.06, 0.05), rocha2, sem=60, forca=0.05, rot=(0, 0.15, 0))
+    poeira = toon("poeira", "c8b89a")
+    for k in range(4):
+        bola(Vector((0.45 + k * 0.15, 0.45 + k * 0.05, 0.08 + k * 0.03)), (0.12 - k * 0.02,) * 3, poeira)
+
+def dentuco():
+    """cavaleiro-esqueleto: capacete grande, crânio de dentes à mostra, espada lascada e escudinho"""
+    metal = toon("metal", "8a9098"); metal2 = toon("metal2", "5a6068"); osso = toon("osso", "f4ead0"); couro = toon("couro", "8a5a34"); escuro = luz("esc", "101014", 1)
+    c = Vector((0, -0.05, 1.2)); r = 0.44
+    bola(c, (r, r * 0.92, r * 0.88), osso)
+    for lado in (-1, 1):
+        bola(c + Vector((lado * r * 0.38, -r * 0.78, 0)), (0.12, 0.05, 0.1), escuro, rot=(0, lado * 0.3, 0))
+        bola(c + Vector((lado * r * 0.38, -r * 0.82, 0)), (0.04, 0.02, 0.04), luz("brasa", "ff7a3a", 3))
+    bola(c + Vector((0, -r * 0.9, -r * 0.22)), (0.04, 0.03, 0.05), escuro)
+    for i in range(5):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=c + Vector((-0.16 + i * 0.08, -r * 0.82, -r * 0.48))); o = bpy.context.object; o.scale = (0.06, 0.05, 0.09); o.data.materials.append(osso)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, location=c + Vector((0, 0.02, r * 0.25)))
+    o = bpy.context.object; o.data.materials.append(metal)
+    for v in o.data.vertices: v.co.z = max(v.co.z, -0.15)
+    o.scale = (r * 1.12, r * 1.05, r * 0.95); liso(o, 1)
+    bpy.ops.mesh.primitive_torus_add(major_radius=r * 1.05, minor_radius=0.05, location=c + Vector((0, 0.02, r * 0.12))); bpy.context.object.data.materials.append(metal2)
+    bola(c + Vector((0, 0.05, r * 1.05)), (0.06, 0.3, 0.12), metal2)
+    bola(Vector((0, 0, 0.62)), (0.24, 0.2, 0.25), osso)
+    bola(Vector((0, -0.02, 0.72)), (0.32, 0.25, 0.14), metal)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.25, minor_radius=0.06, location=(0, 0, 0.42)); bpy.context.object.data.materials.append(couro)
+    for lado in (-1, 1):
+        bola(Vector((lado * 0.38, 0, 0.8)), (0.16, 0.15, 0.1), metal2)
+        tubo([Vector((lado * 0.15, 0, 0.35)), Vector((lado * 0.18, -0.02, 0.1))], 0.05, osso)
+        bola(Vector((lado * 0.18, -0.08, 0.06)), (0.1, 0.14, 0.07), metal2)
+        tubo([Vector((lado * 0.38, 0, 0.75)), Vector((lado * 0.45, -0.15, 0.55))], 0.045, osso)
+        bola(Vector((lado * 0.46, -0.18, 0.5)), (0.09, 0.09, 0.09), couro)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0.5, -0.25, 0.95)); o = bpy.context.object; o.scale = (0.08, 0.03, 0.75); o.rotation_euler = (0, -0.25, 0); o.data.materials.append(metal)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0.46, -0.22, 0.55)); o = bpy.context.object; o.scale = (0.28, 0.06, 0.05); o.data.materials.append(metal2)
+    bola(Vector((-0.55, -0.25, 0.55)), (0.25, 0.05, 0.3), metal2)
+    bola(Vector((-0.55, -0.3, 0.55)), (0.1, 0.02, 0.1), osso)
+
+CRIATURAS = {"fagulhas": fagulhas, "pedregao": pedregao, "nevasco": nevasco, "bolhinha": bolhinha, "faiscol": faiscol, "espinheiro": espinheiro,
+    "javabrasa": javabrasa, "cinzalada": cinzalada, "fornalha": fornalha, "coralina": coralina, "orvalha": orvalha, "bolhuda": bolhuda,
+    "cogumago": cogumago, "cogulinhos": cogulinhos, "zunivolt": zunivolt, "zangao": zangao, "colmeia": colmeia, "cascudo": cascudo, "rolapedra": rolapedra, "dentuco": dentuco}
+
+def motor(sc):
+    for e in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE'):
+        try: sc.render.engine = e; return
+        except TypeError: pass
+
+for k, f in CRIATURAS.items():
+    if SO and k not in SO: continue
+    for vista in ("frente", "pisca", "costas"):
+        PISCA = vista == "pisca"
+        random.seed(5)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        sc = bpy.context.scene; motor(sc)
+        sc.render.resolution_x = sc.render.resolution_y = 512; sc.render.film_transparent = True
+        try: sc.view_settings.view_transform = 'Standard'
+        except TypeError: pass
+        f()
+        bpy.context.view_layer.update()
+        mn = Vector((1e9,) * 3); mx = Vector((-1e9,) * 3)
+        for o in sc.objects:
+            if o.type in ('MESH', 'CURVE'):
+                for cc in o.bound_box:
+                    w = o.matrix_world @ Vector(cc); mn = Vector(map(min, mn, w)); mx = Vector(map(max, mx, w))
+        ctr = (mn + mx) / 2; size = max(mx - mn)
+        cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam
+        cam.data.type = 'ORTHO'; cam.data.ortho_scale = size * 1.12
+        d = Vector((0.4, -1.0, 0.32) if vista == "frente" else (-0.4, 1.0, 0.45)).normalized()
+        cam.location = ctr + d * size * 5
+        cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z', 'Y').to_euler()
+        sol = bpy.data.objects.new("sol", bpy.data.lights.new("sol", 'SUN')); sol.data.energy = 4.0; sc.collection.objects.link(sol)
+        sol.rotation_euler = (math.radians(48), 0, math.radians(35 if vista == "frente" else 215))
+        w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
+        bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = 0.4
+        sc.render.filepath = os.path.join(OUT, k + {"frente": "", "pisca": "_pisca", "costas": "_costas"}[vista] + ".png")
+        bpy.ops.render.render(write_still=True)
+        print("OK", k, vista)
