@@ -3,7 +3,9 @@ from mathutils import Vector
 a = sys.argv[sys.argv.index("--")+1:]
 src, elenco, out = a[0], json.load(open(a[1], encoding="utf-8")), a[2]
 so = a[3].split(",") if len(a) > 3 and a[3] else None
-COSTAS = os.environ.get("VISTA") == "costas"   # de costas: as suas feras andando rumo ao rival
+COSTAS = os.environ.get("VISTA") == "costas"
+RETRATO = os.environ.get("VISTA") == "retrato"   # retrato de carta: do peito para cima, luz de contorno do elemento
+COR_EL = {"fogo": "ff7043", "agua": "45b9ff", "planta": "86d65a", "eletrico": "ffe04d", "pedra": "c2a377"}   # de costas: as suas feras andando rumo ao rival
 def lin(h):
     return tuple((int(h[i:i+2], 16) / 255) ** 2.2 for i in (0, 2, 4)) + (1,)
 def motor(sc):
@@ -12,8 +14,8 @@ def motor(sc):
         except TypeError: pass
 for k, info in elenco.items():
     if k.startswith("_") or (so and k not in so): continue
-    if COSTAS and not info.get("jogo"): continue
-    for pisca in ((False,) if COSTAS else (False, True)):
+    if (COSTAS or RETRATO) and not info.get("jogo") and not os.environ.get("TODAS"): continue
+    for pisca in ((False,) if COSTAS or RETRATO else (False, True)):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         sc = bpy.context.scene; motor(sc)
         sc.render.resolution_x = sc.render.resolution_y = 512; sc.render.film_transparent = True
@@ -92,13 +94,27 @@ for k, info in elenco.items():
         cam.data.type = 'ORTHO'; cam.data.ortho_scale = size*1.2; cam.data.clip_end = size*30
         d = Vector((0.0, 1.0, 0.45) if COSTAS else (0.0, -1.0, 0.28)).normalized()
         cam.location = ctr + d*size*6
+        if RETRATO:
+            # foco na metade de cima (cabeça e peito), câmera em perspectiva um pouco abaixo dos olhos
+            alto = maxs.z - mins.z
+            foco = Vector((ctr.x, ctr.y, mins.z + alto * 0.62))
+            cam.data.type = 'PERSP'; cam.data.lens = 70
+            dr = Vector((0.25, -1.0, 0.12)).normalized()
+            cam.location = foco + dr * size * 2.05
+            cam.rotation_euler = (foco - cam.location).to_track_quat('-Z','Y').to_euler()
+            sc.render.resolution_x = sc.render.resolution_y = 640
         cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z','Y').to_euler()
+        if RETRATO:
+            ce = lin(COR_EL[info["el"]])
+            for nome, en, rot in (("aro1", 3.0, (-60, 0, 150)), ("aro2", 2.5, (-60, 0, 210))):
+                l = bpy.data.objects.new(nome, bpy.data.lights.new(nome, 'SUN')); l.data.energy = en; l.data.color = ce[:3]
+                l.rotation_euler = tuple(math.radians(x) for x in rot); sc.collection.objects.link(l)
         for nome, en, rot in (("chave", 3.0, (45, 0, 30)), ("contra", 2.0, (-50, 0, 190)), ("baixo", 0.6, (150, 0, 0))):
             l = bpy.data.objects.new(nome, bpy.data.lights.new(nome, 'SUN')); l.data.energy = en
             l.rotation_euler = tuple(math.radians(x) for x in rot); sc.collection.objects.link(l)
         w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
         bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND')
         bg.inputs[0].default_value = (0.9, 0.92, 1.0, 1); bg.inputs[1].default_value = 0.9
-        sc.render.filepath = os.path.join(out, k + ("_costas" if COSTAS else ("_pisca" if pisca else "")) + ".png")
+        sc.render.filepath = os.path.join(out, k + ("_costas" if COSTAS else ("_retrato" if RETRATO else ("_pisca" if pisca else ""))) + ".png")
         bpy.ops.render.render(write_still=True)
     print("OK", k)

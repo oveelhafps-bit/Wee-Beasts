@@ -621,6 +621,38 @@ func elipse(c: Vector2, rx: float, ry: float, cor: Color, borda := -1.0, traceja
 		draw_polyline(pts, cor, borda, true)
 
 ## Painel de cantos redondos com sombra e um brilho em cima, usado em botões, cartas e listas.
+## arte da carta preenchendo o retângulo todo (corta as laterais do quadrado)
+func arte_cheia(chave: String, r: Rect2, mod := Color.WHITE) -> void:
+	var tx := _t("cartas/" + chave)
+	var t := tx.get_size()
+	var lw := t.x * minf(1.0, r.size.x / r.size.y)
+	var lh := t.y * minf(1.0, r.size.y / r.size.x)
+	draw_texture_rect_region(tx, r.grow(-2), Rect2((t.x - lw) / 2, maxf(0, t.y - lh) * 0.35, lw, lh), mod)
+
+## carta da mão: arte cheia, faixa do nome, gema do custo e moldura na cor do elemento
+func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool) -> void:
+	var c := D.carta(chave)
+	var cor_el: Color = D.COR[c.el]
+	caixa(r, Color("#0d1414"), Color(0, 0, 0, 0), 0, 8)
+	arte_cheia(chave, r, Color.WHITE if pode else Color(0.42, 0.42, 0.46))
+	# faixa do nome
+	var fx := Rect2(r.position.x + 2, r.end.y - 26, r.size.x - 4, 24)
+	draw_rect(fx, Color(0.03, 0.04, 0.05, 0.72))
+	draw_line(fx.position, Vector2(fx.end.x, fx.position.y), Color(cor_el, 0.8), 2)
+	escreve(c.nome, fx.get_center(), clampi(int(r.size.x / 7.2), 11, 17), Color.WHITE if pode else Color(1, 1, 1, 0.55))
+	# moldura dupla: fio escuro por fora, cor do elemento por dentro
+	caixa(r, Color(0, 0, 0, 0), Color("#0a0f10"), 4, 8, false)
+	caixa(r.grow(-3), Color(0, 0, 0, 0), cor_el.lightened(0.25) if escolhida else Color(cor_el, 0.75 if pode else 0.35), 2, 6, false)
+	# gema do custo
+	var g := r.position + Vector2(15, 15)
+	var gema := PackedVector2Array([g + Vector2(0, -14), g + Vector2(12, -4), g + Vector2(8, 12), g + Vector2(-8, 12), g + Vector2(-12, -4)])
+	draw_colored_polygon(gema, Color("#7d4fd6") if pode else Color("#3a2f4a"))
+	draw_colored_polygon(PackedVector2Array([g + Vector2(0, -14), g + Vector2(12, -4), g, g + Vector2(-12, -4)]), Color(1, 1, 1, 0.22 if pode else 0.08))
+	gema.append(gema[0])
+	draw_polyline(gema, Color("#0a0f10"), 2.5, true)
+	draw_polyline(gema, Color(1, 1, 1, 0.55), 1.0, true)
+	escreve(str(int(c.custo)), g + Vector2(0, 1), 17, Color.WHITE)
+
 func caixa(r: Rect2, fundo: Color, borda := Color(1, 1, 1, 0.18), larg := 2, raio := 10, sombra := true) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = fundo
@@ -648,11 +680,21 @@ func contorno(r: Rect2, cor: Color, larg := 2, raio := 10) -> void:
 	sb.set_corner_radius_all(raio)
 	draw_style_box(sb, r)
 
+## botão com relevo (peça do Kenney UI Pack, CC0) pintado na cor pedida; afunda quando o ponteiro está em cima
+var _sb_botao: StyleBoxTexture
 func botao(r: Rect2, txt: String, f: Callable, cor := Color("#2a5a4c")) -> void:
+	if _sb_botao == null:
+		_sb_botao = StyleBoxTexture.new()
+		_sb_botao.texture = _t("ui/botao")
+		_sb_botao.set_texture_margin_all(12)
+		_sb_botao.texture_margin_bottom = 16
 	var sobre := r.has_point(mouse)
-	if sobre: r = r.grow(2)
-	caixa(r, cor.lightened(0.15) if sobre else cor, Color(1, 1, 1, 0.55) if sobre else Color(1, 1, 1, 0.28), 2, 12)
-	escreve(txt, r.get_center(), 22, Color.WHITE)
+	var desce := 3.0 if sobre and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0.0
+	var sb := _sb_botao
+	sb.modulate_color = cor.lightened(0.38 if sobre else 0.25)
+	draw_style_box(sb, Rect2(r.position + Vector2(0, desce), r.size))
+	if txt != "":
+		escreve(txt, r.get_center() + Vector2(0, -3 + desce), 22, Color.WHITE)
 	botoes.append({"r": r, "f": f})
 
 func desenha_vale() -> void:
@@ -709,7 +751,7 @@ func desenha_vale() -> void:
 			else:
 				elipse(alvo, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
 				var tx := _t("feras/" + p.maos[0].mao[sel])
-				var s: float = cs.r * 1.38 * esc / ARTE_FERA
+				var s: float = escala_fera(p.maos[0].mao[sel], cs.r, cs.predio)
 				draw_set_transform(alvo + Vector2(0, -cs.r * 0.28 * esc), 0, Vector2(s, s))
 				draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, 0.55))
 				draw_set_transform(Vector2.ZERO)
@@ -795,6 +837,17 @@ func _gota(sz: float, cor: Color) -> void:
 		pts.append(Vector2(sin(a) * raio * 0.95, -cos(a) * raio * 1.35 + sz * 0.2))
 	draw_colored_polygon(pts, cor)
 
+## tamanho da fera na tela: proporcional ao porte (raio) e medido pela parte visível da imagem,
+## para que cada bicho tenha o tamanho que faz sentido, seja qual for o enquadramento do desenho
+var _ref_fera := {}
+func escala_fera(chave: String, r: float, predio := false) -> float:
+	if not _ref_fera.has(chave):
+		var im := _t("feras/" + chave).get_image()
+		var u := im.get_used_rect() if im else Rect2i(0, 0, 176, 176)
+		_ref_fera[chave] = maxf(u.size.y, u.size.x * 0.8)
+	var alvo := r * (3.7 if predio else 4.4) * pow(r / 0.5, 0.3)
+	return alvo * esc / _ref_fera[chave]
+
 func desenha_estr(s: Dictionary) -> void:
 	var tr := sin(s.treme * 80) * 0.07 if s.treme > 0 else 0.0
 	var f: float = s.hp / s.hpMax
@@ -804,7 +857,7 @@ func desenha_estr(s: Dictionary) -> void:
 	if s.vivo and s.alvo != null and s.cd > s.cad - 0.16:
 		var rec: float = (s.cd - (s.cad - 0.16)) / 0.16
 		sx = 1 + 0.08 * rec; sy = 1 - 0.07 * rec
-	var k := esc / ARTE_ESTR
+	var k := esc / ARTE_ESTR * (1.22 if s.tipo == "totem" else 1.0)     # totem com a mesma altura do Coração
 	var base := w2s(s.x + tr, s.y)
 	draw_set_transform(base + Vector2(0, 0.9 * esc * (1 - sy)), 0, Vector2(k * sx, k * sy))
 	draw_texture(_t("estruturas/" + nome), Vector2(-128, -176))
@@ -875,7 +928,7 @@ func desenha_unid(u: Dictionary) -> void:
 	if gk > 0:
 		m = m * Transform2D(u.dx * 0.32 * gk * (-1 if u.proj else 1), Vector2.ZERO) * Transform2D(Vector2(1 + 0.16 * gk, 0), Vector2(0, 1 - 0.1 * gk), Vector2.ZERO)
 	var vis := 1.15 if u.predio else 1.38
-	var s: float = u.r * vis * esc / ARTE_FERA
+	var s: float = escala_fera(u.chave, u.r, u.predio)
 	m = m * Transform2D(0, Vector2(0, -u.r * (vis - 1) * 0.75 * esc)) * Transform2D(Vector2(s, 0), Vector2(0, s), Vector2.ZERO)
 	var pisca := fmod(tv * 0.31 + u.id * 0.618, 1.0) > 0.96
 	# as suas feras andam rumo ao rival: aparecem de costas; as do rival, de frente
@@ -894,7 +947,7 @@ func desenha_unid(u: Dictionary) -> void:
 
 func desenha_morte(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
-	var s: float = q.r * (1.15 if q.predio else 1.38) * esc / ARTE_FERA * (1 - k * 0.5)
+	var s: float = escala_fera(q.chave, q.r, q.predio) * (1 - k * 0.5)
 	var pe := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - k * 0.6)
 	draw_set_transform(pe, k * 0.6, Vector2(s * (1 + k * 0.3), s * (1 - k * 0.4)))
 	draw_texture(_t("feras/" + q.chave + ("_costas" if q.get("lado", 1) == 0 else "")), Vector2(-128, -160), Color(1.4, 1.4, 1.4, 1 - k))
@@ -999,8 +1052,8 @@ func desenha_mao(vs: Vector2) -> void:
 	# próxima carta
 	var pr := Rect2(pad, y0 + 22, prox_w, prox_w * 1.2)
 	escreve("Próxima", Vector2(pr.get_center().x, y0 + 12), 12, Color(0.89, 0.94, 0.9, 0.6), false)
-	caixa(pr, Color("#182624"), Color(1, 1, 1, 0.15), 1, 8, false)
-	draw_texture_rect(_t("cartas/" + p.maos[0].prox), pr.grow(-4), false, Color(1, 1, 1, 0.7))
+	arte_cheia(p.maos[0].prox, pr, Color(0.75, 0.75, 0.75))
+	caixa(pr, Color(0, 0, 0, 0), Color(1, 1, 1, 0.25), 2, 6, false)
 	# as quatro da mão
 	for i in 4:
 		var chave: String = p.maos[0].mao[i]
@@ -1014,15 +1067,8 @@ func desenha_mao(vs: Vector2) -> void:
 			var q: float = brilho[i] / 0.35
 			r = r.grow(4 * q)
 			caixa(r.grow(4), Color(D.COR[c.el], 0.0), Color(D.COR[c.el], 0.8 * q), 4, 14, false)
-		var cor_el: Color = D.COR[c.el]
-		caixa(r, Color("#1b2b29") if pode else Color("#141c1b"), cor_el if sel == i else Color(cor_el, 0.45), 3 if sel == i else 2, 10)
-		draw_texture_rect(_t("cartas/" + chave), Rect2(r.position + Vector2(4, 4), Vector2(r.size.x - 8, r.size.x - 8)), false, Color(1, 1, 1, 1.0 if pode else 0.45))
-		escreve(c.nome, Vector2(r.get_center().x, r.end.y - 16), clampi(int(larg / 7.5), 11, 17), Color.WHITE if pode else Color(1, 1, 1, 0.5))
-		var bolha := r.position + Vector2(14, 14)
-		draw_circle(bolha, 13, Color("#6a3fb0") if pode else Color("#3a2f4a"))
-		draw_arc(bolha, 13, 0, TAU, 20, Color(1, 1, 1, 0.6), 1.5)
-		escreve(str(int(c.custo)), bolha, 16, Color.WHITE)
-		escreve(str(i + 1), Vector2(r.end.x - 10, r.position.y + 12), 11, Color(1, 1, 1, 0.45), false)
+		carta_mao(chave, r, pode, sel == i)
+		escreve(str(i + 1), Vector2(r.end.x - 10, r.position.y + 12), 11, Color(1, 1, 1, 0.55), false)
 		if not pode:
 			var falta := clampf(1.0 - (c.custo - ess) / c.custo, 0, 1)
 			draw_rect(Rect2(r.position.x, r.end.y - 4, r.size.x * falta, 4), Color(0.7, 0.5, 1, 0.8))
