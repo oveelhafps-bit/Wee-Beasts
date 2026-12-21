@@ -1,3 +1,5 @@
+<p align="center"><img src="godot/arte/marca/logo.png" width="560" alt="Wee Beasts"></p>
+
 # Wee Beasts
 
 Jogo original de arena com cartas em tempo real: chame suas feras, atravesse a fenda e derrube o Coração do rival.
