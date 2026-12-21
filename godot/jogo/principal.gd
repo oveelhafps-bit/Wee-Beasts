@@ -758,7 +758,11 @@ func caixa(r: Rect2, fundo: Color, borda := Color(1, 1, 1, 0.18), larg := 2, rai
 	brilho.set_corner_radius_all(raio)
 	brilho.corner_radius_bottom_left = 0
 	brilho.corner_radius_bottom_right = 0
-	draw_style_box(brilho, Rect2(r.position + Vector2(larg, larg), Vector2(r.size.x - larg * 2, r.size.y * 0.42)))
+	# luz de cima: faixa curta que some aos poucos (em painel grande, a faixa de 42% fazia uma emenda dura)
+	var hb := minf(r.size.y * 0.42, 34.0)
+	draw_style_box(brilho, Rect2(r.position + Vector2(larg, larg), Vector2(r.size.x - larg * 2, hb)))
+	for q in 4:
+		draw_rect(Rect2(r.position.x + larg, r.position.y + larg + hb + q * hb * 0.25, r.size.x - larg * 2, hb * 0.25), Color(1, 1, 1, 0.06 * (1.0 - (q + 1) / 5.0)))
 
 func contorno(r: Rect2, cor: Color, larg := 2, raio := 10) -> void:
 	var sb := StyleBoxFlat.new()
@@ -1404,11 +1408,21 @@ func desenha_ligas(vs: Vector2) -> void:
 		var estado := "você está aqui" if atual else ("conquistada" if feita else "a partir de %d troféus" % liga[0])
 		draw_string(fonte_texto, r.position + Vector2(96, r.size.y / 2 + 22), "▲ %d · %s" % [liga[0], estado], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.89, 0.94, 0.9, 0.8))
 		var novas: Array = D.todas().filter(func(k): return int(D.carta(k).liga) == i and i > 0)
-		for q in novas.size():
+		var ch := minf(r.size.y - 18, 120.0)
+		var cw := ch / 1.42
+		for q in novas.size():   # as feras que a liga libera, como cartas de verdade
 			var k: String = novas[q]
-			var cr := Rect2(r.end.x - 84 - q * 80, r.position.y + (r.size.y - 72) / 2, 72, 72)
-			draw_texture_rect(_t("cartas/" + k), cr, false, Color(1, 1, 1, 1.0 if i <= li else 0.35))
-			contorno(cr, Color(D.COR[D.carta(k).el], 0.8), 2, 8)
+			var cr := Rect2(r.end.x - 14 - cw - q * (cw + 10), r.position.y + (r.size.y - ch) / 2, cw, ch)
+			carta_mao(k, cr, i <= li, false)
+			if i > li:
+				var cad := cr.get_center() + Vector2(0, -8)
+				draw_rect(Rect2(cad + Vector2(-9, -2), Vector2(18, 14)), Color("#ffd54f"))
+				draw_arc(cad + Vector2(0, -3), 6, PI, TAU, 12, Color("#ffd54f"), 3)
+		if i <= li:   # brilho da cor da liga do lado do escudo
+			for g in 6:
+				draw_circle(r.position + Vector2(50, r.size.y / 2), 28.0 + g * 3.0, Color(Color(liga[2]), 0.05))
+		if feita:
+			escreve("✓", r.position + Vector2(74, r.size.y / 2 + 18), 18, Color("#9dffb0"))
 		if atual and i + 1 < n:
 			var ate: int = perfil.LIGAS[i + 1][0]
 			var q := clampf(float(perfil.trofeus - liga[0]) / (ate - liga[0]), 0, 1)
