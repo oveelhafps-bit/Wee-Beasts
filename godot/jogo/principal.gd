@@ -630,29 +630,67 @@ func arte_cheia(chave: String, r: Rect2, mod := Color.WHITE) -> void:
 	var lh := t.y * minf(1.0, r.size.y / r.size.x)
 	draw_texture_rect_region(tx, r.grow(-2), Rect2((t.x - lw) / 2, maxf(0, t.y - lh) * 0.35, lw, lh), mod)
 
-## carta da mão: arte cheia, faixa do nome, gema do custo e moldura na cor do elemento
-func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool) -> void:
+## octógono de cantos chanfrados (formato da carta)
+func oct(r: Rect2, k: float) -> PackedVector2Array:
+	return PackedVector2Array([r.position + Vector2(k, 0), Vector2(r.end.x - k, r.position.y), Vector2(r.end.x, r.position.y + k),
+		Vector2(r.end.x, r.end.y - k), Vector2(r.end.x - k, r.end.y), Vector2(r.position.x + k, r.end.y),
+		Vector2(r.position.x, r.end.y - k), Vector2(r.position.x, r.position.y + k)])
+
+## carta chanfrada: moldura grossa de metal com relevo, tingida pela cor do elemento, e a arte ocupando o miolo
+func carta_oct(chave: String, r: Rect2, mod: Color, metal: Color) -> void:
+	var bw := maxf(4.0, r.size.x * 0.075)
+	var k := r.size.x * 0.16
+	# sombra e fio escuro de fora
+	draw_colored_polygon(oct(Rect2(r.position + Vector2(0, 3), r.size), k), Color(0, 0, 0, 0.4))
+	draw_colored_polygon(oct(r, k), Color("#0a0f10"))
+	# metal: base, luz em cima e sombra embaixo
+	var m := Rect2(r.position + Vector2(1.5, 1.5), r.size - Vector2(3, 3))
+	draw_colored_polygon(oct(m, k - 0.6), metal.darkened(0.25))
+	draw_colored_polygon(oct(Rect2(m.position, Vector2(m.size.x, m.size.y - bw * 0.6)), k - 0.6), metal)
+	draw_colored_polygon(oct(Rect2(m.position, Vector2(m.size.x, m.size.y * 0.5)), k - 0.6), metal.lightened(0.18))
+	# arte no miolo
+	var a := r.grow(-bw)
+	var tx := _t("cartas/" + chave)
+	var t := tx.get_size()
+	var lw := t.x * minf(1.0, a.size.x / a.size.y)
+	var lh := t.y * minf(1.0, a.size.y / a.size.x)
+	var src := Rect2((t.x - lw) / 2, 0, lw, lh)
+	var pts := oct(a, k * 0.72)
+	var uvs := PackedVector2Array()
+	for q in pts:
+		uvs.append(Vector2((src.position.x + (q.x - a.position.x) / a.size.x * src.size.x) / t.x, (src.position.y + (q.y - a.position.y) / a.size.y * src.size.y) / t.y))
+	draw_polygon(pts, PackedColorArray([mod]), uvs, tx)
+	# relevo: fio claro por fora do metal e fio escuro em volta da arte
+	var fora := oct(r.grow(-2.5), k - 1.0); fora.append(fora[0])
+	draw_polyline(fora, Color(metal.lightened(0.5), 0.7), 1.2, true)
+	var dentro := pts.duplicate(); dentro.append(dentro[0])
+	draw_polyline(dentro, Color("#0a0f10"), 2.0, true)
+	var dentro2 := oct(a.grow(1.5), k * 0.72 + 0.6); dentro2.append(dentro2[0])
+	draw_polyline(dentro2, Color(metal.darkened(0.45), 0.9), 1.2, true)
+
+## carta da mão e do baralho: formato chanfrado, moldura de metal na cor do elemento e gema do custo saindo do canto
+func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := false) -> void:
 	var c := D.carta(chave)
 	var cor_el: Color = D.COR[c.el]
-	caixa(r, Color("#0d1414"), Color(0, 0, 0, 0), 0, 8)
-	arte_cheia(chave, r, Color.WHITE if pode else Color(0.42, 0.42, 0.46))
-	# faixa do nome
-	var fx := Rect2(r.position.x + 2, r.end.y - 26, r.size.x - 4, 24)
-	draw_rect(fx, Color(0.03, 0.04, 0.05, 0.72))
-	draw_line(fx.position, Vector2(fx.end.x, fx.position.y), Color(cor_el, 0.8), 2)
-	escreve(c.nome, fx.get_center(), clampi(int(r.size.x / 7.2), 11, 17), Color.WHITE if pode else Color(1, 1, 1, 0.55))
-	# moldura dupla: fio escuro por fora, cor do elemento por dentro
-	caixa(r, Color(0, 0, 0, 0), Color("#0a0f10"), 4, 8, false)
-	caixa(r.grow(-3), Color(0, 0, 0, 0), cor_el.lightened(0.25) if escolhida else Color(cor_el, 0.75 if pode else 0.35), 2, 6, false)
-	# gema do custo
-	var g := r.position + Vector2(15, 15)
-	var gema := PackedVector2Array([g + Vector2(0, -14), g + Vector2(12, -4), g + Vector2(8, 12), g + Vector2(-8, 12), g + Vector2(-12, -4)])
-	draw_colored_polygon(gema, Color("#7d4fd6") if pode else Color("#3a2f4a"))
-	draw_colored_polygon(PackedVector2Array([g + Vector2(0, -14), g + Vector2(12, -4), g, g + Vector2(-12, -4)]), Color(1, 1, 1, 0.22 if pode else 0.08))
+	var metal := Color("#9aa3ab").lerp(cor_el, 0.38)
+	if escolhida: metal = Color("#f2d27a")
+	if not pode: metal = metal.darkened(0.45).lerp(Color("#5a5e64"), 0.4)
+	carta_oct(chave, r, Color.WHITE if pode else Color(0.42, 0.42, 0.46), metal)
+	if nome:
+		escreve(c.nome, Vector2(r.get_center().x, r.end.y - r.size.x * 0.17), clampi(int(r.size.x / 7.6), 10, 15), Color.WHITE if pode else Color(1, 1, 1, 0.55))
+	# gema do custo, por cima do canto de cima à esquerda
+	var s := clampf(r.size.x / 95.0, 0.75, 1.3)
+	var g := r.position + Vector2(8, 8) * s
+	var gema := PackedVector2Array()
+	for v in [Vector2(0, -15), Vector2(13, -4), Vector2(8, 13), Vector2(-8, 13), Vector2(-13, -4)]:
+		gema.append(g + v * s)
+	draw_colored_polygon(gema, Color("#8a55e8") if pode else Color("#3a2f4a"))
+	draw_colored_polygon(PackedVector2Array([gema[0], gema[1], g, gema[4]]), Color(1, 1, 1, 0.28 if pode else 0.08))
+	draw_colored_polygon(PackedVector2Array([g, gema[2], gema[3]]), Color(0, 0, 0, 0.18))
 	gema.append(gema[0])
-	draw_polyline(gema, Color("#0a0f10"), 2.5, true)
-	draw_polyline(gema, Color(1, 1, 1, 0.55), 1.0, true)
-	escreve(str(int(c.custo)), g + Vector2(0, 1), 17, Color.WHITE)
+	draw_polyline(gema, Color("#0a0f10"), 3.0, true)
+	draw_polyline(gema, Color(1, 1, 1, 0.6), 1.0, true)
+	escreve(str(int(c.custo)), g + Vector2(0, 1) * s, roundi(18 * s), Color.WHITE)
 
 func caixa(r: Rect2, fundo: Color, borda := Color(1, 1, 1, 0.18), larg := 2, raio := 10, sombra := true) -> void:
 	var sb := StyleBoxFlat.new()
@@ -1071,8 +1109,7 @@ func desenha_mao(vs: Vector2) -> void:
 	# próxima carta
 	var pr := Rect2(pad, y0 + 22, prox_w, prox_w * 1.2)
 	escreve("Próxima", Vector2(pr.get_center().x, y0 + 12), 12, Color(0.89, 0.94, 0.9, 0.6), false)
-	arte_cheia(p.maos[0].prox, pr, Color(0.75, 0.75, 0.75))
-	caixa(pr, Color(0, 0, 0, 0), Color(1, 1, 1, 0.25), 2, 6, false)
+	carta_oct(p.maos[0].prox, pr, Color(0.75, 0.75, 0.75), Color("#6a7178"))
 	# as quatro da mão
 	for i in 4:
 		var chave: String = p.maos[0].mao[i]
@@ -1405,9 +1442,7 @@ func desenha_baralho(vs: Vector2) -> void:
 		var dentro: bool = perfil.baralho.has(k)
 		var livre: bool = perfil.liberada(k)
 		var nv: int = perfil.nivel(k)
-		carta_mao(k, r, livre, dentro)
-		if dentro or nv >= 3:
-			caixa(r.grow(3), Color(0, 0, 0, 0), Color("#ffd54f") if nv >= 3 else Color("#f6e9bd", 0.85), 2, 10, false)
+		carta_mao(k, r, livre, dentro, true)
 		if not livre:
 			var cad := r.get_center() + Vector2(0, -10)
 			draw_rect(Rect2(cad + Vector2(-11, -2), Vector2(22, 17)), Color("#ffd54f"))
