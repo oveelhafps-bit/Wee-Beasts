@@ -121,7 +121,7 @@ func comeca() -> void:
 	perfil.salva()
 	p = Partida.new({"rival": r, "semente": randi(), "baralhos": [perfil.baralho.duplicate(), r.baralho.duplicate()], "niveis": perfil.todos_niveis()})
 	tela = "partida"
-	premio = {}; bau = {}; ultimo_tic = 99; voos.clear(); alerta_totem.clear(); ult_apanhou.clear()
+	premio = {}; bau = {}; ultimo_tic = 99; voos.clear(); alerta_totem.clear(); ult_apanhou.clear(); golpes.clear(); congela.clear()
 	dicas = {}
 	contagem = 3.0; vai = 0.0; baloes = [{}, {}]; menu_reacao = false; reacao_cd = 0.0
 	prepara_imagens()
@@ -223,6 +223,9 @@ func _notification(what: int) -> void:
 ## A partida anda 30 passos por segundo; a tela, 60 ou mais. Cada fera e cada tiro é desenhado entre onde estava antes do
 ## último passo e onde está agora, para andar liso em vez de pular de passo em passo (só na tela: a partida não muda).
 var quadro := 1.0             # quanto do próximo passo já passou (0 a 1)
+## Ganchos entre a animação das feras (desenha_unid) e o impacto dos golpes (le_eventos e efeitos):
+var golpes := {}              # id da fera -> tv do último golpe ou tiro dela (a pose de golpe começa aqui)
+var congela := {}             # id da fera -> tv até quando a pose dela fica parada (o tranco de um golpe forte)
 func vis(o: Dictionary) -> Vector2:
 	return Vector2(lerpf(o.get("ix", o.x), o.x, quadro), lerpf(o.get("iy", o.y), o.y, quadro))
 
@@ -307,6 +310,7 @@ func le_eventos() -> void:
 					anel(u.x, u.y + u.r * 0.6, 0.1, u.r * 2, Color(0.85, 0.82, 0.69, 0.8), 0.25); faisca(u.x, u.y + u.r * 0.6, Color("#d9d2b0"), 3, 0.9)
 			"corte":
 				var u: Dictionary = e.de
+				golpes[u.id] = tv
 				var a: Dictionary = e.alvo
 				var ay: float = a.y - (0.7 if a.voa else 0.0)       # quem voa é desenhado 0,7 casa acima do chão
 				fx.append({"tipo": "corte", "x": a.x, "y": ay, "ux": u.dx, "uy": u.dy, "cor": D.COR[u.el], "gr": u.r >= 0.7, "t": 0.22, "max": 0.22})
@@ -315,6 +319,7 @@ func le_eventos() -> void:
 					anel(a.x, a.y, 0.2, 1.3, Color("#d9d2b0"), 0.3); treme(0.14); fumo(a.x, a.y + 0.3, 3)
 			"tiro":
 				var u: Dictionary = e.de
+				golpes[u.id] = tv
 				anel(u.x, u.y - (0.7 if u.voa else 0.0), 0.1, 0.6, D.COR[u.el], 0.16)
 			"tiro_estr":
 				# totem ou Coração atirando: um brilho rápido no alto, de onde o cristal sai
