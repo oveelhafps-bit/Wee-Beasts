@@ -836,6 +836,8 @@ func imp_pouso(u: Dictionary) -> void:
 func imp_chegada(e: Dictionary) -> void:
 	var c := D.carta(e.chave)
 	if c.feitico: return
+	# cada fera chega no elemento dela: labareda, respingo, folhas, choque ou pó
+	imp_folha("fumaca" if c.el == "pedra" else c.el, e.x, e.y + (0.2 if c.el == "agua" else -0.35 - c.r * 0.5), 1.4 + c.r * 2.6, 0.5, imp_terra(0) if c.el == "pedra" else Color.WHITE)
 	if c.predio: fx.append({"tipo": "brota", "x": e.x, "y": e.y, "r": c.r, "passou": 0.0, "t": D.T_NASCE, "max": D.T_NASCE}); treme(0.3, 0.3)
 	elif c.voa:
 		for i in 2:
@@ -859,6 +861,9 @@ func imp_magia(e: Dictionary) -> void:
 				var a := TAU * i / 3.0 + 0.5
 				var g := imp_folha("agua", e.x + cos(a) * r * 0.5, e.y + 0.3 + sin(a) * r * 0.45, r * 1.25, 0.55)
 				g.t += 0.06 * i
+			for i in 2:      # sobra vapor subindo
+				var va := imp_folha("fumaca", e.x + [-0.35, 0.3][i] * r, e.y - 0.3, r * 0.75, 0.95, Color(0.93, 0.98, 1.0, 0.75))
+				va.voa = 1.2; va.t += 0.5 + 0.2 * i
 			imp_solta("gota", e.x, e.y - 0.6, e.y + r * 0.6, 14, 6.5, Vector2.ZERO, Color.WHITE, 1.2)
 			treme(0.36)
 		"trovoada":
@@ -866,6 +871,9 @@ func imp_magia(e: Dictionary) -> void:
 			imp_folha("eletrico", e.x, e.y - 0.2, r * 2.5, 0.5)
 			var po := imp_folha("fumaca", e.x, e.y - 0.4, r * 1.6, 0.7, Color(0.45, 0.43, 0.5))      # o chão torrado solta fumaça
 			po.t += 0.2
+			for i in 3:      # e o chão ainda estala um pouco
+				var fa := imp_folha("eletrico", e.x + randf_range(-0.6, 0.6) * r, e.y + randf_range(-0.4, 0.4) * r, 0.95, 0.3)
+				fa.t += 0.35 + 0.22 * i
 			imp_solta("raio", e.x, e.y - 0.3, INF, 7, 16.0, Vector2.ZERO, Color.WHITE, 1.2)
 			treme(0.42)
 		"enraizar":
@@ -1302,6 +1310,7 @@ func efeitos(dt: float) -> void:
 	for k in 2:
 		if not baloes[k].is_empty() and baloes[k].t <= 0: baloes[k] = {}
 	if tela == "partida" and p != null and not pausa and contagem <= 0:
+		for s in p.estr: AURA.ferido(self, s, dt)      # totem machucado solta fumaça e, perto do fim, pega fogo
 		for u in p.unid:
 			AURA.solta(self, u, dt)      # o efeito próprio das feras especiais
 			if not u.voa and not u.predio and u.tMov >= 0 and p.t - u.tMov < 0.1 and randf() < dt * (5.0 if u.r >= 0.7 else 2.2):
@@ -2700,7 +2709,7 @@ func imp_desenha(q: Dictionary) -> void:
 	if k < 0.0: return      # ainda não chegou a vez dela
 	if q.has("folha"):
 		var l: float = q.w0 * esc * (0.95 + 0.1 * k)      # cresce um tico sem parar, para não se ver a troca dos quadros
-		draw_set_transform(w2s(q.x, q.y), 0.0, Vector2(-1.0 if q.vira else 1.0, 1.0))
+		draw_set_transform(w2s(q.x, q.y - q.get("voa", 0.0) * k), 0.0, Vector2(-1.0 if q.vira else 1.0, 1.0))
 		draw_texture_rect_region(FOLHA_TX, Rect2(-l / 2.0, -l * (0.5 + FOLHA[q.folha][1]), l, l), Rect2(mini(int(k * 12.0), 11) * 160, FOLHA[q.folha][0] * 160, 160, 160), q.cor)
 		return
 	var o: Rect2 = IMP[q.s]

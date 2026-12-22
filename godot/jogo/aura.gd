@@ -42,3 +42,21 @@ static func solta(j, u: Dictionary, dt: float) -> void:
 		var lado := randf_range(-1.0, 1.0)
 		j.parts.append({"x": o.x + lado * q[2] * u.r, "y": o.y - alto * randf_range(0.8, 1.1), "vx": (lado + randf_range(-1.0, 1.0)) * q[4], "vy": q[5] * randf_range(0.7, 1.2),
 			"t": q[6], "max": q[6], "cor": q[9], "r": q[7] * MUITO * randf_range(0.7, 1.25), "f": q[0], "g": randf() * TAU, "gi": 1.5, "p": q[8], "at": 0.0, "ch": o.y + 0.1 if q[8] > 0.0 else INF, "luz": q[10]})
+
+## Totem ou Coração machucado: abaixo de 60% da vida solta fumaça; abaixo de 30% pega fogo. Dá para ver de longe quem está para cair.
+## Sai dos lados e para na altura do cristal, para não tapar a barra de vida.
+static func ferido(j, s: Dictionary, dt: float) -> void:
+	if not s.vivo: return
+	var f: float = s.hp / maxf(s.get("hpMax", s.hp), 1.0)
+	if f >= 0.6: return
+	var larg := 0.75 if s.tipo == "totem" else 1.1
+	var lado := larg * randf_range(0.55, 1.0) * (1.0 if randf() < 0.5 else -1.0)
+	if randf() < dt * (1.7 if f >= 0.3 else 2.6):
+		var c := 0.55 if f >= 0.3 else 0.36
+		var q: Dictionary = j.imp_folha("fumaca", s.x + lado, s.y - randf_range(0.5, 1.0), randf_range(1.0, 1.5), 1.0, Color(c, c * 0.95, c * 1.02, 0.85))
+		q.voa = 0.8
+	if f < 0.3 and j.parts.size() < 220:
+		for forma in ["chama", "chama", "brasa"]:
+			if randf() < dt * 6.0:
+				j.parts.append({"x": s.x + randf_range(-larg, larg), "y": s.y - randf_range(0.2, 1.3), "vx": 0.0, "vy": randf_range(-1.6, -0.8), "t": 0.6, "max": 0.6, "cor": BRASA,
+					"r": 0.17 if forma == "chama" else 0.13, "f": forma, "g": randf() * TAU, "gi": 0.0, "p": 0.0, "at": 0.0, "ch": INF, "luz": 0.5})

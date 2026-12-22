@@ -68,6 +68,8 @@ func _draw() -> void:
 		var h := 1.9 if s.tipo == "coracao" else 1.7
 		_luz(_onde(s.x, s.y - h), (2.3 if s.tipo == "coracao" else 1.0) * e, cor_s, calmo * (0.16 + 0.05 * sin(tv * 2.0 + s.id)))
 	_luz(_onde(j.cristal.x, j.cristal.y), 1.7 * e, D.COR[p.mare.atual], calmo * (0.24 + 0.07 * sin(tv * 2.4)))
+	for s in p.estr:      # totem em chamas
+		if s.vivo and s.hp < s.hpMax * 0.3: _luz(_onde(s.x, s.y - 0.9), 2.3 * e, Color(1.0, 0.45, 0.12), 0.5 * (0.75 + 0.25 * sin(tv * 9.0 + s.id)))
 	# as feras especiais têm luz no corpo (jogo/aura.gd)
 	for u in p.unid:
 		if not j.AURA.LUZ.has(u.chave) or not u.vivo or u.nasce > 0: continue

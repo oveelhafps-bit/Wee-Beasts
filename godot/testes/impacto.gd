@@ -128,6 +128,7 @@ func _process(_dt: float) -> bool:
 		j.p.passo(D.PASSO); j.le_eventos(); j.efeitos(D.PASSO); j.tv += D.PASSO; g += 1
 		maior = maxi(maior, j.parts.size() + j.fx.size() + j.textos.size())
 	j.p.unid.clear()      # quem ficou de pé continua soltando a faísca da maré
+	for e in j.p.estr: e.hp = e.hpMax      # e totem machucado continua soltando fumaça
 	for i in 150: j.efeitos(D.PASSO)
 	confere("a partida acaba com as listas vazias", j.parts.is_empty() and j.fx.is_empty() and j.textos.is_empty() and j.recuo.is_empty(), "(no auge: %d peças)" % maior)
 	print("impacto: %d certos, %d errados" % [certos, errados])
