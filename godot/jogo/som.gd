@@ -246,6 +246,16 @@ func _monta_sons_impacto() -> void:
 	# lascas do totem
 	_faz_em("pedrinhas", -41.0, func(b): _estalinhos(b, 4, 0.0, 0.11, 650, 1500, 0.09); _rajada(b, 0.03, 0.05, 1800, 1100), 3)
 
+## O instante em que a partida acaba: um gongo e a luz de quem venceu correndo o vale, subindo se foi você e descendo se foi o rival.
+## A fanfarra (ou o lamento) do painel vem 1,6 s depois; no fim por tempo, até ela, não se ouvia nada.
+func _monta_sons_combate() -> void:
+	_faz_em("acabou_bem", -31.0, func(b):
+		_acorde(b, [392.0, 587.0, 784.0], 1.1, 0.07, 0.0); _nota(b, 1175, 0.7, "sine", 0.03, 0, 0.12); _nota(b, 98, 0.5, "sine", 0.14, 90)
+		_rajada(b, 1.15, 0.16, 380, 3400, 0.55, 0.12), 1)
+	_faz_em("acabou_mal", -31.5, func(b):
+		_acorde(b, [196.0, 233.0, 294.0], 1.1, 0.09, 0.0); _nota(b, 392, 0.6, "sine", 0.03, 370, 0.1); _nota(b, 82, 0.6, "sine", 0.16, 60)
+		_rajada(b, 1.15, 0.16, 2600, 260, 0.3, 0.12), 1)
+
 ## Como _faz, mas acerta o volume pelo ouvido: tira o grave (o celular não toca), mede o trecho de 50 ms mais forte e leva ele a 'nivel' dB,
 ## sem deixar o pico passar do estrondo de um totem caindo.
 func _faz_em(nome: String, nivel: float, f: Callable, variacoes := 1) -> void:

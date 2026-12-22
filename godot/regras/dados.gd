@@ -15,10 +15,11 @@ const T_FOLEGO := 60.0
 const T_MARE := 25.0
 const ESS_MAX := 10.0
 const ESS_INICIO := 5.0
-const ESS_TEMPO := 2.8
+const ESS_TEMPO := 2.5       # segundos por ponto de essência (era 2,8: com menos espera entre uma troca e outra a partida não para)
 const FILA_FALTA := 2.0      # quanta essência pode faltar para uma carta esperar na fila em vez de ser recusada
 const T_NASCE := 0.7
 const T_FEITICO := 0.55
+const T_MIRA := 0.2          # quem atira leva este tempo para apontar para um alvo novo (é quando arma o tiro na tela)
 const PONTES := [{"x": 3.5, "w": 2.0, "central": false}, {"x": 14.5, "w": 2.0, "central": false}, {"x": 9.0, "w": 2.0, "central": true}]
 
 const COR := {"fogo": Color("#ff7043"), "agua": Color("#45b9ff"), "planta": Color("#86d65a"), "eletrico": Color("#ffe04d"),

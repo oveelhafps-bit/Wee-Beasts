@@ -237,7 +237,9 @@ var quadro := 1.0             # quanto do próximo passo já passou (0 a 1)
 var golpes := {}              # id da fera -> tv do último golpe ou tiro dela (a pose de golpe começa aqui)
 var congela := {}             # id da fera -> tv até quando a pose dela fica parada (o tranco de um golpe forte)
 func vis(o: Dictionary) -> Vector2:
-	return Vector2(lerpf(o.get("ix", o.x), o.x, quadro), lerpf(o.get("iy", o.y), o.y, quadro))
+	var v := Vector2(lerpf(o.get("ix", o.x), o.x, quadro), lerpf(o.get("iy", o.y), o.y, quadro))
+	if not imp_leva.is_empty() and imp_leva.has(o.get("id", 0)): v += imp_leva[o.id].v      # no meio do Maremoto (veja imp_arrasta)
+	return v
 
 func w2s(x: float, y: float) -> Vector2:
 	return ori + Vector2(x, y) * esc
@@ -254,15 +256,35 @@ var imp_ult := {}                    # quem levou o último dano: diz a altura d
 var imp_elos := 0                    # pulos do choque neste passo: cada um estala um instante depois do outro
 var imp_elo_de := {}                 # quem está na ponta de onde sai o próximo pulo
 var imp_vida := {}                   # id -> vida da fera na última olhada (a partida avisa quem foi curada, mas não de quanto)
+const IMP_LUZ := 0.12                # quanto dura o clarão no corpo de quem apanhou
+var imp_luzes := {}                  # id da fera ou da peça -> Vector2(quando acendeu, força de 0 a 1)
 const IMP_CRISTAL := 2.25            # altura do cristal no alto dos totens e Corações, de onde os tiros deles saem
 const IMP_CURA := Color("#9dffb0")
+## Acende e amassa o corpo na medida do golpe: 42 de dano numa Fagulha acende inteira, num Pedregão mal se nota. Golpes miúdos em fila não
+## acendem de novo antes de 0,28 s: um tanque cercado piscava branco sem parar.
+func imp_acende(a: Dictionary, valor: float, tranco: bool) -> void:
+	var f := clampf(0.16 + 4.0 * valor / a.hpMax + (0.3 if tranco else 0.0), 0.0, 1.0)
+	var q: Vector2 = imp_luzes.get(a.id, Vector2(-9, 0))
+	if tv - q.x < 0.28 and tv >= q.x and f < q.y * 1.4: return
+	imp_luzes[a.id] = Vector2(tv, f)
+
+## Quanto o corpo está aceso agora, de 0 a 1 (dura: em quanto tempo apaga).
+func clarao(id: int, dura := IMP_LUZ) -> float:
+	var q: Vector2 = imp_luzes.get(id, Vector2(-9, 0))
+	return q.y * clampf(1.0 - (tv - q.x) / dura, 0.0, 1.0)
+
+var imp_partida := 0                 # de que partida são as listas guardadas por id (os números das feras recomeçam a cada uma)
 func le_eventos() -> void:
-	imp_golpe = {}; imp_feitico = {}; imp_ult = {}; imp_elos = 0; imp_elo_de = {}
+	if p.get_instance_id() != imp_partida:
+		imp_partida = p.get_instance_id(); imp_fim_t = -9.0; forte_em = -9.0
+		for l: Dictionary in [imp_luzes, imp_num, imp_vida, imp_tranco, imp_leva, forte_ja, transp]: l.clear()
+	imp_golpe = {}; imp_feitico = {}; imp_ult = {}; imp_elos = 0; imp_elo_de = {}; imp_por = -1
 	for e in p.eventos:
 		som_do_evento(e)
 		match e.tipo:
 			"dano":
 				var a: Dictionary = e.alvo
+				imp_acende(a, e.valor, e.forte or (not imp_golpe.is_empty() and imp_peso(imp_golpe.de) == 2))
 				if a.estr:
 					if a.lado == 0 and a.tipo == "coracao": alarme_t = 0.7
 					elif a.lado == 0:
@@ -282,19 +304,21 @@ func le_eventos() -> void:
 						dano_acum[a.id] = 0.0; dano_cd[a.id] = 0.5
 					imp_na_pedra(e)
 				else: imp_na_fera(e)
-				if e.forte and forte_cd.get(a.id, 0.0) <= 0:
-					# a palavra sai uma vez por canto do vale: numa briga cheia, o número na cor do elemento já conta que foi forte
-					if not textos.any(func(q): return q.s == "Forte!" and q.t > 0.25 and absf(q.x - a.x) < 3.5 and absf(q.y - a.y) < 5.0):
-						texto(a.x, a.y - a.r * 2.75 - (0.7 if a.voa else 0.0) - (0.2 if a.predio else 0.0) - 0.6, "Forte!", D.COR[e.el], 0.62)
-						if not a.estr: textos[-1].merge({"num": true, "p": tv, "e": 1.0, "vy": -1.5})      # como o número do dano: por baixo das barras de vida
+				if e.forte and forte_cd.get(a.id, 0.0) <= 0:      # a palavra "Forte!" sai junto do número (veja imp_conta)
 					if a.lado == 1: dica("forte", e.el, a.el)
 					forte_cd[a.id] = 1.0
 				imp_ult = a
 				if not imp_golpe.is_empty() and a.id == imp_golpe.alvo.id: imp_golpe = {}
 			"morte":
 				var a: Dictionary = e.alvo
-				fx.append({"tipo": "morte", "chave": a.chave, "x": a.x, "y": a.y, "r": a.r, "voa": a.voa, "predio": a.predio, "lado": a.lado, "id": a.id, "el": a.el, "t": 0.55, "max": 0.55})
-				imp_morte(a)
+				var por: String = imp_feitico.chave if a.id == imp_por and not a.predio else ""
+				var dur: float = IMP_QUEDA.get(por, 0.55)
+				fx.append({"tipo": "morte", "chave": a.chave, "x": a.x, "y": a.y, "r": a.r, "voa": a.voa, "predio": a.predio, "lado": a.lado, "id": a.id, "el": a.el, "t": dur, "max": dur, "por": por,
+					"cima": por != "" and por != "enraizar", "leva": Vector2(a.get("ix", a.x) - a.x, a.get("iy", a.y) - a.y) if por == "maremoto" else Vector2.ZERO})
+				if por == "maremoto":      # se desfaz onde a onda pegou, e não onde ela larga
+					var b := a.duplicate(); b.x += fx[-1].leva.x; b.y += fx[-1].leva.y
+					imp_morte(b)
+				else: imp_morte(a)
 			"queda":
 				var a: Dictionary = e.alvo
 				var cor: Color = D.COR.luar if a.lado == 0 else D.COR.ocaso
@@ -352,6 +376,7 @@ func le_eventos() -> void:
 			"feitico":
 				imp_feitico = e; imp_golpe = {}
 				imp_magia(e)
+				if e.chave == "maremoto": imp_arrasta(e)
 			"mare":
 				# no cristal, onde quer que ele esteja (na maré alta ele fica ao lado da ponte de raízes)
 				anel(cristal.x, cristal.y, 0.3, 5, D.COR[e.el], 0.9)
@@ -367,9 +392,13 @@ func le_eventos() -> void:
 				imp_chegada(e)
 				if e.lado == 1:
 					feed = {"chave": e.chave, "t": 4.0}
-					texto(e.x, e.y - 1.3, D.carta(e.chave).nome, D.COR.ocaso, 0.6)
+					# o nome sai de cima da briga: no alto do círculo do feitiço, ou no lugar livre mais perto da fera que chega
+					var c := D.carta(e.chave)
+					var o := Vector2(e.x, e.y - c.raio - 0.4) if c.feitico else imp_lugar({"id": -1, "x": e.x, "y": e.y, "r": c.r, "voa": c.voa, "predio": c.predio}, c.nome.length() * 0.27)
+					texto(o.x, o.y, c.nome, D.COR.ocaso, 0.6)
 			"fim":
 				aviso = {}       # a faixa do final entra no lugar; o número do último golpe ainda sobe enquanto o Coração cai
+				imp_final(e.vencedor)
 	p.eventos.clear()
 	for u in p.unid: imp_vida[u.id] = u.hp
 	imp_toca()
@@ -407,20 +436,29 @@ func imp_na_fera(e: Dictionary) -> void:
 	var parte: float = e.valor / a.hpMax
 	var pesado: bool = de == "corpo" and imp_peso(imp_golpe.de) == 2
 	var d := Vector2.ZERO if e.ox == null else Vector2(a.x - e.ox, a.y - e.oy).normalized()
-	var y: float = a.y - imp_meio(a)
+	var x: float = imp_onde(a).x
+	var y: float = imp_onde(a).y - imp_meio(a)
 	var cor := cor_el(e.el, e.lado_atk)
 	if not a.predio: imp_empurra(a.id, d * clampf(0.07 + 0.7 * parte, 0.07, 0.3) * lerpf(1.1, 0.7, clampf((a.r - 0.34) / 0.46, 0.0, 1.0)))
 	if e.forte or pesado:
-		congela[a.id] = tv + 0.07
-		if de == "corpo": congela[imp_golpe.de.id] = tv + 0.05
+		imp_para(a.id, 0.07)
+		if de == "corpo": imp_para(imp_golpe.de.id, 0.05)
 	if e.forte:      # o elemento venceu: estrela na cor dele, com o miolo branco
-		imp_fx("estrela", a.x, y, a.r * 1.5 + 0.4, a.r * 2.6 + 0.9, 0.17, cor.lightened(0.2), randf() * TAU)
-		imp_fx("estrela", a.x, y, a.r * 0.9 + 0.3, a.r * 1.5 + 0.6, 0.12, Color.WHITE, fx[-1].g)
-	if de == "feitico": fx.append({"tipo": "luz", "u": a, "cor": cor.lightened(0.45), "t": 0.24, "max": 0.24})
+		imp_fx("estrela", x, y, a.r * 1.5 + 0.4, a.r * 2.6 + 0.9, 0.17, cor.lightened(0.2), randf() * TAU)
+		imp_fx("estrela", x, y, a.r * 0.9 + 0.3, a.r * 1.5 + 0.6, 0.12, Color.WHITE, fx[-1].g)
+	imp_por = a.id if de == "feitico" else -1
+	if de == "feitico":
+		if a.vivo: fx.append({"tipo": "luz", "u": a, "cor": cor.lightened(0.45), "t": 0.24, "max": 0.24})
 	elif de == "corpo" and a.id != imp_golpe.alvo.id:      # golpe em volta: quem está do lado também solta um pedaço
 		imp_solta(FORMA[imp_golpe.de.el], a.x, y, a.y + a.r * 0.5, 2, 4.5, d, cor)
 	imp_vida[a.id] = float(imp_vida.get(a.id, a.hpMax)) - e.valor
-	imp_conta(a, e.valor, cor.lightened(0.45 if e.el == "pedra" else 0.15), e.forte or de == "feitico", e.forte)
+	imp_conta(a, e.valor, cor.lightened(0.45 if e.el == "pedra" else 0.15), de == "feitico" or (e.forte and e.valor >= minf(60.0, a.hpMax * 0.15)), e.forte)
+
+## O tranco: a pose para um instante. Quem acabou de parar não para de novo antes de 0,22 s: apanhando de várias, a fera parecia travada.
+func imp_para(id: int, dura: float) -> void:
+	var ate: float = congela.get(id, -9.0)
+	if ate <= tv and tv - ate < 0.22: return
+	congela[id] = maxf(ate, tv + dura)
 
 var imp_pedra_em := {}               # id da peça -> quando soltou lascas pela última vez
 ## Totem ou Coração que apanhou: lascas de pedra voltam para o lado de quem bateu, mais quanto maior o golpe.
@@ -458,7 +496,7 @@ func imp_pancada(u: Dictionary, a: Dictionary) -> void:
 		imp_poeira(cx, cy, l * 0.32, l * 0.3 + 0.5, 8, 1.0)
 		imp_solta("lasca", x, cy - 0.4, cy + 0.15, 6, 5.5, d, imp_terra(1), 1.35)
 		if volta > 0: anel(a.x, a.y, volta * 0.4, volta, cor.lightened(0.3), 0.32)
-		congela[u.id] = tv + 0.05      # num totem também: a pose para no instante da pancada
+		imp_para(u.id, 0.05)      # num totem também: a pose para no instante da pancada
 		treme(0.36, 0.4)
 	imp_elemento(u.el, x, y, chao, peso, d, a)
 
@@ -633,6 +671,49 @@ func imp_magia(e: Dictionary) -> void:
 		"seiva":
 			imp_solta("folha", e.x, e.y - 0.2, e.y + r * 0.5, 7, 10.0, Vector2.ZERO, Color.WHITE, 1.0)
 
+## Quem cai por um feitiço leva mais tempo e cai do jeito dele (veja desenha_morte): no meio do jato ou da onda, uma queda comum não se via.
+const IMP_QUEDA := {"geiser": 0.95, "maremoto": 0.85, "trovoada": 0.8, "enraizar": 0.85}
+var imp_por := -1                    # id da última fera que um feitiço acertou (a "morte" vem logo depois do "dano")
+
+## O Maremoto empurra tudo num passo só da partida; na tela a fera sai de onde estava quando a onda chega nela e vai na crista até o lugar novo.
+const IMP_LEVA := 0.38
+var imp_leva := {}                   # id -> {de: o que falta andar quando a onda pega, v: o que falta agora, t: tempo (negativo: a onda não chegou)}
+func imp_arrasta(e: Dictionary) -> void:
+	var s := 1.0 if e.lado == 0 else -1.0
+	for u in p.unid:
+		var d := Vector2(u.get("ix", u.x) - u.x, u.get("iy", u.y) - u.y)
+		if u.lado == e.lado or u.voa or u.predio or d.length() < 0.5: continue
+		var espera := clampf(0.5 - (u.iy - e.y) * s / (e.raio * 2.0), 0.0, 1.0) * 0.22
+		imp_leva[u.id] = {"de": d, "v": d, "t": -espera}
+		congela[u.id] = tv + espera + IMP_LEVA
+		u.ix = u.x; u.iy = u.y
+
+## Onde a fera está na tela logo depois de um golpe: no Maremoto, ainda onde a onda a pegou.
+func imp_onde(a: Dictionary) -> Vector2:
+	return Vector2(a.x, a.y) + (imp_leva[a.id].v if imp_leva.has(a.id) else Vector2.ZERO)
+
+## Acabou: a luz de quem venceu corre o vale a partir do Coração dele, e o que sobrou do outro lado se apaga (desenha_estr e desenha_vale).
+## Sem isto, no fim por tempo nada mudava no vale até o painel abrir.
+var imp_fim_t := -9.0                # quando a partida acabou
+func imp_final(v: int) -> void:
+	imp_fim_t = tv
+	if v < 0: return
+	var cor: Color = D.COR.luar if v == 0 else D.COR.ocaso
+	for s in p.estr:
+		if s.lado != v or not s.vivo: continue
+		imp_fx("brilho", s.x, s.y - 1.7, 2.0, 7.5, 0.7, Color(cor.lightened(0.4), 0.9))
+		imp_solta("lasca", s.x, s.y - 2.0, s.y + 1.0, 9, 6.0, Vector2.ZERO, cor, 1.15)
+		if s.tipo == "coracao":
+			for i in 3:
+				var q := imp_marca("onda", s.x, s.y, 1.5, 74.0, 1.5, Color(cor, 0.95), 0.55)      # chega ao outro lado quando as peças de lá se apagam
+				q.t += 0.13 * i; q.ach = 0.8
+
+## Quanto a peça já se apagou por ter perdido a partida (0 acesa, 1 apagada; negativo: a de quem venceu, que brilha).
+func imp_apaga(s: Dictionary) -> float:
+	if p.fim == null or p.fim.vencedor < 0 or not s.vivo: return 0.0
+	if s.lado != p.fim.vencedor: return smoothstep(0.5, 1.2, tv - imp_fim_t)
+	return -smoothstep(0.0, 0.5, tv - imp_fim_t) * (0.6 + 0.4 * sin(tv * 5.0 + s.id))
+
 # ---------- impacto: empurrão, números e pedaços ----------
 const IMP_VOLTA := 0.3               # quanto dura o empurrão na imagem, da pancada até voltar ao lugar
 var imp_tranco := {}                 # id -> {de, ate, t}: chega ao máximo em 3 centésimos e volta freando
@@ -641,9 +722,13 @@ func imp_empurra(id: int, v: Vector2) -> void:
 	imp_tranco[id] = {"de": o, "ate": (o * 0.4 + v).limit_length(0.34), "t": 0.0}
 
 const IMP_JANELA := 0.4
+const IMP_NUMS := 4                  # com tantos números por perto, só entra mais um se for de feitiço ou de golpe que tira 30% da vida
+var forte_ja := {}                   # feras que já mostraram o "Forte!": a palavra ensina, então sai uma vez por fera e nunca duas ao mesmo tempo
+var forte_em := -9.0
 var imp_num := {}                    # id da fera (negativo na cura) -> {v: soma, em: quando começou, q: o número na tela}
-## Número do dano ou da cura numa fera: só quando importa (golpe forte, feitiço ou 15% da vida), um por fera a cada 0,4 s, somando o que
-## vier nesse tempo. As curas miúdas vão somando caladas até importar.
+## Número do dano ou da cura numa fera: só quando importa (golpe forte, feitiço, ou 15% da vida e pelo menos 70), um por fera a cada 0,4 s,
+## somando o que vier nesse tempo. As curas miúdas vão somando caladas até importar, e o bichinho que caiu já conta sozinho. O primeiro golpe
+## forte numa fera leva a palavra "Forte!" de legenda.
 func imp_conta(a: Dictionary, v: float, cor: Color, importa: bool, forte := false, cura := false) -> void:
 	if v < 0.5: return
 	var k: int = -a.id if cura else a.id
@@ -656,35 +741,45 @@ func imp_conta(a: Dictionary, v: float, cor: Color, importa: bool, forte := fals
 	if n.q != null:
 		n.q.s = s; n.q.p = tv; n.q.t = maxf(n.q.t, 0.6)
 		if forte: n.q.e = 1.0; n.q.cor = cor
-	elif importa or n.v >= a.hpMax * 0.15:
+	elif importa or n.v >= maxf(a.hpMax * 0.15, 0.0 if cura else 70.0):
+		if not cura and not a.vivo and a.hpMax < 300.0: return
+		var perto := 0
+		for q in textos:
+			if q.has("num") and q.t > 0.3 and absf(q.x - a.x) < 4.0 and absf(q.y - a.y) < 5.0: perto += 1
+		if cura and not importa and perto > 0: return      # a cura da Orvalha só ganha número quando não há outro por perto
+		if not cura and perto >= IMP_NUMS and imp_por != a.id and n.v < a.hpMax * 0.3: return
 		n.em = tv
 		var tam := 1.0 if forte else 0.84
-		var o := imp_lugar(a, s.length() * 0.3 * tam)
+		var legenda: bool = forte and not forte_ja.has(a.id) and tv - forte_em > 1.1
+		var o := imp_lugar(a, maxf(s.length() * 0.3 * tam, 1.7 if legenda else 0.0), 0.5 if legenda else 0.0)
 		n.q = {"x": o.x, "y": o.y, "s": s, "cor": cor, "t": 0.8, "tam": 0.6, "num": true, "p": tv, "e": tam, "vy": -1.5}
+		if legenda: n.q.forte = true; n.q.t = 1.0; forte_ja[a.id] = true; forte_em = tv
 		textos.append(n.q)
 
 ## Onde o número nasce: logo acima da barra de vida da fera; se ali estiver a barra ou o número de outra, ao lado da barra ou mais alto.
-## Com tudo tomado, fica no lugar que tapa menos.
-func imp_lugar(a: Dictionary, larg: float) -> Vector2:
-	var yb: float = a.y - a.r * 2.75 - (0.7 if a.voa else 0.0) - (0.2 if a.predio else 0.0)
+## Com tudo tomado, fica no lugar que tapa menos. cima: espaço a mais para a legenda, acima do número.
+const IMP_LUGARES_G: Array[Vector2] = [Vector2(0, 1.6), Vector2(-1.0, 1.6), Vector2(1.0, 1.6), Vector2(0, 2.3), Vector2(0, -0.52)]      # nas gigantes, em cima do próprio corpo: fora dele parecia ser de outra
+func imp_lugar(a: Dictionary, larg: float, cima := 0.0) -> Vector2:
+	var ax: float = imp_onde(a).x
+	var yb: float = imp_onde(a).y - a.r * 2.75 - (0.7 if a.voa else 0.0) - (0.2 if a.predio else 0.0)
 	var meia: float = maxf(0.7, a.r * 2) / 2 + larg / 2 + 0.12
 	var ocupado: Array[Rect2] = []
 	for u in p.unid:
-		if u.vivo and u.id != a.id and u.hp < u.hpMax and absf(u.x - a.x) < 3.5:
+		if u.vivo and u.id != a.id and u.hp < u.hpMax and absf(u.x - ax) < 3.5:
 			var lb := maxf(0.8, u.r * 2 + 0.1)
 			ocupado.append(Rect2(u.x - lb / 2, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0) - 0.18, lb, 0.36))
 	for s in p.estr:
-		if s.vivo and absf(s.x - a.x) < 4.0: ocupado.append(Rect2(s.x - 1.4, (s.y + (1.32 if s.tipo == "totem" else 1.62) if s.lado == 0 else maxf(s.y - 2.95, 0.45)) - 0.32, 2.8, 0.64))
+		if s.vivo and absf(s.x - ax) < 4.0: ocupado.append(Rect2(s.x - 1.4, (s.y + (1.32 if s.tipo == "totem" else 1.62) if s.lado == 0 else maxf(s.y - 2.95, 0.45)) - 0.32, 2.8, 0.64))
 	for q in textos:
-		if absf(q.x - a.x) < 3.5: ocupado.append(Rect2(q.x - q.s.length() * 0.15, q.y - 0.25, q.s.length() * 0.3, 0.5))
-	var melhor := Vector2(clampf(a.x, larg / 2, D.W - larg / 2), maxf(yb - 0.52, 0.6))
+		if absf(q.x - ax) < 3.5: ocupado.append(Rect2(q.x - q.s.length() * 0.15, q.y - 0.25, q.s.length() * 0.3, 0.5))
+	var melhor := Vector2(clampf(ax, larg / 2, D.W - larg / 2), maxf(yb - 0.52, 0.6))
 	var menos := 1e9
-	for o: Vector2 in [Vector2(0, -0.52), Vector2(meia, -0.05), Vector2(-meia, -0.05), Vector2(0, -1.05), Vector2(meia, 0.5), Vector2(-meia, 0.5), Vector2(meia, -0.75), Vector2(-meia, -0.75), Vector2(0, -1.6)]:
-		var r := Rect2(a.x + o.x - larg / 2, yb + o.y - 0.72, larg, 0.95)      # já conta a subida
+	for o: Vector2 in IMP_LUGARES_G if a.r >= 0.7 and not a.predio else [Vector2(0, -0.52), Vector2(meia, -0.05), Vector2(-meia, -0.05), Vector2(0, -1.05), Vector2(meia, 0.5), Vector2(-meia, 0.5), Vector2(meia, -0.75), Vector2(-meia, -0.75), Vector2(0, -1.6)]:
+		var r := Rect2(ax + o.x - larg / 2, yb + o.y - 0.72 - cima, larg, 0.95 + cima)      # já conta a subida
 		if r.position.x < 0.0 or r.end.x > D.W or r.position.y < -0.4: continue
 		var tapa := 0.0
 		for b in ocupado: tapa += r.intersection(b).get_area()
-		if tapa < menos: menos = tapa; melhor = Vector2(a.x + o.x, yb + o.y)
+		if tapa < menos: menos = tapa; melhor = Vector2(ax + o.x, yb + o.y)
 		if tapa <= 0.0: break
 	return melhor
 
@@ -786,8 +881,7 @@ func som_do_evento(e: Dictionary) -> void:
 			imp_pede("morre_" + e.alvo.el, 2)
 		"dano":
 			if e.alvo.estr: imp_pede("pedrinhas", 0)
-			# tilintar junto com o "Forte!" (le_eventos marca forte_cd logo depois, então toca no mesmo ritmo do texto)
-			if e.forte and forte_cd.get(e.alvo.id, 0.0) <= 0: imp_pede("forte", 1)
+			if e.forte and not forte_ja.has(e.alvo.id) and tv - forte_em > 1.1: imp_pede("forte", 1)      # tilinta junto com a palavra "Forte!" (veja imp_conta)
 		"pouso": imp_pede("baque" if e.de.r >= 0.7 else "pousinho", 3 if e.de.r >= 0.7 else 1)
 		"jogou":
 			var c := D.carta(e.chave)
@@ -797,6 +891,8 @@ func som_do_evento(e: Dictionary) -> void:
 		"queda": som.toca("queda")
 		"mare": som.toca("mare", e.el)
 		"feitico": imp_pede("f_" + e.chave, 3)
+		"fim":
+			if e.vencedor >= 0 and e.motivo != "desistiu": imp_pede("acabou_bem" if e.vencedor == 0 else "acabou_mal", 3)
 
 func imp_pede(nome: String, importa: int) -> void:
 	if importa > int(imp_sons.get(nome, -1)): imp_sons[nome] = importa
@@ -964,6 +1060,11 @@ func efeitos(dt: float) -> void:
 		if q.t >= IMP_VOLTA:
 			imp_tranco.erase(k); recuo.erase(k)
 		else: recuo[k] = (q.de as Vector2).lerp(q.ate, q.t / 0.035) if q.t < 0.035 else (q.ate as Vector2) * pow(1.0 - (q.t - 0.035) / (IMP_VOLTA - 0.035), 3.0)
+	for k in imp_leva.keys():
+		var q: Dictionary = imp_leva[k]
+		q.t += dt
+		if q.t >= IMP_LEVA: imp_leva.erase(k)
+		else: q.v = q.de * (1.0 - smoothstep(0.0, 1.0, sqrt(clampf(q.t / IMP_LEVA, 0.0, 1.0))))
 	for dic in [forte_cd, dano_cd]:
 		for k in dic.keys():
 			dic[k] -= dt
@@ -2016,7 +2117,7 @@ func desenha_vale() -> void:
 	for s in p.estr:
 		if s.vivo:
 			var cor: Color = D.COR.luar if s.lado == 0 else D.COR.ocaso
-			var pulso := 0.12 + 0.04 * sin(tv * 2 + s.id)
+			var pulso := (0.12 + 0.04 * sin(tv * 2 + s.id)) * (1.0 - imp_apaga(s))
 			for k in 4:
 				elipse(w2s(s.x, s.y + 0.4), (2.6 - k * 0.55) * esc, (2.6 - k * 0.55) * esc * 0.6, Color(cor, pulso * 0.35))
 	# ponte de raízes na maré alta
@@ -2068,8 +2169,8 @@ func desenha_vale() -> void:
 				draw_line(w2s(xs, yb), w2s(xs + ls, yb), Color(0.03, 0.02, 0.05, 0.45), 4.0)
 				draw_dashed_line(w2s(xs, yb), w2s(xs + ls, yb), Color(D.COR.luar, 0.95), 2.0, 0.4 * esc)
 		# a fera fantasma e o círculo ficam em desenha_mira, depois de tudo, para não sumirem atrás de totens e feras
-	# feitiços a caminho
-	for f in p.feit:
+	# feitiços a caminho (no fim da partida eles não caem mais)
+	for f in p.feit if p.fim == null else []:
 		var cf := D.carta(f.chave)
 		var cf_c := w2s(f.x, f.y)
 		elipse(cf_c, cf.raio * esc, cf.raio * esc, Color(D.COR.luar if f.lado == 0 else Color("#a45bff"), 0.3))
@@ -2079,7 +2180,7 @@ func desenha_vale() -> void:
 	var coisas: Array = p.estr.duplicate()
 	coisas.append_array(p.unid)
 	for q in fx:
-		if q.tipo == "morte" or q.tipo == "desaba": coisas.append(q)
+		if (q.tipo == "morte" and not q.cima) or q.tipo == "desaba": coisas.append(q)      # quem voa num feitiço sai em desenha_fx, por cima dele
 	coisas.sort_custom(func(a, b2): return (a.y + (0.0 if not a.has("voa") or not a.voa else 2.0)) < (b2.y + (0.0 if not b2.has("voa") or not b2.voa else 2.0)))
 	for o in coisas:
 		if o.has("estr") and o.estr: desenha_estr(o)
@@ -2222,6 +2323,7 @@ func _gota(sz: float, cor: Color) -> void:
 ## com rastro e brilho. Vão da altura de quem atira até o corpo do alvo (0,7 casa acima do chão se ele voa); os tiros em
 ## área (esporos e brasas) sobem num arco e deixam sombra no chão. Medidas do protótipo, 20% maiores para ler no celular.
 func desenha_tiros() -> void:
+	if p.fim != null and tv - imp_fim_t > 0.1: return      # a partida parou: o tiro que ia no ar não fica pendurado nele
 	var tam := 1.2 * esc
 	for q in p.projs:
 		var cor := cor_el(q.el, q.lado)
@@ -2316,7 +2418,7 @@ func tema_estr() -> String:
 	return (p.rival.tema if p.rival != null else "vale") + "_"
 
 func desenha_estr(s: Dictionary) -> void:
-	var tr := sin(s.treme * 80) * 0.07 if s.treme > 0 else 0.0
+	var tr := sin(tv * 80.0) * 0.08 * clarao(s.id, 0.2) if p.fim == null else 0.0      # treme na medida do golpe
 	var f: float = s.hp / s.hpMax
 	var nome: String = s.tipo + str(s.lado) + ("_caido" if not s.vivo else ("_rachado" if f < 0.6 else "")) + ("_costas" if s.tipo == "totem" and s.lado == 0 and s.vivo else "")
 	var sx := 1.0
@@ -2325,12 +2427,15 @@ func desenha_estr(s: Dictionary) -> void:
 		var rec: float = (s.cd - (s.cad - 0.16)) / 0.16
 		sx = 1 + 0.08 * rec; sy = 1 - 0.07 * rec
 	# apanhou: amassa um pouco e acende (com a partida parada no fim, o clarão não fica congelado)
-	var fl := clampf(s.flash / 0.12, 0, 1) if s.vivo and p.fim == null else 0.0
+	var fl := clarao(s.id) if s.vivo and p.fim == null else 0.0
 	sx *= 1 + 0.04 * fl; sy *= 1 - 0.04 * fl
 	var k := esc / ARTE_ESTR * (1.32 if s.tipo == "totem" else 1.4)
 	var base := w2s(s.x + tr, s.y)
 	draw_set_transform(base + Vector2(0, 0.9 * esc * (1 - sy)), 0, Vector2(k * sx, k * sy))
-	draw_texture(_t("estruturas/" + tema_estr() + nome), Vector2(-128, -176), Color(1, 1, 1, alfa_de(s, 1.4, 2.6) if s.vivo else 1.0))
+	var apaga := imp_apaga(s)
+	var tinta := Color.WHITE.lerp(Color(0.4, 0.4, 0.5), maxf(0.0, apaga))
+	draw_texture(_t("estruturas/" + tema_estr() + nome), Vector2(-128, -176), Color(tinta, alfa_de(s, 1.4, 2.6) if s.vivo else 1.0))
+	if apaga < 0.0: draw_texture(_t("estruturas/" + tema_estr() + nome), Vector2(-128, -176), Color(1.7, 1.7, 1.6, -0.4 * apaga))
 	if fl > 0:
 		# a mesma imagem mais clara que o normal por cima (na cor normal, por cima de si mesma, não mudava nada)
 		draw_texture(_t("estruturas/" + tema_estr() + nome), Vector2(-128, -176), Color(2.2, 2.2, 2.2, 0.55 * fl))
@@ -2420,12 +2525,15 @@ class Pose:
 	var base := 1.0              # para onde a arte olha: 1 direita (de costas), -1 esquerda (de frente)
 	var lado := 1.0              # para onde a fera olha
 	var virou := -9.0
+	var rumo := 0.0              # para que lado ela vem andando, na média do último quarto de segundo: contornar alguém não é virar de lado
 	var vira := 1.0              # escala na horizontal, já com o lado e a virada
 	var pulo := 0.0              # altura do pulo, em casas
 	var salta := 0.0             # quanto o pulo adianta ou atrasa a fera no caminho, em casas
 	var sobe := 0.0              # tudo que tira a fera do chão (negativo sobe)
-	var bote := 0.0              # avanço do golpe, em casas, na direção (dx, dy)
-	var dx := 0.0
+	var bote := 0.0              # avanço do golpe, em casas, na direção (bx, by)
+	var bx := 0.0                # presa do golpe até ele terminar: se o alvo cai e ela já olha outro, o corpo não pula para o lado
+	var by := 0.0
+	var dx := 0.0                # para onde está o alvo
 	var dy := 0.0
 	var tam := 1.0               # o golpe cresce um instante
 	var cab := Vector2.ZERO      # onde a cabeça está desenhada, na imagem, contada do pé
@@ -2479,12 +2587,11 @@ func desenha_unid(u: Dictionary) -> void:
 	if tv < congela.get(u.id, 0.0): rc.x += sin(tv * 95.0 + u.id) * 0.035      # no tranco a pose para, mas treme
 	# os membros vêm do quadro; aqui só o que é do corpo inteiro, a partir dos pés: bote, pulo, respiração, virada, queda e pancada
 	var pes := Vector2(0, u.r * 0.8 * esc)
-	var m := Transform2D(0, pe + Vector2(ps.dx * ps.bote + u.dx * ps.salta + rc.x, ps.sobe + cai + ps.dy * ps.bote + u.dy * ps.salta + rc.y) * esc + pes)
+	var m := Transform2D(0, pe + Vector2(ps.bx * ps.bote + u.dx * ps.salta + rc.x, ps.sobe + cai + ps.by * ps.bote + u.dy * ps.salta + rc.y) * esc + pes)
 	m = m * Transform2D(Vector2(sx * ps.tam * (1 - ps.respira) * ps.vira, 0), Vector2(0, sy * ps.tam * (1 + ps.respira)), Vector2.ZERO)
 	m = m * Transform2D(ps.gira, Vector2.ZERO) * Transform2D(0, -pes)
-	if u.flash > 0:
-		var q: float = u.flash / 0.12
-		m = m * Transform2D(Vector2(1 + 0.13 * q, 0), Vector2(0, 1 - 0.1 * q), Vector2.ZERO)
+	var luz := clarao(u.id)
+	if luz > 0.0: m = m * Transform2D(Vector2(1 + 0.13 * luz, 0), Vector2(0, 1 - 0.1 * luz), Vector2.ZERO)
 	var vis := 1.15 if u.predio else 1.38
 	var s: float = escala_fera(u.chave, u.r, u.predio)
 	m = m * Transform2D(0, Vector2(0, -u.r * (vis - 1) * 0.75 * esc)) * Transform2D(Vector2(s, 0), Vector2(0, s), Vector2.ZERO)
@@ -2497,8 +2604,7 @@ func desenha_unid(u: Dictionary) -> void:
 		draw_texture_rect_region(ps.tx, ps.qs[ps.q0][1], ps.qs[ps.q0][0], Color(1, 1, 1, a * minf(1.0, 2.0 - 2.0 * e)))
 	draw_set_transform_matrix(m * encaixa(ps, ps.q))
 	draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(1, 1, 1, a * minf(1.0, 2.0 * e)))
-	if u.flash > 0:
-		draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(2, 2, 2, a * 0.6 * u.flash / 0.12))
+	if luz > 0.0: draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(2, 2, 2, a * 0.6 * luz))
 	draw_set_transform(Vector2.ZERO)
 	# a metade da frente do anel passa por cima dos pés: o corpo das feras largas tapava o anel todo
 	var tf := anel_tx(porte, true)
@@ -2525,7 +2631,8 @@ func pose_fera(u: Dictionary) -> Pose:
 	var ja: float = u.anda      # casas andadas, também entre um passo e outro da partida
 	if p.t - u.tMov < D.PASSO * 1.5: ja -= (1.0 - quadro) * u.vel * D.PASSO
 	var bateu: float = golpes.get(u.id, -9.0)
-	if bateu != ps.golpe:
+	var agora := bateu != ps.golpe      # o golpe saiu neste quadro
+	if agora:
 		ps.golpe = bateu; ps.fria = 0.0
 	elif tv < congela.get(u.id, 0.0):
 		ps.fria += dt; ps.anda = maxf(ps.anda, ja)
@@ -2544,13 +2651,15 @@ func pose_fera(u: Dictionary) -> Pose:
 		cad = D.carta(u.chave).tGera; cd = u.tG if u.tG != null else cad
 		tg = cad - cd if u.tG != null else 9.0
 		falta = 0.0
+	if agora or tg >= T_ACABA: ps.bx = ps.dx; ps.by = ps.dy
 	var andando: bool = u.nasce <= 0.0 and not u.predio and u.tMov >= 0.0 and p.t - u.tMov < 0.12
 	var n := ps.n
 	var solto := ps.laco > 0.0
 	var ini := 0 if solto else 1        # onde começa o ciclo na folha
 	var arma := minf(T_ARMA * peso, cad * 0.4)
-	# arma o bote com o alvo no alcance, ou já no último passo antes dele; depois de armado, uma folga evita o vai e volta
-	var vai: bool = p.fim == null and u.nasce <= 0.0 and u.atord <= 0.0 and tg >= T_ACABA and cd < arma and (falta <= (0.35 if ps.q == ini + n else 0.0) or (andando and falta < u.vel * 0.15 and cd < 0.15))
+	# arma o bote com o alvo no alcance, ou um instante antes de ele entrar (os dois podem estar vindo); depois de armado, uma folga evita o vai e volta
+	var chega: float = (u.vel if andando else 0.0) + (al.vel if al != null and not al.estr and al.tMov > p.t - 0.12 else 0.0)
+	var vai: bool = p.fim == null and u.nasce <= 0.0 and u.atord <= 0.0 and tg >= T_ACABA and cd < arma and (falta <= (0.35 if ps.q == ini + n else 0.0) or (cd < 0.2 and falta < chega * 0.2))
 	var ritmo := ps.laco                # ciclos por segundo de agora
 	if andando and ps.passo > 0.0:
 		ritmo = u.vel / ps.passo
@@ -2601,12 +2710,14 @@ func pose_fera(u: Dictionary) -> Pose:
 	ps.gira = 0.0
 	if u.atord > 0.0: ps.gira = sin(tv * 7.0 + u.id) * 0.09
 	elif u.raiz > 0.0 and tg >= T_ACABA: ps.gira = sin(tv * 17.0 + u.id) * 0.035      # presa: se debate
-	# olha para o alvo quando está no alcance dele, ou para onde anda; no meio-termo fica como está, para não piscar de lado
-	var olha: float = ps.dx if falta < 0.3 or tg < T_ACABA else u.dx
-	var quer: float = signf(olha) if absf(olha) > 0.3 and u.dano > 0.0 else ps.lado
+	# olha para o alvo quando está chegando nele, ou para onde anda; no meio-termo fica como está, para não piscar de lado
+	ps.rumo = lerpf(u.dx, ps.rumo, exp(-dt * 4.0)) if andando else 0.0
+	var briga: bool = falta < 0.3 or tg < T_ACABA
+	var olha: float = ps.dx if briga or falta < 1.6 else ps.rumo
+	var quer: float = signf(olha) if absf(olha) > (0.3 if briga else 0.42) and u.dano > 0.0 else ps.lado
 	if quer != ps.lado:
 		if tg < T_BATE: ps.lado = quer; ps.virou = -9.0      # bateu: já sai virada para o alvo
-		elif tv - ps.virou > 0.3: ps.lado = quer; ps.virou = tv
+		elif tv - ps.virou > (0.3 if briga else 0.6): ps.lado = quer; ps.virou = tv
 	var v := (tv - ps.virou) / 0.12
 	ps.vira = ps.base * ps.lado if v >= 1.0 else ps.base * ps.lado * (1.0 if v >= 0.5 else -1.0) * (1.0 - 0.5 * sin(PI * v))
 	# quem anda aos pulos fica no chão enquanto encolhe e corre no ar; quem voa ou flutua sobe quando a asa desce
@@ -2700,8 +2811,9 @@ func malha(v: PackedVector2Array, ix: PackedInt32Array, cs := PackedColorArray()
 ## As grandes só tombam para o lado e as construções desabam no lugar.
 func desenha_morte(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
+	var falta: Vector2 = q.leva * (1.0 - smoothstep(0.0, 0.6, k))      # o que ainda falta a onda carregar
 	# a sombra some junto com a fera
-	elipse(w2s(q.x, q.y) + Vector2(0.06, q.r * 0.7) * esc, q.r * (0.9 if q.voa else 1.3) * esc, q.r * (0.36 if q.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * (1 - k)))
+	elipse(w2s(q.x + falta.x, q.y + falta.y) + Vector2(0.06, q.r * 0.7) * esc, q.r * (0.9 if q.voa else 1.3) * esc, q.r * (0.36 if q.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * (1 - k)))
 	var ps: Pose = poses.get(q.id)
 	if ps == null:      # caiu sem nunca ter sido desenhada
 		ps = nova_pose(q.chave, q.get("lado", 1), q.id); ps.sobe = -0.7 if q.voa else 0.0
@@ -2715,10 +2827,26 @@ func desenha_morte(q: Dictionary) -> void:
 	var sobe: float = ps.sobe
 	var sx := 1.0
 	var sy := 1.0
+	var tinta := Color.WHITE
+	var grande: bool = q.r >= 0.7
 	if q.predio:
 		x = sin(tv * 70.0) * 0.05 * (1.0 - k); y = 0.0; gira *= 0.12
 		sx = 1.0 + 0.22 * k; sy = 1.0 - 0.72 * k * k
-	elif q.r >= 0.7:
+	elif q.por == "geiser":      # sobe na ponta do jato, rodopiando
+		x *= 0.9 * foi; y *= 0.5 * foi; gira *= 1.2 if grande else 4.5
+		sobe = lerpf(sobe, 0.0, k) - (1.2 if grande else 2.9) * sin(PI * minf(1.0, 0.08 + k * 0.92))
+	elif q.por == "maremoto":    # vai de roldão na crista da onda
+		x = 0.4 * x * foi + falta.x; y = falta.y; gira *= 0.8 if grande else 3.6
+		sobe = lerpf(sobe, 0.0, k) - (0.4 if grande else 0.9) * absf(sin(PI * k * 1.6))
+	elif q.por == "trovoada":    # acende como um raio-x, fica chamuscada um instante e só então tomba
+		var cai := smoothstep(0.42, 1.0, k)
+		x = sin(tv * 90.0) * 0.06 * (1.0 - cai); y = 0.0; gira = signf(gira) * 1.35 * cai * cai; sobe = lerpf(sobe, 0.0, cai * cai)
+		tinta = Color(2.6, 2.5, 1.5) if k < 0.1 or (k > 0.2 and k < 0.3) else Color(0.26, 0.23, 0.3)
+	elif q.por == "enraizar":    # as raízes puxam para baixo da terra
+		var some := smoothstep(0.15, 0.85, k)
+		x = sin(tv * 40.0) * 0.07 * (1.0 - some); y = 0.35 * some; gira = sin(tv * 22.0) * 0.14 * (1.0 - some)
+		sx = 1.0 + 0.12 * some; sy = 1.0 - 0.95 * some
+	elif grande:
 		x *= 0.35 * foi; y *= 0.35 * foi; gira *= 0.55 * k; sx = 1.0 + 0.1 * k; sy = 1.0 - 0.35 * k * k
 	else:
 		x *= 0.85 * foi; y *= 0.6 * foi; gira *= 1.9
@@ -2729,18 +2857,19 @@ func desenha_morte(q: Dictionary) -> void:
 	var s: float = escala_fera(q.chave, q.r, q.predio)
 	var uso: Rect2 = Medidas.USADA[q.chave]
 	# as pequenas giram em volta do meio do corpo; as grandes e as construções, em volta do pé
-	var eixo := Vector2(0, uso.end.y - 160 if q.predio or q.r >= 0.7 else uso.get_center().y - 160) * s
+	var no_pe: bool = q.predio or (grande and q.por == "") or q.por in ["trovoada", "enraizar"]
+	var eixo := Vector2(0, uso.end.y - 160 if no_pe else uso.get_center().y - 160) * s
 	var onde := w2s(q.x + x, q.y + y + sobe) + Vector2(0, -q.r * (vis - 1) * 0.75 * esc) + eixo
 	draw_set_transform_matrix(Transform2D(gira, onde) * Transform2D(Vector2(sx * s * ps.vira, 0), Vector2(0, sy * s), -Vector2(eixo.x * sx, eixo.y * sy)) * encaixa(ps, ps.q))
 	var luz := 1.0 + 1.1 * maxf(0.0, 1.0 - k * 4.0)
 	var qd: Array = ps.qs[ps.q]
-	draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(luz, luz, luz, 1.0 - smoothstep(0.5, 1.0, k)))
+	draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(luz * tinta.r, luz * tinta.g, luz * tinta.b, 1.0 - smoothstep(0.5 if q.por == "" else 0.72, 1.0, k)))
 	draw_set_transform(Vector2.ZERO)
 	# fiapo na cor do lado saindo da cabeça e subindo 1,2 casa em meio segundo: mostra de quem era a fera que caiu
 	var e := clampf((q.max - q.t) / 0.5, 0, 1)
 	if e < 1:
 		var cor: Color = D.COR.luar if q.get("lado", 1) == 0 else D.COR.ocaso
-		var c := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - q.r * 2.4 - 1.2 * e)
+		var c := w2s(q.x + falta.x, q.y + falta.y - (0.7 if q.voa else 0.0) - q.r * 2.4 - 1.2 * e)
 		var tf := clampf(q.r / 0.5, 0.8, 1.6)
 		bola(c, (0.26 + 0.12 * e) * tf * esc, Color(cor, 0.3 * (1 - e)))
 		draw_set_transform(c, sin(tv * 9 + q.id) * 0.25, Vector2.ONE * (1.0 - 0.35 * e))
@@ -2813,13 +2942,17 @@ func desenha_fx() -> void:
 				draw_set_transform(Vector2.ZERO)
 				imp_feitico_fx(q, k)
 	draw_set_transform(Vector2.ZERO)
+	for q in fx:
+		if q.tipo == "morte" and q.cima: desenha_morte(q)
 	for q in parts: desenha_parte(q, clampf(q.t / q.max * 1.8, 0, 1))
 	# números das feras: por baixo das barras de vida, que vêm depois. Um tamanho de letra só, encolhido pela transformação
 	for q in textos:
 		if not q.has("num"): continue
 		var pulo := 1.0 + 0.4 * pow(clampf(1.0 - (tv - q.p) / 0.13, 0, 1), 2)
 		draw_set_transform(w2s(q.x, q.y), 0.0, Vector2.ONE * q.e * pulo)
-		escreve(q.s, Vector2.ZERO, int(q.tam * esc * 0.9), Color(q.cor, clampf(q.t / 0.25, 0, 1)))
+		var al := clampf(q.t / 0.25, 0, 1)
+		escreve(q.s, Vector2.ZERO, int(q.tam * esc * 0.9), Color(q.cor, al))
+		if q.has("forte"): escreve("Forte!", Vector2(0, -0.54 * esc), int(q.tam * esc * 0.9), Color(q.cor, al))
 	draw_set_transform(Vector2.ZERO)
 
 ## O corpo de cada feitiço (as peças de arte/efeitos); o aro, o clarão e as marcas do chão nascem em imp_magia.

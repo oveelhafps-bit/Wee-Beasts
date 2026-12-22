@@ -684,7 +684,9 @@ func _atualiza_unid(u: Dictionary, dt: float) -> void:
 			_cura_em_volta(u)
 	u.tAlvo -= dt
 	if u.tAlvo <= 0 or u.alvo == null or not u.alvo.vivo:
+		var antes: int = u.alvo.id if u.alvo != null else -1
 		u.alvo = _escolhe_alvo(u)
+		if u.alc > 1.0 and u.cd < D.T_MIRA and u.alvo != null and u.alvo.id != antes: u.cd = D.T_MIRA      # alvo novo: aponta antes de atirar
 		u.tAlvo = 0.3
 		if u.alvo == null:
 			u.vagaDe = -1
