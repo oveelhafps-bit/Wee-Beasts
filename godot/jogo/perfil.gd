@@ -159,21 +159,24 @@ static func conta_missao(m: Dictionary, p) -> int:
 ## Paga a partida e devolve o resumo para a tela de fim.
 func encerra(p) -> Dictionary:
 	var venc: int = p.fim.vencedor
-	var r := {"moedas": 0, "trofeus": 0, "subiu": "", "novas": [], "cumpridas": [], "liberou": "", "bau": 0}
+	var r := {"moedas": 0, "trofeus": 0, "trofeus_antes": trofeus, "subiu": "", "novas": [], "cumpridas": [], "liberou": "", "liberou_i": -1, "bau": 0}
 	if venc == 0:
 		v += 1; seq = maxi(0, seq) + 1
 		if p.rival != null and not venceu.get(p.rival.id, false):
 			venceu[p.rival.id] = true
 			var i := indice_rival(p.rival.id)
-			if i + 1 < D.RIVAIS.size(): r.liberou = D.RIVAIS[i + 1].nome
+			if i + 1 < D.RIVAIS.size():
+				r.liberou = D.RIVAIS[i + 1].nome; r.liberou_i = i + 1
 		r.bau = 20 + randi() % 41
+		moedas += r.bau          # o baú já vem pago: abrir só mostra quanto era, e sair sem abrir não perde nada
 	elif venc == 1:
 		d += 1; seq = 0
 	else:
 		e += 1
 	r.moedas = (40 if venc == 0 else (20 if venc < 0 else 15)) + 10 * p.pontos()[0]
-	r.trofeus = 30 if venc == 0 else (5 if venc < 0 else -20)
-	trofeus = maxi(0, trofeus + r.trofeus)
+	var antes := trofeus
+	trofeus = maxi(0, trofeus + (30 if venc == 0 else (5 if venc < 0 else -20)))
+	r.trofeus = trofeus - antes      # o que mudou de verdade: com 0 troféus, perder não tira nada
 	var liga := liga_de(trofeus)
 	if liga > liga_max:
 		r.subiu = LIGAS[liga][1]
@@ -192,6 +195,6 @@ func encerra(p) -> Dictionary:
 	salva()
 	return r
 
-func abre_bau(valor: int) -> void:
-	moedas += valor
-	salva()
+## O baú da vitória já entra nas moedas em encerra(); abrir o baú na tela só mostra o valor.
+func abre_bau(_valor: int) -> void:
+	pass

@@ -25,6 +25,7 @@ func _ready() -> void:
 	musica.volume_db = -6.0
 	add_child(musica)
 	_monta_sons()
+	_monta_sons_fim()
 	# as músicas são feitas depois que a primeira tela aparece, para o celular não abrir com a tela parada
 	get_tree().create_timer(0.3).timeout.connect(func(): mus_calma = _monta_musica(false))
 	get_tree().create_timer(0.8).timeout.connect(func(): mus_corrida = _monta_musica(true))
@@ -145,6 +146,21 @@ func _monta_sons() -> void:
 	_faz("forte", func(b): _nota(b, 1175, 0.07, "triangle", 0.035, 1568))
 	_faz("tiro_totem", func(b): _nota(b, 880, 0.08, "triangle", 0.03, 520))
 
+## Sons do fim da partida: o empate (nem fanfarra nem lamento) e o baú chacoalhando antes de abrir.
+func _monta_sons_fim() -> void:
+	_faz("empate", func(b):
+		var fs := [392.0, 440.0, 392.0, 349.0]
+		for i in 4: _nota(b, fs[i], 0.28, "triangle", 0.09, 0, i * 0.14))
+	_faz("chacoalha", func(b):
+		for k in 4:
+			_nota(b, 150 - k * 10, 0.05, "square", 0.05, 100, k * 0.13)
+			_sopro(b, 0.05, 0.06, 700, k * 0.13))
+
+var cala_ate := 0              # até quando (ms) a música fica calada no fim da partida
+## Cala a música por um tempo (o estrondo do Coração e a fanfarra tocam sozinhos); depois ela volta subindo devagar.
+func silencia(seg: float) -> void:
+	cala_ate = Time.get_ticks_msec() + int(seg * 1000)
+
 ## Música: o mesmo laço curto do protótipo, em ré menor; mais rápido e com chimbal na maré alta.
 func _monta_musica(rapida: bool) -> AudioStreamWAV:
 	var raizes := [146.83, 130.81, 98.0, 110.0]
@@ -202,13 +218,21 @@ func toca(nome: String, el := "") -> void:
 			t.play()
 			return
 
-## Liga, troca ou desliga a música conforme o ajuste e a fase da partida.
+## Liga, troca ou desliga a música conforme o ajuste e a fase da partida; ela entra subindo de volume
+## e, calada pelo fim da partida, some depressa em vez de cortar seco.
 func ajusta_musica(rapida: bool) -> void:
 	if audio != 2:
 		if musica.playing: musica.stop()
+		return
+	if Time.get_ticks_msec() < cala_ate:
+		if musica.playing:
+			musica.volume_db = move_toward(musica.volume_db, -40.0, 2.0)
+			if musica.volume_db <= -40.0: musica.stop()
 		return
 	var alvo := mus_corrida if rapida else mus_calma
 	if alvo == null: return
 	if musica.stream != alvo or not musica.playing:
 		musica.stream = alvo
+		musica.volume_db = -30.0
 		musica.play()
+	musica.volume_db = move_toward(musica.volume_db, -6.0, 0.35)
