@@ -121,7 +121,7 @@ func cria_unid(chave: String, lado: int, x: float, y: float) -> Dictionary:
 		"dano": c.dano * m_n, "cad": c.cad, "alc": c.alc, "vel": c.vel, "proj": c.proj, "area": c.area,
 		"cd": 0.25, "nasce": D.T_NASCE, "pousou": false, "raiz": 0.0, "atord": 0.0, "alvo": null, "tAlvo": 0.0,
 		"anda": 0.0, "golpe": 0.0, "flash": 0.0, "tForte": 0.0, "dx": 0.0, "dy": 1.0 if lado else -1.0, "vivo": true,
-		"tG": null, "tMov": -1.0, "estr": false,
+		"tG": null, "tMov": -1.0, "estr": false, "tAlto": 0.0,
 		# briga e caminho: está batendo; lugar em volta do alvo (de quem, direção e distância); rumo, quando contornou e quando olhou em
 		# volta; espera (negativa: pedindo passagem); passo para o lado que dá a uma aliada; faixa da ponte; e a última posição marcada,
 		# para notar que não sai do lugar
@@ -180,17 +180,42 @@ func pode_colocar(lado: int, chave: String, x: float, y: float) -> bool:
 	return false
 
 ## O lugar permitido mais perto de (x, y). Quem solta a carta no campo do rival quer a fera ali: ela nasce na mesma linha, no ponto mais
-## perto em que pode. Em cima de um totem ou de uma construção, no espaço livre ao lado. Devolve {x, y}.
+## perto em que pode (perto do meio, com só um flanco aberto, é nele). Em cima de um totem ou de uma construção, no espaço livre ao
+## lado; se o totem ou o Coração é seu e há um invasor perto dele, do lado do invasor. Devolve {x, y}.
 const EM_VOLTA := [6, 5, 7, 4, 8, 3, 9, 2, 10, 1, 11, 0, 12]      # as direções de VOLTA, da mais reta (mesma linha) à mais de lado
 func lugar_perto(lado: int, chave: String, x: float, y: float) -> Dictionary:
 	x = clampf(x, 0.41, D.W - 0.41); y = clampf(y, 0.41, D.H - 0.41)
 	if pode_colocar(lado, chave, x, y): return {"x": x, "y": y}
+	# em cima de um totem ou do Coração de quem joga, com um invasor ali: nasce encostada na pedra do lado do invasor, pronta para
+	# defender (atrás dela, levava uns 4 segundos dando a volta)
+	var c := D.carta(chave)
+	for s in estr:
+		if not s.vivo or s.lado != lado or dist(s.x, s.y, x, y) >= s.r + c.r * 0.6 + 0.2: continue
+		var perto = null
+		var dp := 5.0
+		for e in unid:
+			if e.lado == lado or not e.vivo or e.predio: continue
+			var de := dist(e.x, e.y, s.x, s.y)
+			if de < dp: dp = de; perto = e
+		if perto != null and dp > 0.01:
+			var q: float = (s.r + c.r * 0.6 + 0.22) / dp
+			var px: float = s.x + (perto.x - s.x) * q
+			var py: float = s.y + (perto.y - s.y) * q
+			if pode_colocar(lado, chave, px, py): return {"x": px, "y": py}
 	var yy := y if lado == 0 else D.H - y
 	if yy < D.FY1 + 0.41:
-		var aberto := false
+		var aberto := false; var outro := false      # o flanco desta coluna e o do outro lado do meio
 		for s in estr:
-			if s.lado != lado and s.tipo == "totem" and (s.x < D.W / 2) == (x < D.W / 2): aberto = not s.vivo
-		yy = clampf(yy, 9.01, D.FY0 - 0.41) if aberto and yy < (D.FY0 + D.FY1) / 2 else D.FY1 + 0.41
+			if s.lado != lado and s.tipo == "totem":
+				if (s.x < D.W / 2) == (x < D.W / 2): aberto = not s.vivo
+				else: outro = not s.vivo
+		var beira: float = D.FY1 + 0.41
+		var bolso := clampf(yy, 9.01, D.FY0 - 0.41)
+		var vx: float = D.W / 2 - 0.01 if x >= D.W / 2 else D.W / 2 + 0.01      # a coluna mais perto do flanco vizinho
+		if aberto and yy < (D.FY0 + D.FY1) / 2: yy = bolso
+		elif not aberto and outro and yy < D.FY0 and absf(x - vx) <= 2.5 and hyp(x - vx, yy - bolso) < beira - yy:
+			x = vx; yy = bolso      # perto do meio (quem solta no Coração do rival) o flanco aberto ao lado fica mais perto que a beira da fenda
+		else: yy = beira
 		y = yy if lado == 0 else D.H - yy
 	var frente := 1.0 if lado == 0 else -1.0
 	var r := 0.0
@@ -223,7 +248,9 @@ func joga_carta(lado: int, i: int, x: float, y: float) -> void:
 	else:
 		var pos := [[0.0, -0.5], [-0.55, 0.4], [0.55, 0.4]] if c.qtd == 3 else ([[-0.42, 0.0], [0.42, 0.0]] if c.qtd == 2 else [[0.0, 0.0]])
 		for p in pos:
-			unid.append(cria_unid(chave, lado, clampf(x + p[0], 0.5, D.W - 0.5), clampf(y + p[1], 0.5, D.H - 0.5)))
+			var uy := clampf(y + p[1], 0.5, D.H - 0.5)
+			if not c.voa and uy > D.FY0 and uy < D.FY1: uy = D.FY1 + 0.01 if y >= D.FY1 else D.FY0 - 0.01      # carta de três na beira da fenda: nenhuma nasce com o pé na água
+			unid.append(cria_unid(chave, lado, clampf(x + p[0], 0.5, D.W - 0.5), uy))
 		_ev("som", {"nome": "chama", "el": c.el})
 		_ev("invoca", {"x": x, "y": y, "el": c.el})
 	_ev("anel", {"x": x, "y": y, "r0": 0.2, "r1": 1.3, "el": c.el, "dur": 0.35})
@@ -305,27 +332,42 @@ func encerra(vencedor: int, motivo: String) -> void:
 	_ev("fim", fim)
 
 # ---------- alvo e caminho ----------
+## O alvo de agora conta como se estivesse APEGO casas mais perto, na distância e nas linhas (a da visão, a da defesa e a beira da fenda):
+## entre dois inimigos à mesma distância, ou com um na beira do que ela enxerga, a fera ficava trocando de alvo a cada olhada.
+const APEGO := 0.8
 func _escolhe_alvo(u: Dictionary):
 	var m = null
 	var md := 1e9
+	var fica: int = u.alvo.id if u.alvo != null and u.alvo.vivo and not u.alvo.estr else -1
 	# em casa, defende antes de sair: quem nascia atrás do totem não via o inimigo batendo no Coração e passava reto
-	var em_casa: bool = not u.predio and (u.y if u.lado == 0 else D.H - u.y) >= D.FY1
+	var em_casa: bool = not u.predio and (u.y if u.lado == 0 else D.H - u.y) >= D.FY1 - (APEGO if fica >= 0 else 0.0)
 	if not u.soEstr:
 		var visao := maxf(D.VISAO, u.alc + 0.4)
+		var alto = null      # quem voa mais perto e ela não alcança
+		var dalto := 1e9
 		for e in unid:
-			if e.lado == u.lado or not e.vivo or (e.voa and not u.ar):
+			if e.lado == u.lado or not e.vivo:
 				continue
 			var d := dist(e.x, e.y, u.x, u.y)
-			var ate := D.DEFESA if em_casa and (e.y if u.lado == 0 else D.H - e.y) >= D.FY1 else visao
-			if d < maxf(ate, visao) and d < md:
-				md = d; m = e
+			var folga := APEGO if e.id == fica else 0.0
+			var ate := D.DEFESA if em_casa and (e.y if u.lado == 0 else D.H - e.y) >= D.FY1 - folga else visao
+			if e.voa and not u.ar:
+				if d < maxf(ate, visao) and d < dalto: dalto = d; alto = e
+				continue
+			if d - folga < maxf(ate, visao) and d - folga < md:
+				md = d - folga; m = e
+		# passa por baixo de quem voa sem poder bater: a tela avisa (uma vez a cada tanto por fera)
+		if alto != null and dalto < md and t >= u.tAlto and not u.predio:
+			u.tAlto = t + 8.0
+			_ev("alto", {"de": u, "alvo": alto})
 		if m != null:
 			return m
 	else:
 		if em_casa:
 			for e in unid:
-				if e.lado == u.lado or not e.vivo or e.predio or (e.voa and not u.ar) or (e.y if u.lado == 0 else D.H - e.y) < D.FY1: continue
-				var d := dist(e.x, e.y, u.x, u.y)
+				var folga := APEGO if e.id == fica else 0.0
+				if e.lado == u.lado or not e.vivo or e.predio or (e.voa and not u.ar) or (e.y if u.lado == 0 else D.H - e.y) < D.FY1 - folga: continue
+				var d := dist(e.x, e.y, u.x, u.y) - folga
 				if d < D.DEFESA_PERTO and d < md:
 					md = d; m = e
 			if m != null: return m

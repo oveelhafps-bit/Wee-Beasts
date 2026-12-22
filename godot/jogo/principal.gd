@@ -580,6 +580,7 @@ func le_eventos() -> void:
 				imp_feitico = e; imp_golpe = {}
 				imp_magia(e)
 				if e.chave == "maremoto": imp_arrasta(e)
+			"alto": imp_alto(e)
 			"mare":
 				# no cristal, onde quer que ele esteja (na maré alta ele fica ao lado da ponte de raízes)
 				anel(cristal.x, cristal.y, 0.3, 5, D.COR[e.el], 0.9)
@@ -852,7 +853,8 @@ func imp_magia(e: Dictionary) -> void:
 	var cor: Color = D.COR[e.el]
 	var r: float = e.raio
 	var dur := 1.2 if e.chave == "enraizar" else 0.8
-	fx.append({"tipo": "feitico", "chave": e.chave, "lado": e.lado, "x": e.x, "y": e.y, "raio": r, "cor": cor, "t": dur, "max": dur})
+	var resto: bool = leveza.nivel < 2 and absf(e.y - 16.0) > 1.35 + r * 0.8      # o que o feitiço larga no chão; na água da fenda, nada
+	fx.append({"tipo": "feitico", "chave": e.chave, "lado": e.lado, "x": e.x, "y": e.y, "raio": r, "cor": cor, "t": dur, "max": dur, "resto": resto})
 	imp_aro(e.x, e.y, r, IMP_CURA if e.chave == "seiva" else cor.lightened(0.4), 0.7)
 	imp_marca("brilho", e.x, e.y, r * 2.2, r * 2.9, 0.3, Color(IMP_CURA if e.chave == "seiva" else cor.lightened(0.6), 0.95), 0.9)
 	match e.chave:
@@ -879,7 +881,9 @@ func imp_magia(e: Dictionary) -> void:
 			imp_solta("raio", e.x, e.y - 0.3, INF, 7, 16.0, Vector2.ZERO, Color.WHITE, 1.2)
 			treme(0.42)
 		"enraizar":
-			imp_marca("rachadura2", e.x, e.y, r * 1.2, r * 1.7, 1.6)
+			imp_marca("rachadura2", e.x, e.y, r * 1.2, r * 1.7, 5.0 if resto else 1.6, Color.WHITE, 0.4)
+			if resto:      # as pontas das raízes ficam para fora e secam: entram quando o feitiço acaba, por baixo das feras
+				imp_marcas().append({"resto": "raiz", "s": "", "x": e.x, "y": e.y, "w0": 0.0, "w1": 0.0, "raio": r, "salta": 2 if leveza.nivel == 1 else 1, "t": 4.2 + dur, "max": 4.2})
 			imp_folha("poeira", e.x, e.y, r * 2.4, 0.6, Color("#d9b88c"), true)
 			imp_folha("planta", e.x, e.y - 0.2, r * 2.4, 0.7)
 			imp_solta("folha", e.x, e.y - 0.3, e.y + r * 0.5, 9, 13.0, Vector2.ZERO, Color.WHITE, 1.1)
@@ -893,9 +897,28 @@ func imp_magia(e: Dictionary) -> void:
 				var g := imp_folha("agua", e.x + (i - 1.0) * r * 0.62, e.y - s * r * 0.35, r * 1.2, 0.5)
 				g.t += 0.1 * i
 			imp_solta("gota", e.x, e.y - 0.5, e.y + r * 0.5, 16, 4.6, Vector2(0, -s), Color.WHITE, 1.25)
+			if resto:      # o chão fica molhado por onde a onda passou, e as poças secam cada uma no seu tempo
+				var mo := imp_marca("brilho", e.x, e.y, r * 2.2, r * 2.45, 5.2, Color(0.07, 0.2, 0.42, 0.36), 0.45)
+				mo.ach = 0.66; mo.t += 0.3
+				for i in (5 if leveza.nivel == 0 else 3):
+					var v: float = [0.3, 0.1, -0.22, -0.42, -0.36][i]
+					var pq := imp_marca("poca", e.x + [-0.62, 0.52, -0.12, 0.7, -0.74][i] * r, e.y + s * v * r, r * [0.4, 0.5, 0.36, 0.44, 0.3][i], r * [0.5, 0.6, 0.44, 0.52, 0.38][i], 2.8 + 0.55 * i, Color(1, 1, 1, 0.72), 0.5)
+					if not pq.is_empty(): pq.seca = true; pq.t += 0.67 * (0.5 - v)      # cada poça aparece quando a onda passa por ali
 			treme(0.4)
 		"seiva":
 			imp_folha("planta", e.x, e.y - 0.1, r * 2.3, 0.8, Color(1.1, 1.15, 0.95))
+
+## A fera do chão que bate de perto passa por baixo de quem voa sem poder bater: ela mesma avisa, em letra pequena, e dois aros claros
+## piscam em volta de quem está fora do alcance. Só nas feras de quem joga (é quem pergunta "por que ela não bate?") e um aviso de cada
+## vez, com a partida já espaçando os de cada fera: sai perto de 1,5 por partida, e a briga cheia não vira texto.
+var alto_t := -9.0
+func imp_alto(e: Dictionary) -> void:
+	if e.de.lado != 0 or tv - alto_t < 3.0 or not e.de.vivo or not e.alvo.vivo: return
+	alto_t = tv
+	var o := vis(e.de)
+	texto(o.x, o.y - e.de.r * 2.75 - 0.55, "não alcança quem voa", Color("#eef2fa"), 0.5)
+	textos[-1].t = 1.6
+	if leveza.nivel < 2: fx.append({"tipo": "alto", "de": e.de, "ate": e.alvo, "t": 1.0, "max": 1.0})
 
 ## Quem cai por um feitiço leva mais tempo e cai do jeito dele (veja desenha_morte): no meio do jato ou da onda, uma queda comum não se via.
 const IMP_QUEDA := {"geiser": 0.95, "maremoto": 0.85, "trovoada": 0.8, "enraizar": 0.85}
@@ -2718,6 +2741,16 @@ func imp_incha(k: float) -> float:
 func imp_desenha(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
 	if k < 0.0: return      # ainda não chegou a vez dela
+	if q.has("resto"):      # as raízes do Enraizar secando: as pontas perdem a cor, murcham, tombam e somem
+		var c := w2s(q.x, q.y)
+		var cor := Color.WHITE.lerp(Color(0.7, 0.58, 0.44), smoothstep(0.0, 0.4, k))
+		for n in 8 / q.salta:      # no aparelho fraco, uma sim, uma não
+			var i: int = n * q.salta
+			var a := i * TAU / 8 + 0.3
+			var lado := 1.0 if cos(a) > 0 else -1.0
+			var sobe := IMP_RESTO * (1.0 - smoothstep(0.1, 1.0, k) * (0.4 + 0.07 * (i * 3 % 8)))
+			efeito("raiz", c + Vector2(cos(a) * 0.8, sin(a) * 0.75) * q.raio * esc + Vector2(0, 0.15 * esc), 1.75, sobe, 1.0 - smoothstep(0.72, 1.0, k), lado * 0.3 * smoothstep(0.05, 0.7, k), lado > 0, cor)
+		return
 	if q.has("folha"):
 		var l: float = q.w0 * esc * (0.95 + 0.1 * k)      # cresce um tico sem parar, para não se ver a troca dos quadros
 		draw_set_transform(w2s(q.x, q.y - q.get("voa", 0.0) * k), 0.0, Vector2(-1.0 if q.vira else 1.0, 1.0))
@@ -3332,14 +3365,15 @@ func desenha_desaba(q: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 ## Peça de efeito (arte/efeitos) com o pé em 'pe': alt em casas; 'sobe' de 0 a 1 faz ela brotar do chão.
-func efeito(nome: String, pe: Vector2, alt: float, sobe: float, a: float, gira := 0.0, espelha := false) -> void:
+const IMP_RESTO := 0.34      # quanto da raiz fica para fora do chão quando o Enraizar acaba
+func efeito(nome: String, pe: Vector2, alt: float, sobe: float, a: float, gira := 0.0, espelha := false, cor := Color.WHITE) -> void:
 	if sobe <= 0.02 or a <= 0.0: return
 	var tx := _t("efeitos/" + nome)
 	var z := tx.get_size()
 	var h := alt * esc
 	var w := h * z.x / z.y
 	draw_set_transform(pe, gira, Vector2(-1.0 if espelha else 1.0, 1.0))
-	draw_texture_rect_region(tx, Rect2(-w / 2, -h * minf(sobe, 1.0), w, h * minf(sobe, 1.0)), Rect2(0, 0, z.x, z.y * minf(sobe, 1.0)), Color(1, 1, 1, a))
+	draw_texture_rect_region(tx, Rect2(-w / 2, -h * minf(sobe, 1.0), w, h * minf(sobe, 1.0)), Rect2(0, 0, z.x, z.y * minf(sobe, 1.0)), Color(cor.r, cor.g, cor.b, a))
 	draw_set_transform(Vector2.ZERO)
 
 func desenha_fx() -> void:
@@ -3383,6 +3417,13 @@ func desenha_fx() -> void:
 			"feitico":
 				draw_set_transform(Vector2.ZERO)
 				imp_feitico_fx(q, k)
+			"alto":      # quem voa e a fera do chão não alcança: dois aros claros em volta dele, para se ver de quem o aviso fala
+				if not q.ate.vivo: continue
+				var o1: Vector2 = vis(q.ate)
+				var kk := fposmod(k * 2.0, 1.0)
+				var w: float = (q.ate.r * 2.0 + 1.0) * (0.75 + 0.5 * kk) * esc
+				draw_set_transform(w2s(o1.x, o1.y - imp_meio(q.ate)))
+				draw_texture_rect_region(IMP_TX, Rect2(-w / 2, -w / 2, w, w), IMP.aro, Color(1, 1, 1, 0.85 * (1.0 - kk * kk)))
 	draw_set_transform(Vector2.ZERO)
 	for q in fx:
 		if q.tipo == "morte" and q.cima: desenha_morte(q)
@@ -3416,7 +3457,7 @@ func imp_feitico_fx(q: Dictionary, k: float) -> void:
 			ang.sort_custom(func(a1, a2): return sin(a1) < sin(a2))                          # as de trás primeiro
 			for i in 8:
 				var a: float = ang[i]
-				var sobe := clampf(k * 7.0 - i * 0.14, 0, 1) * (1.0 - smoothstep(0.78, 1.0, k))
+				var sobe := clampf(k * 7.0 - i * 0.14, 0, 1) * (1.0 - (1.0 - IMP_RESTO if q.get("resto", false) else 1.0) * smoothstep(0.78, 1.0, k))      # não se recolhem de todo: a ponta fica
 				efeito("raiz", c + Vector2(cos(a) * r * 0.8, sin(a) * r * 0.75 + 0.15 * esc), 1.75, sobe, 1.0, 0.0, cos(a) > 0)
 		"maremoto":
 			var vai_o := lerpf(0.5, -0.45, smoothstep(0.0, 0.8, k)) * (1.0 if q.get("lado", 0) == 0 else -1.0)     # corre na direção em que empurra
