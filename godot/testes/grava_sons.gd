@@ -5,6 +5,7 @@ func _init() -> void:
 	s.rng.seed = 12345
 	s._monta_sons(); s._monta_sons_fim()
 	s._monta_sons_sistema()
+	s._monta_sons_progresso()
 	s.mus_calma = s._monta_musica(false)
 	s.mus_corrida = s._monta_musica(true)
 	s._monta_sons_impacto()      # depois das músicas: o sorteio delas não muda e os sons antigos saem iguais

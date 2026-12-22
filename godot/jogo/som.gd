@@ -303,6 +303,44 @@ func _monta_sons_sistema() -> void:
 		_nota(b, 90, 0.26, "sine", 0.13, 48, 0.24)
 		_sopro(b, 0.12, 0.06, 320, 0.24))
 
+## Sons do progresso: as moedas contando (tilim1 a 5, cada vez mais agudas), o baú abrindo, a carta que sobe de nível (o acorde cai junto
+## com o estouro de luz: 0,46 s, ou 0,78 s na festa grande), a carta nova virando, o pulo das feras do lobby e a fenda se encaixando.
+func _monta_sons_progresso() -> void:
+	for k in 5:
+		var f: float = 1319.0 * pow(2.0, [0, 2, 4, 7, 9][k] / 12.0)
+		_faz("tilim%d" % (k + 1), func(b): _nota(b, f, 0.11, "triangle", 0.05); _nota(b, f * 2, 0.07, "sine", 0.025, 0, 0.012))
+	_faz("bau_abre", func(b):
+		_sopro(b, 0.3, 0.16, 700); _nota(b, 140, 0.24, "sine", 0.16, 52)
+		var fs := [784.0, 988.0, 1175.0, 1568.0, 1976.0]
+		for i in 5: _nota(b, fs[i], 0.34, "triangle", 0.06, 0, 0.05 + i * 0.045)
+		_sopro(b, 0.45, 0.035, 5200, 0.08))
+	_faz("melhora", func(b):
+		for i in 5: _nota(b, 330.0 * pow(2.0, [0, 3, 5, 7, 10][i] / 12.0), 0.1, "triangle", 0.03 + 0.012 * i, 0, i * 0.085)
+		_acorde(b, [523.0, 659.0, 784.0, 1047.0], 0.55, 0.054, 0.46)
+		_nota(b, 120, 0.2, "sine", 0.14, 50, 0.46); _sopro(b, 0.4, 0.045, 4200, 0.46))
+	_faz("melhora_grande", func(b):
+		for i in 8: _nota(b, 262.0 * pow(2.0, [0, 2, 4, 5, 7, 9, 11, 12][i] / 12.0), 0.11, "triangle", 0.03 + 0.009 * i, 0, i * 0.09)
+		_sopro(b, 0.7, 0.03, 1600)
+		_acorde(b, [523.0, 659.0, 784.0, 1047.0], 0.5, 0.05, 0.78)
+		_acorde(b, [587.0, 740.0, 880.0, 1175.0], 0.28, 0.045, 1.08)
+		_acorde(b, [784.0, 988.0, 1175.0, 1568.0], 1.0, 0.052, 1.3)
+		_nota(b, 100, 0.4, "sine", 0.2, 40, 0.78); _nota(b, 196, 0.6, "triangle", 0.09, 0, 1.3); _sopro(b, 0.6, 0.06, 3800, 0.78))
+	_faz("vira", func(b): _sopro(b, 0.18, 0.1, 1500); _nota(b, 230, 0.15, "sine", 0.05, 480))
+	_faz("revela", func(b):
+		_acorde(b, [392.0, 523.0, 659.0, 784.0, 1047.0], 0.7, 0.05, 0.14)
+		_nota(b, 1568, 0.5, "sine", 0.03, 0, 0.36); _nota(b, 2093, 0.5, "sine", 0.025, 0, 0.44)
+		_nota(b, 110, 0.25, "sine", 0.14, 48, 0.14); _sopro(b, 0.45, 0.05, 3600, 0.14))
+	_faz("pulo", func(b): _nota(b, 250, 0.14, "sine", 0.1, 620); _nota(b, 500, 0.09, "triangle", 0.025, 1100, 0.02))
+	_faz("fenda", func(b):
+		_sopro(b, 0.18, 0.05, 420)
+		_nota(b, 92, 0.3, "sine", 0.17, 38, 0.16); _sopro(b, 0.24, 0.14, 330, 0.16); _nota(b, 587, 0.45, "sine", 0.03, 0, 0.18); _nota(b, 880, 0.45, "sine", 0.02, 0, 0.22))
+
+## Acorde arpejado bem junto, como um sininho.
+func _acorde(b: PackedFloat32Array, fs: Array, dur: float, vol: float, atraso: float) -> void:
+	for i in fs.size():
+		_nota(b, fs[i], dur, "triangle", vol, 0, atraso + i * 0.028)
+		_nota(b, fs[i] * 2, dur * 0.6, "sine", vol * 0.35, 0, atraso + i * 0.028)
+
 var cala_ate := 0              # até quando (ms) a música fica calada no fim da partida
 ## Cala a música por um tempo (o estrondo do Coração e a fanfarra tocam sozinhos); depois ela volta subindo devagar.
 func silencia(seg: float) -> void:
