@@ -466,8 +466,8 @@ def rolapedra():
     olhos_luz(Vector((0.05, -0.58, 0.62)), 0.16, 0.07, "ffe6a0")
     pedra((0.05, -0.58, 0.75), (0.3, 0.06, 0.05), rocha2, sem=60, forca=0.05, rot=(0, 0.15, 0))
     poeira = toon("poeira", "c8b89a")
-    for k in range(4):
-        bola(Vector((0.45 + k * 0.15, 0.45 + k * 0.05, 0.08 + k * 0.03)), (0.12 - k * 0.02,) * 3, poeira)
+    for k in range(2):
+        bola(Vector((0.36 + k * 0.13, 0.45 + k * 0.05, 0.08 + k * 0.03)), (0.12 - k * 0.02,) * 3, poeira)
 
 def dentuco():
     """cavaleiro-esqueleto: capacete grande, crânio de dentes à mostra, espada lascada e escudinho"""

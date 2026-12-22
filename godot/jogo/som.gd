@@ -24,11 +24,23 @@ func _ready() -> void:
 	musica = AudioStreamPlayer.new()
 	musica.volume_db = -6.0
 	add_child(musica)
-	_monta_sons()
-	_monta_sons_fim()
-	# as músicas são feitas depois que a primeira tela aparece, para o celular não abrir com a tela parada
-	get_tree().create_timer(0.3).timeout.connect(func(): mus_calma = _monta_musica(false))
-	get_tree().create_timer(0.8).timeout.connect(func(): mus_corrida = _monta_musica(true))
+	_carrega_sons()
+
+## Os sons e as músicas vêm prontos de som/ (gravados por testes/grava_sons.gd com o sintetizador daqui): fazer as músicas na
+## abertura parava o celular por segundos.
+func _carrega_sons() -> void:
+	for f in ResourceLoader.list_directory("res://som"):
+		var w: AudioStreamWAV = load("res://som/" + f)
+		var nome := f.get_basename()
+		if nome.begins_with("musica_"):
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			w.loop_end = roundi(w.get_length() * w.mix_rate)
+			if nome == "musica_calma": mus_calma = w
+			else: mus_corrida = w
+		else:
+			nome = nome.left(nome.rfind("_"))      # golpe_2 -> golpe
+			if not sons.has(nome): sons[nome] = []
+			sons[nome].append(w)
 
 # ---------- sintetizador ----------
 ## Uma nota: oscilador com volume que sobe em 8 ms e some até o fim (curva exponencial), tom que pode deslizar.
@@ -120,6 +132,7 @@ func _monta_sons() -> void:
 	_faz("cura", func(b): _nota(b, 660, 0.14, "sine", 0.025, 990))
 	_faz("queda", func(b): _nota(b, 120, 0.7, "sawtooth", 0.12, 32); _nota(b, 70, 0.8, "sine", 0.2, 28); _sopro(b, 0.6, 0.2, 300))
 	_faz("nega", func(b): _nota(b, 150, 0.12, "square", 0.05, 110))
+	_faz("aviso", func(b): _nota(b, 196, 0.16, "triangle", 0.12, 165); _nota(b, 147, 0.24, "triangle", 0.12, 128, 0.15))      # o seu totem começou a apanhar
 	_faz("clique", func(b): _nota(b, 520, 0.05, "triangle", 0.05, 700))
 	_faz("tic", func(b): _nota(b, 880, 0.06, "square", 0.035))
 	_faz("vai", func(b): _nota(b, 523, 0.14, "triangle", 0.1); _nota(b, 784, 0.3, "triangle", 0.1, 0, 0.1))

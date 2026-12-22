@@ -759,7 +759,7 @@ func ia_pensa(lado: int, dt: float) -> void:
 
 	# 3) ataque: juntou essência, empurra um flanco
 	var pressa := fase == "folego"
-	if es >= (minf(ia.limiar, 5.0) if pressa else ia.limiar) or es >= 9.6:
+	if es >= (minf(ia.limiar, 5.0) if pressa or (lado == 1 and unid.is_empty()) else ia.limiar) or es >= 9.6:
 		var frente = null
 		var f_melhor := -1e9
 		for m in meus:                                   # a fera mais avançada (a primeira, se empatar)

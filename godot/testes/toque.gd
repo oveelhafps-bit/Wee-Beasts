@@ -12,7 +12,7 @@ func _initialize() -> void:
 	j = load("res://jogo/principal.tscn").instantiate()
 	root.add_child(j)
 	fila = [
-		[5, func(): j.comeca()],
+		[5, func(): j.perfil.baralho = j.D.BARALHO_PADRAO.duplicate(); j.comeca()],      # o perfil_teste.json é de todos: não confia nele
 		[5, func(): j.contagem = 0.0; j.vai = 0.0],
 	]
 	# tocar na carta em várias alturas: sempre escolhe, nunca joga
@@ -42,8 +42,8 @@ func _initialize() -> void:
 	# dois polegares: o segundo toca no vale enquanto o primeiro ainda está na carta
 	fila.append([3, func(): limpa()])
 	fila.append([4, func(): toca(0, carta(3, 0.5), true)])
-	fila.append([2, func(): toca(1, j.w2s(5, 26), true)])
-	fila.append([2, func(): toca(1, j.w2s(5, 26), false)])
+	fila.append([2, func(): toca(1, j.w2s(6, 26), true)])
+	fila.append([2, func(): toca(1, j.w2s(6, 26), false)])
 	fila.append([2, func(): toca(0, carta(3, 0.5), false)])
 	fila.append([3, func(): confere("segundo polegar joga", jogadas() == 1)])
 	# pausar no meio do arrasto e continuar: a carta não cai no vale
@@ -56,17 +56,14 @@ func _initialize() -> void:
 	fila.append([3, func(): toca(0, onde_fica(j.continua), false)])
 	fila.append([4, func(): confere("pausar no meio do arrasto não joga", jogadas() == 0 and not j.pausa)])
 
-func escala() -> float:
-	return root.size.x / j.get_viewport_rect().size.x
-
 func toca(dedo: int, pos: Vector2, aperta: bool) -> void:
 	var ev := InputEventScreenTouch.new()
-	ev.index = dedo; ev.position = pos * escala(); ev.pressed = aperta
+	ev.index = dedo; ev.position = root.get_final_transform() * pos; ev.pressed = aperta
 	Input.parse_input_event(ev)
 
 func move(dedo: int, pos: Vector2) -> void:
 	var ev := InputEventScreenDrag.new()
-	ev.index = dedo; ev.position = pos * escala()
+	ev.index = dedo; ev.position = root.get_final_transform() * pos
 	Input.parse_input_event(ev)
 
 ## Centro do botão que chama esta função (o painel de pausa pode mudar de lugar).

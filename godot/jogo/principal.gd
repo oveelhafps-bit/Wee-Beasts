@@ -7,6 +7,7 @@ const D := preload("res://regras/dados.gd")
 const Partida := preload("res://regras/partida.gd")
 const Perfil := preload("res://jogo/perfil.gd")
 const Som := preload("res://jogo/som.gd")
+const Medidas := preload("res://jogo/medidas.gd")      # parte visível de cada fera, para não ler a imagem de volta da placa
 
 const TOPO := 64.0           # faixa do placar
 const MAO := 236.0           # faixa das cartas e da essência
@@ -120,12 +121,40 @@ func comeca() -> void:
 	perfil.salva()
 	p = Partida.new({"rival": r, "semente": randi(), "baralhos": [perfil.baralho.duplicate(), r.baralho.duplicate()], "niveis": perfil.todos_niveis()})
 	tela = "partida"
-	premio = {}; bau = {}; ultimo_tic = 99; voos.clear()
+	premio = {}; bau = {}; ultimo_tic = 99; voos.clear(); alerta_totem.clear(); ult_apanhou.clear()
 	dicas = {}
+	aquece = ["efeitos/jato", "efeitos/onda", "efeitos/raio", "efeitos/raiz", "arena/ponte_raizes"]
+	for q in ["totem0_rachado_costas", "totem0_caido", "totem1_rachado", "totem1_caido", "coracao0_rachado", "coracao1_rachado"]: aquece.append("estruturas/" + tema_estr() + q)
+	for b in p.baralhos:
+		for k in b:
+			for q in [k, D.carta(k).gera, D.carta(k).divide]:
+				if q != "" and not D.carta(q).feitico: aquece.append(q)
 	contagem = 3.0; vai = 0.0; baloes = [{}, {}]; menu_reacao = false; reacao_cd = 0.0
+	prepara_imagens()
 	som.toca("tic")
 	acum = 0.0; pausa = false; sel = -1; arrasta = false
 	textos.clear(); parts.clear(); fx.clear(); recuo.clear(); forte_cd.clear(); dano_acum.clear(); dano_cd.clear(); feed = {}
+
+const PECA_DE := {"geiser": "jato", "trovoada": "raio", "enraizar": "raiz", "maremoto": "onda"}      # imagem de cada feitiço
+var aquecer: Array = []        # imagens que esta partida vai usar: entram uma por quadro durante a contagem, em vez de travar a briga
+func prepara_imagens() -> void:
+	var tema: String = p.rival.tema
+	for k: String in tex.keys():      # só a arena e o palco deste rival ficam na memória da placa
+		if (k.begins_with("fundos/") or k.begins_with("palcos/")) and not k.ends_with("/" + tema): tex.erase(k)
+		elif k.begins_with("estruturas/") and not k.begins_with("estruturas/" + tema + "_"): tex.erase(k)
+	var l := ["arena/ponte_raizes"]
+	for lado in 2:
+		for k: String in p.baralhos[lado]:
+			var c := D.carta(k)
+			if lado == 0: l.append("cartas/" + k)
+			if PECA_DE.has(k): l.append("efeitos/" + PECA_DE[k])
+			if c.feitico: continue
+			for f: String in [k, c.divide, c.gera]:
+				if f != "": l.append_array(["feras/" + f + "_costas"] if lado == 0 else ["feras/" + f, "feras/" + f + "_pisca"])
+	for q in ["totem0_rachado_costas", "totem1_rachado", "totem0_caido", "totem1_caido", "coracao0_rachado", "coracao1_rachado", "coracao0_caido", "coracao1_caido"]:
+		l.append("estruturas/" + tema + "_" + q)
+	aquecer = l.filter(func(q): return not tex.has(q))
+	aquecer.reverse()
 
 func avisa(titulo: String, sub: String, dur: float) -> void:
 	aviso = {"titulo": titulo, "sub": sub, "t": dur, "max": dur}
@@ -138,7 +167,14 @@ func _process(delta: float) -> void:
 	esc = minf(vs.x / D.W, alto / D.H)
 	ori = Vector2((vs.x - D.W * esc) / 2, TOPO + (alto - D.H * esc) / 2)
 	if tela == "partida" and not pausa and p != null:
+		if not aquece.is_empty():      # as imagens da partida entram na memória durante a contagem, uma peça por quadro
+			var q: String = aquece.pop_back()
+			if "/" in q: _t(q)
+			else:
+				for v in ["", "_costas", "_pisca"]: _t("feras/" + q + v)
+				escala_fera(q, 0.5)
 		if contagem > 0:
+			if not aquecer.is_empty() and contagem < 2.75: _t(aquecer.pop_back())
 			var antes := ceili(contagem)
 			contagem -= delta
 			if contagem <= 0:
@@ -155,7 +191,7 @@ func _process(delta: float) -> void:
 				# para ver o Coração cair antes do painel; a música some para o estrondo e a fanfarra
 				if not perfil.tutor: perfil.tutor = true
 				premio = perfil.encerra(p)
-				final_t = 1.6 if p.fim.motivo in ["coracao", "folego"] else 1.0
+				final_t = 1.0 if p.fim.motivo == "desistiu" else 1.6
 				sel = -1; arrasta = false; menu_reacao = false
 				var cab := cabeca_final()
 				var dur := final_t - (0.325 if final_t > 1.1 else 0.0)    # a câmera lenta também segura o relógio da faixa
@@ -210,6 +246,12 @@ func le_eventos() -> void:
 				var a: Dictionary = e.alvo
 				if a.estr:
 					if a.lado == 0 and a.tipo == "coracao": alarme_t = 0.7
+					elif a.lado == 0:
+						if tv - float(ult_apanhou.get(a.id, -99.0)) > 4.0:
+							alerta_totem[a.id] = tv
+							anel(a.x, a.y, 0.6, 2.8, Color("#ff6a5a"), 0.7)
+							som.toca("aviso")
+						ult_apanhou[a.id] = tv
 					dano_acum[a.id] = dano_acum.get(a.id, 0.0) + e.valor
 					if dano_cd.get(a.id, 0.0) <= 0:
 						# logo depois da ponta direita da barra (ela vai de x − 0,9 a x + 0,9), longe do número de vida:
@@ -217,13 +259,13 @@ func le_eventos() -> void:
 						var topo := 2.35 if a.tipo == "totem" else 2.75
 						var num := "-" + str(roundi(dano_acum[a.id]))
 						var meia := fonte.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(int(0.6 * esc * 0.9) * 1.12)).x / esc / 2
-						texto(a.x + 1.05 + meia, maxf(a.y - topo, 1.05), num, Color("#ffd54f") if a.lado == 1 else Color("#ff8a80"), 0.6)
+						texto(a.x + (1.05 if a.lado == 0 else 1.5) + meia, maxf(a.y - topo, 1.05), num, Color("#ffd54f") if a.lado == 1 else Color("#ff8a80"), 0.6)
 						dano_acum[a.id] = 0.0; dano_cd[a.id] = 0.5
 				elif e.ox != null and not a.predio:
 					var d := Vector2(a.x - e.ox, a.y - e.oy).normalized()
 					recuo[a.id] = (recuo.get(a.id, Vector2.ZERO) + d * 0.13).clamp(Vector2(-0.25, -0.25), Vector2(0.25, 0.25))
 				if e.forte and forte_cd.get(a.id, 0.0) <= 0:
-					texto(a.x, a.y - a.r - 0.7, "Forte!", D.COR[e.el], 0.62)
+					texto(a.x, a.y - a.r * 2.75 - (0.7 if a.voa else 0.0) - (0.2 if a.predio else 0.0) - 0.6, "Forte!", D.COR[e.el], 0.62)
 					if a.lado == 1: dica("forte", e.el, a.el)
 					forte_cd[a.id] = 1.0
 			"morte":
@@ -253,6 +295,9 @@ func le_eventos() -> void:
 				if p.fim == null and a.tipo == "totem":
 					if a.lado == 1: avisa("Totem do rival caiu", "Agora você pode chamar feras naquele flanco", 3.2)
 					else: avisa("Você perdeu um totem", "O rival ganhou espaço no seu flanco", 3.2)
+					var essa = p
+					var fala: String = "Grrr!" if a.lado == 1 else "Haha!"
+					get_tree().create_timer(1.1).timeout.connect(func(): if p == essa and p.fim == null and tela == "partida": balao(1, fala))
 			"invoca":
 				fx.append({"tipo": "invoca", "x": e.x, "y": e.y, "cor": D.COR[e.el], "t": 0.7, "max": 0.7})
 			"anel":
@@ -303,10 +348,12 @@ func le_eventos() -> void:
 				# no cristal, onde quer que ele esteja (na maré alta ele fica ao lado da ponte de raízes)
 				anel(cristal.x, cristal.y, 0.3, 5, D.COR[e.el], 0.9)
 				faisca(cristal.x, cristal.y, D.COR[e.el], 16, 3.5)
-				texto(cristal.x, cristal.y - 1.8, "Maré de " + D.EL[e.el], D.COR[e.el], 0.8)
+				if perfil.tutor or dicas.has("mare"): texto(cristal.x, cristal.y - 1.8, "Maré de " + D.EL[e.el], D.COR[e.el], 0.8)
 				dica("mare", e.el)
 			"fase":
-				if e.fase == "alta": avisa("Maré alta", "Essência em dobro e ponte de raízes no meio", 3.4)
+				var pt: Array = p.pontos()
+				var sit := "Você está na frente: segure!" if pt[0] > pt[1] else ("O rival está na frente: ataque!" if pt[1] > pt[0] else "Empate: derrube um totem!")
+				if e.fase == "alta": avisa("Maré alta", "Essência em dobro, ponte nova · " + sit, 3.4)
 				else: avisa("Último fôlego", "Derrube um totem primeiro: eles estão enfraquecidos", 3.4)
 			"jogou":
 				if e.lado == 1:
@@ -472,7 +519,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.pressed and dedo_mouse < 0: dedo_mouse = ev.index
 		elif ev.index == dedo_mouse:
 			if not ev.pressed: dedo_mouse = -1
-		elif ev.pressed and tela == "partida" and not pausa and sel >= 0 and dentro_do_vale(ev.position):
+		elif ev.pressed and tela == "partida" and not pausa and sel >= 0 and dentro_do_vale(ev.position) and not botoes.any(func(b): return b.r.has_point(ev.position)):
 			arrasta = false
 			solta(ev.position)
 		return
@@ -550,7 +597,9 @@ func desenha_baloes() -> void:
 		var r := Rect2(c - Vector2(w, h) / 2, Vector2(w, h))
 		draw_colored_polygon(PackedVector2Array([r.position + Vector2(2, h * 0.28), r.position + Vector2(-0.6 * esc * sc, h * 0.62), r.position + Vector2(2, h * 0.78)]), fundo)
 		caixa(r, fundo, Color(0, 0, 0, 0), 0, int(0.45 * esc * sc))
-		escreve(b.txt, c + Vector2(0, 1), int(0.62 * esc * sc), Color(0.11, 0.1, 0.05, a), false)
+		draw_set_transform(c, 0.0, Vector2.ONE * sc / 1.45)      # um tamanho de letra só (veja a contagem)
+		escreve(b.txt, Vector2(0, 1), int(0.62 * esc * 1.45), Color(0.11, 0.1, 0.05, a), false)
+		draw_set_transform(Vector2.ZERO)
 
 var pegou_em := Vector2.ZERO  # onde o dedo apertou na carta
 var mirando := -9.0           # quando o dedo apertou no vale com a carta já escolhida
@@ -559,8 +608,14 @@ func mira() -> Vector2:
 	# toque rápido no vale: cai embaixo do dedo; segurando, a mira sobe para o dedo não tapar
 	return mouse - Vector2(0, 1.6 * esc * (1.0 if mirando < 0.0 else smoothstep(0.1, 0.25, tv - mirando)))
 
+## A arte passa do vale (mata dos dois lados): tocar ali vale como a beirada mais perto, em vez de não fazer nada.
 func dentro_do_vale(v: Vector2) -> bool:
-	return Rect2(ori, Vector2(D.W, D.H) * esc).has_point(v)
+	var vs := get_viewport_rect().size
+	return Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO).has_point(v)
+
+func casa_de(v: Vector2) -> Vector2:
+	var w := s2w(v)
+	return Vector2(clampf(w.x, 0.45, D.W - 0.45), clampf(w.y, 0.45, D.H - 0.45))
 
 var sair_conf := false        # na pausa: tocou em Desistir e falta confirmar
 func continua() -> void:
@@ -598,6 +653,7 @@ func proxima_partida() -> void:
 
 var novo_rival_t := -9.0      # quando o lobby abriu no rival recém-liberado (selo "NOVO RIVAL!")
 var novo_rival_i := -1        # qual rival ganha o selo
+var aquece: Array = []       # imagens da partida que faltam carregar (durante a contagem)
 var final_t := 0.0            # o que falta do final (o vale parado mostrando o Coração cair) antes do painel
 func vai_menu() -> void:
 	if not bau.is_empty() and bau.fase == "fechado": som.toca("moeda")    # saiu sem abrir: as moedas já entraram
@@ -708,7 +764,7 @@ func escolhe(i: int) -> void:
 const Y_OBJETIVO := 21.8   # altura, no vale, do "Derrube o Coração do rival" que a contagem mostra
 func solta(pos: Vector2, levada := false) -> void:
 	if p.fim != null: return
-	var w := s2w(pos)
+	var w := casa_de(pos)
 	var chave: String = p.maos[0].mao[sel]
 	var c := D.carta(chave)
 	# a recusa sobe de cima da fera fantasma, que a mira desenha por cima do vale
@@ -766,13 +822,15 @@ func desenha_mira() -> void:
 	var chave: String = p.maos[0].mao[sel]
 	var cs := D.carta(chave)
 	var alvo := mira() + abalo_px     # treme com o vale e julga o mesmo ponto em que a carta vai cair
-	if dentro_do_vale(alvo):
-		var w := s2w(alvo)
+	if dentro_do_vale(mira()) and (not toque or arrasta):      # com o dedo, a fera fantasma só aparece enquanto ele está na tela
+		var w := casa_de(alvo)
+		alvo = w2s(w.x, w.y)
 		var ok: bool = p.pode_colocar(0, chave, w.x, w.y) and p.ess[0] >= cs.custo
 		var cor := Color(D.COR[cs.el], 0.8) if ok else Color(1, 0.4, 0.4, 0.8)
 		if cs.feitico:
-			elipse(alvo, cs.raio * esc, cs.raio * esc, Color(cor, 0.14))
-			elipse(alvo, cs.raio * esc, cs.raio * esc, cor, 2.0)
+			elipse(alvo, cs.raio * esc, cs.raio * esc, Color(cor.darkened(0.55), 0.2))
+			elipse(alvo, cs.raio * esc, cs.raio * esc, Color(0.02, 0.05, 0.06, 0.45), 5.0)
+			elipse(alvo, cs.raio * esc, cs.raio * esc, Color(cor.lightened(0.25), 0.95), 2.5)
 		else:
 			if cs.alc > 1:   # alcance de quem atira: círculo tracejado com sombra, para ler até na neve
 				var ra: float = (cs.alc + cs.r) * esc
@@ -864,6 +922,7 @@ func desenha_voos() -> void:
 func _draw() -> void:
 	cursor_maozinha()
 	botoes.clear()
+	_novas = 0
 	var vs := get_viewport_rect().size
 	if tela == "menu":
 		desenha_menu(vs); return
@@ -899,8 +958,16 @@ func _draw() -> void:
 			var fr := contagem - floorf(contagem) if contagem > 0 else vai / 0.7
 			var yc := w2s(0, 16).y
 			draw_rect(Rect2(0, yc - 2.6 * esc, vs.x, 5.2 * esc), Color(0.02, 0.05, 0.06, 0.5))
-			escreve(n, Vector2(vs.x / 2, yc), int((3.2 + fr * 0.9) * esc), Color(D.COR.luar, clampf(fr * 2.5, 0, 1)), true, true)
+			# um tamanho de letra só, encolhido pela transformação: cada tamanho novo faz o Godot guardar folhas de letras de 2 MB
+			draw_set_transform(Vector2(vs.x / 2, yc), 0.0, Vector2.ONE * (3.2 + fr * 0.9) / 4.1)
+			escreve(n, Vector2.ZERO, int(4.1 * esc), Color(D.COR.luar, clampf(fr * 2.5, 0, 1)), true, true)
+			draw_set_transform(Vector2.ZERO)
 			if contagem > 0: desenha_apresentacao()
+		if p.fim == null and contagem <= 0 and p.resta > 0.0 and p.resta <= 5.0 and not pausa:
+			var fs: float = p.resta - floorf(p.resta)
+			draw_set_transform(w2s(9, 12.6), 0.0, Vector2.ONE * (0.72 + 0.28 * fs))
+			escreve(str(ceili(p.resta)), Vector2.ZERO, int(4.1 * esc), Color(Color("#fff4d6"), 0.3 + 0.6 * fs), true, true)
+			draw_set_transform(Vector2.ZERO)
 		if menu_reacao and not pausa:
 			var bw := (vs.x - 20 - 30 - 50) / 4.0   # a fileira termina antes do "!", que fica livre para fechar
 			for i in 4:
@@ -932,21 +999,30 @@ func escreve(s: String, centro: Vector2, tam: int, cor: Color, contorno := true,
 	var w := fonte.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	var pos := centro + Vector2(-w / 2, tam * 0.35)
 	if contorno:
-		draw_string_outline(fonte, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(3, tam / 7), Color(0.05, 0.07, 0.07, cor.a * 0.85))
-	draw_string(fonte, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
+		tl.draw_string_outline(fonte, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(3, tam / 7), Color(0.05, 0.07, 0.07, cor.a * 0.85))
+	tl.draw_string(fonte, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor)
 
 func elipse(c: Vector2, rx: float, ry: float, cor: Color, borda := -1.0, tracejada := false) -> void:
+	if borda < 0:
+		disco(c, rx, ry, cor); return
 	var pts := PackedVector2Array()
 	for i in 33:
 		var a := TAU * i / 32.0
 		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	if borda < 0:
-		draw_colored_polygon(pts.slice(0, 32), cor)
-	elif tracejada:
+	if tracejada:
 		for i in range(0, 32, 2):
 			draw_line(pts[i], pts[i + 1], cor, borda, true)
 	else:
 		draw_polyline(pts, cor, borda, true)
+
+## Elipse cheia feita com a imagem do disco branco (arte/ui/disco.png). O Godot junta retângulos com imagem num desenho só;
+## um polígono (draw_circle, draw_colored_polygon) cria e apaga buffers na placa a cada quadro e custa dezenas de vezes mais.
+func disco(c: Vector2, rx: float, ry: float, cor: Color) -> void:
+	var m := Vector2(rx, ry) * 1.0079      # a imagem tem 1 px vazio em volta
+	tl.draw_texture_rect(_t("ui/disco"), Rect2(c - m, m * 2.0), false, cor)
+
+func bola(c: Vector2, r: float, cor: Color) -> void:
+	disco(c, r, r, cor)
 
 ## Painel de cantos redondos com sombra e um brilho em cima, usado em botões, cartas e listas.
 ## arte da carta preenchendo o retângulo todo (corta as laterais do quadrado)
@@ -1020,10 +1096,10 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 	var w := r.size.x
 	var k := w * 0.07
 	var bw := maxf(4.0, w * 0.05)
-	draw_colored_polygon(oct(Rect2(r.position + Vector2(0, 3), r.size), k), Color(0, 0, 0, 0.45))
-	draw_colored_polygon(oct(r, k), Color("#08090c"))
-	draw_colored_polygon(oct(r.grow(-1.5), k - 0.5), banda)
-	draw_colored_polygon(oct(Rect2(r.position + Vector2(1.5, 1.5), Vector2(w - 3, r.size.y * 0.45)), k - 0.5), banda.lightened(0.12))
+	tl.draw_colored_polygon(oct(Rect2(r.position + Vector2(0, 3), r.size), k), Color(0, 0, 0, 0.45))
+	tl.draw_colored_polygon(oct(r, k), Color("#08090c"))
+	tl.draw_colored_polygon(oct(r.grow(-1.5), k - 0.5), banda)
+	tl.draw_colored_polygon(oct(Rect2(r.position + Vector2(1.5, 1.5), Vector2(w - 3, r.size.y * 0.45)), k - 0.5), banda.lightened(0.12))
 	# arte
 	var a := r.grow(-bw)
 	var tx := _t("cartas/" + chave)
@@ -1035,32 +1111,32 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 	var uvs := PackedVector2Array()
 	for q in pts:
 		uvs.append(Vector2((src.position.x + (q.x - a.position.x) / a.size.x * src.size.x) / t.x, (src.position.y + (q.y - a.position.y) / a.size.y * src.size.y) / t.y))
-	draw_polygon(pts, PackedColorArray([Color.WHITE if pode else Color(0.86, 0.86, 0.92)]), uvs, tx)
+	tl.draw_polygon(pts, PackedColorArray([Color.WHITE if pode else Color(0.86, 0.86, 0.92)]), uvs, tx)
 	# frisos dourados: por fora da moldura e em volta da arte
 	var f1 := oct(r.grow(-2.5), k - 1.0); f1.append(f1[0])
-	draw_polyline(f1, ouro, maxf(1.2, w * 0.012), true)
+	tl.draw_polyline(f1, ouro, maxf(1.2, w * 0.012), true)
 	var f2 := pts.duplicate(); f2.append(f2[0])
-	draw_polyline(f2, Color("#08090c"), 2.0, true)
+	tl.draw_polyline(f2, Color("#08090c"), 2.0, true)
 	var f3 := oct(a.grow(1.8), k * 0.55 + 0.8); f3.append(f3[0])
-	draw_polyline(f3, ouro.darkened(0.15), maxf(1.0, w * 0.01), true)
+	tl.draw_polyline(f3, ouro.darkened(0.15), maxf(1.0, w * 0.01), true)
 	# placa do nome
 	var ph := maxf(22.0, r.size.y * (0.2 if nome else 0.0))
 	if nome:
 		var pl := Rect2(r.position.x + w * 0.035, r.end.y - ph - w * 0.035, w * 0.93, ph)
 		var pp := oct(pl, ph * 0.22)
-		draw_colored_polygon(pp, Color("#121318"))
-		draw_colored_polygon(oct(Rect2(pl.position, Vector2(pl.size.x, pl.size.y * 0.5)), ph * 0.22), Color(el.darkened(0.55), 0.9))
+		tl.draw_colored_polygon(pp, Color("#121318"))
+		tl.draw_colored_polygon(oct(Rect2(pl.position, Vector2(pl.size.x, pl.size.y * 0.5)), ph * 0.22), Color(el.darkened(0.55), 0.9))
 		pp.append(pp[0])
-		draw_polyline(pp, el.darkened(0.1), maxf(1.5, w * 0.018), true)
+		tl.draw_polyline(pp, el.darkened(0.1), maxf(1.5, w * 0.018), true)
 		var pi := oct(pl.grow(-2.5), ph * 0.18); pi.append(pi[0])
-		draw_polyline(pi, Color(ouro, 0.8), 1.0, true)
+		tl.draw_polyline(pi, Color(ouro, 0.8), 1.0, true)
 		# medalhão no alto da placa com o desenho do elemento (chama, gota, folha, raio, lasca), não só a cor;
 		# um pouco acima da borda para não encostar no nome
 		var ls := maxf(4.0, w * 0.045)
 		var lz := Vector2(pl.get_center().x, pl.position.y - ls * 0.6)
-		draw_circle(lz, ls + 4.5, Color("#08090c"), true, -1.0, true)
-		draw_circle(lz, ls + 3, el.darkened(0.45), true, -1.0, true)
-		draw_arc(lz, ls + 3.5, 0, TAU, 24, ouro, 1.2, true)
+		bola(lz, ls + 4.5, Color("#08090c"))
+		bola(lz, ls + 3, el.darkened(0.45))
+		tl.draw_arc(lz, ls + 3.5, 0, TAU, 24, ouro, 1.2, true)
 		glifo(c.el, lz, (ls + 3) * 1.55, el.lightened(0.35))
 		var nm: String = c.nome.to_upper()
 		var tipo := tipo_carta(c)
@@ -1078,20 +1154,20 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 			var tw := fonte.get_string_size(tipo, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tt * 1.12)).x / 2 + 6
 			var ll := minf(w * 0.12, pl.size.x / 2 - tw - 6)
 			if ll > 3:
-				draw_line(Vector2(pl.get_center().x - tw - ll, ty), Vector2(pl.get_center().x - tw, ty), Color(ouro, 0.7), 1.0, true)
-				draw_line(Vector2(pl.get_center().x + tw, ty), Vector2(pl.get_center().x + tw + ll, ty), Color(ouro, 0.7), 1.0, true)
+				tl.draw_line(Vector2(pl.get_center().x - tw - ll, ty), Vector2(pl.get_center().x - tw, ty), Color(ouro, 0.7), 1.0, true)
+				tl.draw_line(Vector2(pl.get_center().x + tw, ty), Vector2(pl.get_center().x + tw + ll, ty), Color(ouro, 0.7), 1.0, true)
 	# gema do custo: hexágono na cor do elemento, saindo do canto
 	var gr := clampf(w * 0.15, 11.0, 26.0)
 	var g := r.position + Vector2(gr * 0.95, gr * 0.98)
 	var gc := el if pode else Color("#3a3c44")
 	var hx := hexa(g, gr)
-	draw_colored_polygon(hexa(g + Vector2(0, 2), gr + 2), Color(0, 0, 0, 0.5))
-	draw_colored_polygon(hx, gc.darkened(0.25))
-	draw_colored_polygon(hexa(g, gr * 0.78), gc)
-	draw_colored_polygon(PackedVector2Array([hx[3], hx[4], hx[5], g]), Color(1, 1, 1, 0.22))
+	tl.draw_colored_polygon(hexa(g + Vector2(0, 2), gr + 2), Color(0, 0, 0, 0.5))
+	tl.draw_colored_polygon(hx, gc.darkened(0.25))
+	tl.draw_colored_polygon(hexa(g, gr * 0.78), gc)
+	tl.draw_colored_polygon(PackedVector2Array([hx[3], hx[4], hx[5], g]), Color(1, 1, 1, 0.22))
 	hx.append(hx[0])
-	draw_polyline(hx, Color("#08090c"), 3.0, true)
-	draw_polyline(hx, Color(1, 1, 1, 0.75), 1.2, true)
+	tl.draw_polyline(hx, Color("#08090c"), 3.0, true)
+	tl.draw_polyline(hx, Color(1, 1, 1, 0.75), 1.2, true)
 	escreve(str(int(c.custo)), g + Vector2(0, 1), roundi(gr * 1.15), Color.WHITE)
 	# selo do nível embaixo da gema e, no nível 5, borda dourada que pulsa
 	if nv > 1 and nome:
@@ -1103,11 +1179,52 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 		sb.set_border_width_all(1)
 		sb.set_corner_radius_all(roundi(sh / 2))
 		sb.anti_aliasing = true
-		draw_style_box(sb, sr)
+		tl.draw_style_box(sb, sr)
 		escreve("Nv %d" % nv, sr.get_center(), roundi(sh * 0.78), Color("#ffe08a") if pode else Color(1, 1, 1, 0.6), false)
-	if nv >= D.NIVEL_MAX:
-		var b5 := oct(r.grow(1), k); b5.append(b5[0])
-		draw_polyline(b5, Color(1, 0.88, 0.45, (0.6 + 0.3 * sin(tv * 4)) * (1.0 if pode else 0.45)), 2.5, true)
+	if nv >= D.NIVEL_MAX and tl == self: pulso_carta(r, pode)
+
+## Borda dourada que pulsa nas cartas do nível 5.
+func pulso_carta(r: Rect2, pode: bool) -> void:
+	var b5 := oct(r.grow(1), r.size.x * 0.07); b5.append(b5[0])
+	draw_polyline(b5, Color(1, 0.88, 0.45, (0.6 + 0.3 * sin(tv * 4)) * (1.0 if pode else 0.45)), 2.5, true)
+
+## Carta de um lugar fixo da tela (mão, Próxima, grade do baralho, ligas): moldura, arte e nome ficam prontos numa imagem, refeita
+## só quando a carta daquele lugar muda. Desenhada de novo a cada quadro, cada carta custava uns 40 polígonos.
+var tl: CanvasItem = self      # onde a carta é desenhada: a tela, ou a imagem de um lugar
+var _lugares := {}             # lugar -> {vp: a imagem, d: o que está desenhado nela}
+var _novas := 0                # imagens criadas neste quadro
+func carta_pronta(lugar: String, chave: String, r: Rect2, pode: bool, escolhida: bool, nome := true, nv := 0, tam := Vector2.ZERO) -> void:
+	if tam == Vector2.ZERO: tam = r.size          # tam: o tamanho normal da carta, quando r está crescendo numa animação
+	if nv == 0 and nome: nv = 1 if p != null and p.rede and (tela == "partida" or tela == "fim") else perfil.nivel(chave)
+	var s := get_viewport().get_final_transform().x.x      # pixels da tela por unidade do jogo
+	var d := [chave, tam, pode, escolhida, nome, nv, s]
+	var q: Dictionary = _lugares.get(lugar, {})
+	if q.is_empty():
+		if _novas >= 2 and (tela == "baralho" or contagem > 0):     # ao abrir o baralho ou a partida entram duas cartas por quadro, sem travar a tela enquanto as artes carregam
+			draw_colored_polygon(oct(r, r.size.x * 0.07), Color("#121318")); return
+		_novas += 1
+		var vp := SubViewport.new()
+		vp.disable_3d = true
+		vp.transparent_bg = true
+		var no := Node2D.new()
+		no.texture_filter = texture_filter
+		no.draw.connect(func():
+			tl = no
+			carta_mao(q.d[0], Rect2(Vector2(4, 4), q.d[1]), q.d[2], q.d[3], q.d[4], q.d[5])
+			tl = self)
+		vp.add_child(no)
+		add_child(vp)
+		q.vp = vp; q.d = []
+		_lugares[lugar] = q
+	if q.d != d:
+		q.d = d
+		q.vp.size = Vector2i(((tam + Vector2(8, 8)) * s).ceil())
+		q.vp.get_child(0).scale = Vector2(s, s)
+		q.vp.get_child(0).queue_redraw()
+		q.vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var z := r.size / tam
+	draw_texture_rect(q.vp.get_texture(), Rect2(((r.position - Vector2(4, 4) * z) * s).round() / s, Vector2(q.vp.size) / s * z), false)
+	if nv >= D.NIVEL_MAX: pulso_carta(r, pode)
 
 func caixa(r: Rect2, fundo: Color, borda := Color(1, 1, 1, 0.18), larg := 2, raio := 10, sombra := true) -> void:
 	var sb := StyleBoxFlat.new()
@@ -1142,16 +1259,23 @@ func contorno(r: Rect2, cor: Color, larg := 2, raio := 10) -> void:
 
 ## botão com relevo (peça do Kenney UI Pack, CC0) pintado na cor pedida; afunda quando o ponteiro está em cima
 var _sb_botao: StyleBoxTexture
+var _sb_baixo: StyleBoxTexture      # a mesma peça pela metade, para botões de menos de 52 de altura (II, !, som e reações)
 func botao(r: Rect2, txt: String, f: Callable, cor := Color("#2a5a4c")) -> void:
 	if _sb_botao == null:
 		_sb_botao = StyleBoxTexture.new()
 		_sb_botao.texture = _t("ui/botao")
 		_sb_botao.set_texture_margin_all(22)
 		_sb_botao.texture_margin_bottom = 28
+		var im := _t("ui/botao").get_image()
+		im.resize(48, 48, Image.INTERPOLATE_LANCZOS)
+		_sb_baixo = StyleBoxTexture.new()
+		_sb_baixo.texture = ImageTexture.create_from_image(im)
+		_sb_baixo.set_texture_margin_all(11)
+		_sb_baixo.texture_margin_bottom = 14
 	# com o dedo, o botão só acende enquanto está apertado (senão o último lugar tocado ficava aceso)
 	var sobre := r.has_point(mouse) and (not toque or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var desce := 3.0 if sobre and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0.0
-	var sb := _sb_botao
+	var sb := _sb_baixo if r.size.y < 52 else _sb_botao
 	sb.modulate_color = cor.lightened(0.3 if sobre else 0.18)
 	draw_style_box(sb, Rect2(r.position + Vector2(0, desce), r.size))
 	if txt != "":
@@ -1170,7 +1294,15 @@ func cursor_maozinha() -> void:
 
 func desenha_vale() -> void:
 	var tema: String = p.rival.tema if p.rival != null else "vale"
-	draw_texture_rect(_t("fundos/" + tema), Rect2(w2s(-5, -1), Vector2(28, 34) * esc), false)   # a imagem tem 5 casas de mata de cada lado e 1 em cima e embaixo
+	var fundo := _t("fundos/" + tema)
+	var area := Rect2(w2s(-5, -1), Vector2(28, 34) * esc)      # a imagem tem 5 casas de mata de cada lado e 1 em cima e embaixo
+	draw_texture_rect(fundo, area, false)
+	# tela mais alta que a arte (passando de uns 20,7:9): a beirada espelhada cobre o que sobra em cima e embaixo
+	var fz := fundo.get_size()
+	var cima := area.position.y - TOPO
+	var baixo := get_viewport_rect().size.y - MAO - area.end.y
+	if cima > 0: draw_texture_rect_region(fundo, Rect2(area.position.x, TOPO, area.size.x, cima), Rect2(0, 0, fz.x, -fz.y * cima / area.size.y))
+	if baixo > 0: draw_texture_rect_region(fundo, Rect2(area.position.x, area.end.y, area.size.x, baixo), Rect2(0, fz.y * (1.0 - baixo / area.size.y), fz.x, -fz.y * baixo / area.size.y))
 	var cor_mare: Color = D.COR[p.mare.atual]
 	# luz dos Corações e totens no chão
 	for s in p.estr:
@@ -1185,8 +1317,10 @@ func desenha_vale() -> void:
 		# as raízes crescem da sua margem para a do rival: a imagem aparece de baixo para cima
 		var tp := _t("arena/ponte_raizes")
 		var tz := tp.get_size()
-		var re := Rect2(w2s(pt.x - 1.4, D.FY1 + 0.62 - 3.23 * p.ponte), Vector2(2.8, 3.23 * p.ponte) * esc)
-		draw_texture_rect_region(tp, re, Rect2(0, tz.y * (1.0 - p.ponte), tz.x, tz.y * p.ponte))
+		var pf := minf(p.ponte, 0.22)      # as pontas (o alto da imagem) vão na frente e o corpo vem da sua margem: nenhum corte reto
+		var co: float = p.ponte - pf
+		draw_texture_rect_region(tp, Rect2(w2s(pt.x - 1.4, D.FY1 + 0.62 - 3.23 * p.ponte), Vector2(2.8, 3.23 * pf) * esc), Rect2(0, 0, tz.x, tz.y * pf))
+		if co > 0.0: draw_texture_rect_region(tp, Rect2(w2s(pt.x - 1.4, D.FY1 + 0.62 - 3.23 * co), Vector2(2.8, 3.23 * co) * esc), Rect2(0, tz.y * (1.0 - co), tz.x, tz.y * co))
 	# cristal da maré: desliza para o lado enquanto a ponte de raízes sobe; o arco em volta enche na cor da próxima maré
 	# e, nos últimos 3 segundos, o cristal pisca entre a maré de agora e a próxima
 	var b := sin(tv * 2) * 0.12
@@ -1223,13 +1357,16 @@ func desenha_vale() -> void:
 					draw_rect(Rect2(w2s(xs, -1), Vector2(ls, D.FY1 + 1.4) * esc), Color(0.03, 0.02, 0.05, 0.42))
 				# borda nítida de onde a carta pode cair: o fim do seu lado, ou a linha do flanco aberto
 				var yb := 9.0 if caiu else D.FY1 + 0.4
-				draw_line(w2s(x0, yb), w2s(x0 + D.W / 2, yb), Color(0.03, 0.02, 0.05, 0.45), 4.0)
-				draw_dashed_line(w2s(x0, yb), w2s(x0 + D.W / 2, yb), Color(D.COR.luar, 0.95), 2.0, 0.4 * esc)
+				draw_line(w2s(xs, yb), w2s(xs + ls, yb), Color(0.03, 0.02, 0.05, 0.45), 4.0)
+				draw_dashed_line(w2s(xs, yb), w2s(xs + ls, yb), Color(D.COR.luar, 0.95), 2.0, 0.4 * esc)
 		# a fera fantasma e o círculo ficam em desenha_mira, depois de tudo, para não sumirem atrás de totens e feras
 	# feitiços a caminho
 	for f in p.feit:
 		var cf := D.carta(f.chave)
-		elipse(w2s(f.x, f.y), cf.raio * esc, cf.raio * esc, Color(D.COR[cf.el], 0.5), 2.0, true)
+		var cf_c := w2s(f.x, f.y)
+		elipse(cf_c, cf.raio * esc, cf.raio * esc, Color(D.COR.luar if f.lado == 0 else Color("#a45bff"), 0.3))
+		elipse(cf_c, cf.raio * esc, cf.raio * esc, Color(0.02, 0.05, 0.06, 0.6), 5.0)
+		elipse(cf_c, cf.raio * esc, cf.raio * esc, D.COR[cf.el].lightened(0.3), 2.5)
 	# tudo que fica de pé, de cima para baixo (quem está mais embaixo passa na frente)
 	var coisas: Array = p.estr.duplicate()
 	coisas.append_array(p.unid)
@@ -1241,37 +1378,37 @@ func desenha_vale() -> void:
 		elif o.has("tipo") and o.tipo == "morte": desenha_morte(o)
 		elif o.has("tipo") and o.tipo == "desaba": desenha_desaba(o)
 		else: desenha_unid(o)
+	# tiros
+	desenha_tiros()
+	desenha_fx()
+	# a maré tinge as bordas do vale; embaixo das barras, dos números e da mira, para não mudar a cor deles
+	var vs := get_viewport_rect().size
+	luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.6 * esc, Color(cor_mare, 0.24 + 0.05 * sin(tv * 1.6)))
+	if alarme_t > 0.0 and p.fim == null:      # o seu Coração apanhou: as bordas acendem em vermelho
+		luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.2 * esc, Color(1, 0.16, 0.14, 0.5 * alarme_t / 0.7))
 	# as barras de vida das feras por cima de todos os corpos: um totem ou uma fera grande não esconde a barra de quem está atrás
 	for u in p.unid:
 		if u.vivo and u.hp < u.hpMax:
 			barra(u.x, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0), maxf(0.7, u.r * 2), u.hp / u.hpMax, D.COR.luar if u.lado == 0 else D.COR.ocaso)
 	for s in p.estr:
 		if s.vivo: vida_estr(s)
-	# tiros
-	desenha_tiros()
-	desenha_fx()
 	for q in parts:
 		var al := clampf(q.t / q.max * 1.6, 0, 1)
 		if q.f in ["chama", "gota", "folha", "raio", "lasca"]:
 			desenha_parte(q, al)
 		elif q.f == "fumo":
-			draw_circle(w2s(q.x, q.y), q.r * esc * (1.6 - q.t / q.max * 0.6), Color(q.cor, al * 0.35))
+			bola(w2s(q.x, q.y), q.r * esc * (1.6 - q.t / q.max * 0.6), Color(q.cor, al * 0.35))
 		elif q.f == "mais":
 			var cc := w2s(q.x, q.y)
 			var m: float = q.r * esc
 			draw_line(cc - Vector2(m, 0), cc + Vector2(m, 0), Color(q.cor, al), m * 0.5)
 			draw_line(cc - Vector2(0, m), cc + Vector2(0, m), Color(q.cor, al), m * 0.5)
 		else:
-			draw_circle(w2s(q.x, q.y), q.r * esc, Color(q.cor, al))
+			bola(w2s(q.x, q.y), q.r * esc, Color(q.cor, al))
 	for q in textos:
 		var al := clampf(q.t / 0.3, 0, 1)
 		escreve(q.s, w2s(q.x, q.y), int(q.tam * esc * 0.9), Color(q.cor, al))
 	desenha_mira()
-	# a maré tinge as bordas do vale
-	var vs := get_viewport_rect().size
-	luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.6 * esc, Color(cor_mare, 0.24 + 0.05 * sin(tv * 1.6)))
-	if alarme_t > 0.0 and p.fim == null:      # o seu Coração apanhou: as bordas acendem em vermelho
-		luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.2 * esc, Color(1, 0.16, 0.14, 0.5 * alarme_t / 0.7))
 
 ## Luz que entra pelas bordas do retângulo e some em 'g' pixels para dentro, sem emenda.
 func luz_borda(r: Rect2, g: float, cor: Color) -> void:
@@ -1294,14 +1431,14 @@ func desenha_parte(q: Dictionary, al: float) -> void:
 			var sz := r * (1.7 - k)
 			draw_set_transform(c)
 			_gota(sz, cor)
-			draw_circle(Vector2(0, sz * 0.15), sz * 0.42, Color("#ffe9a8", al))
+			bola(Vector2(0, sz * 0.15), sz * 0.42, Color("#ffe9a8", al))
 		"gota":
 			draw_set_transform(c, atan2(q.vy, q.vx) + PI / 2)
 			_gota(r * 1.25, cor)
-			draw_circle(Vector2(-r * 0.25, 0), r * 0.3, Color(1, 1, 1, 0.8 * al))
+			bola(Vector2(-r * 0.25, 0), r * 0.3, Color(1, 1, 1, 0.8 * al))
 		"folha":
 			draw_set_transform(c, q.g + k * 8, Vector2(1.9, 0.75))
-			draw_circle(Vector2.ZERO, r, cor)
+			bola(Vector2.ZERO, r, cor)
 			draw_set_transform(c, q.g + k * 8)
 			draw_line(Vector2(-r * 1.6, 0), Vector2(r * 1.6, 0), Color(0.12, 0.31, 0.12, 0.6 * al), maxf(1.0, r * 0.16))
 		"raio":
@@ -1314,14 +1451,17 @@ func desenha_parte(q: Dictionary, al: float) -> void:
 			draw_colored_polygon(PackedVector2Array([Vector2(-r * 0.6, r * 0.2), Vector2(0, -r * 1.2), Vector2(r * 0.4, 0)]), Color(1, 1, 1, 0.25 * al))
 	draw_set_transform(Vector2.ZERO)
 
+var _formas := {}              # malhas da gota e dos glifos dos elementos, feitas uma vez
 func _gota(sz: float, cor: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 17:
-		var a := i / 16.0 * TAU
-		# gota: ponta em cima, barriga embaixo
-		var raio := sz * (0.85 - 0.35 * cos(a))
-		pts.append(Vector2(sin(a) * raio * 0.95, -cos(a) * raio * 1.35 + sz * 0.2))
-	draw_colored_polygon(pts, cor)
+	if not _formas.has("gota"):
+		var pts := PackedVector2Array()
+		for i in 16:
+			var a := i / 16.0 * TAU
+			# gota: ponta em cima, barriga embaixo
+			var raio := 0.85 - 0.35 * cos(a)
+			pts.append(Vector2(sin(a) * raio * 0.95, -cos(a) * raio * 1.35 + 0.2))
+		_formas["gota"] = malha(pts, Geometry2D.triangulate_polygon(pts))
+	draw_mesh(_formas["gota"], null, Transform2D(0.0, Vector2(sz, sz), 0.0, Vector2.ZERO), cor)
 
 ## Tiros com a cara de quem atirou: gota de água, brasa, esporos, espinho, choque em zigue-zague ou o cristal dos totens,
 ## com rastro e brilho. Vão da altura de quem atira até o corpo do alvo (0,7 casa acima do chão se ele voa); os tiros em
@@ -1348,31 +1488,31 @@ func desenha_tiros() -> void:
 			var atras := i * 0.22
 			if atras > andou: break
 			var fi := maxf(0.0, fr - atras / maxf(tot, 0.01))
-			draw_circle(w2s(q.x - d.x * atras, q.y - d.y * atras - _altura_tiro(q, he, arco, fi)), (0.15 - 0.03 * i) * tam, Color(cor, 0.42 - 0.1 * i))
-		draw_circle(pos, 0.34 * tam, Color(cor, 0.22))
+			bola(w2s(q.x - d.x * atras, q.y - d.y * atras - _altura_tiro(q, he, arco, fi)), (0.15 - 0.03 * i) * tam, Color(cor, 0.42 - 0.1 * i))
+		bola(pos, 0.34 * tam, Color(cor, 0.22))
 		var aro := Color(0.03, 0.06, 0.05, 0.7)      # aro escuro: o tiro não some no meio da grama
 		match q.el:
 			"agua":
 				# gota com a barriga na frente e a ponta para trás
 				var sz := 0.2 * tam
-				draw_circle(pos, sz * 0.88 + 1.5, aro)
+				bola(pos, sz * 0.88 + 1.5, aro)
 				draw_set_transform(pos - dir * sz * 0.9, dir.angle() - PI / 2)
 				_gota(sz, cor)
-				draw_circle(Vector2(-sz * 0.3, sz * 1.05), sz * 0.28, Color(1, 1, 1, 0.85))
+				bola(Vector2(-sz * 0.3, sz * 1.05), sz * 0.28, Color(1, 1, 1, 0.85))
 				draw_set_transform(Vector2.ZERO)
 			"fogo":
 				var rf := (0.2 + 0.04 * sin(tv * 40 + q.x0 * 7)) * tam
-				draw_circle(pos, rf + 1.5, aro)
-				draw_circle(pos, rf, cor)
-				draw_circle(pos, 0.11 * tam, Color("#ffe9a8"))
+				bola(pos, rf + 1.5, aro)
+				bola(pos, rf, cor)
+				bola(pos, 0.11 * tam, Color("#ffe9a8"))
 			"planta":
 				if q.area > 0:      # esporos girando
 					for i in 3:
 						var a := tv * 6 + i * TAU / 3
 						var e := pos + Vector2(cos(a), sin(a)) * 0.12 * tam
-						draw_circle(e, 0.1 * tam + 1.5, aro)
-						draw_circle(e, 0.1 * tam, cor.darkened(0.1))
-						draw_circle(e - Vector2(0.03, 0.03) * tam, 0.04 * tam, cor.lightened(0.6))
+						bola(e, 0.1 * tam + 1.5, aro)
+						bola(e, 0.1 * tam, cor.darkened(0.1))
+						bola(e - Vector2(0.03, 0.03) * tam, 0.04 * tam, cor.lightened(0.6))
 				else:               # espinho apontado para o alvo
 					var ep := PackedVector2Array([pos + dir * 0.32 * tam, pos - dir * 0.2 * tam + n * 0.12 * tam, pos - dir * 0.2 * tam - n * 0.12 * tam])
 					draw_colored_polygon(ep, cor.darkened(0.1))
@@ -1398,9 +1538,9 @@ func desenha_tiros() -> void:
 				lo.append(lo[0])
 				draw_polyline(lo, aro, 1.5, true)
 			_:
-				draw_circle(pos, 0.17 * tam + 1.5, aro)
-				draw_circle(pos, 0.17 * tam, cor)
-				draw_circle(pos, 0.08 * tam, Color(1, 1, 1, 0.85))
+				bola(pos, 0.17 * tam + 1.5, aro)
+				bola(pos, 0.17 * tam, cor)
+				bola(pos, 0.08 * tam, Color(1, 1, 1, 0.85))
 
 ## altura do tiro (em casas acima do chão) no ponto f do caminho, de 0 a 1
 func _altura_tiro(q: Dictionary, he: float, arco: float, f: float) -> float:
@@ -1408,14 +1548,40 @@ func _altura_tiro(q: Dictionary, he: float, arco: float, f: float) -> float:
 
 ## tamanho da fera na tela: proporcional ao porte (raio) e medido pela parte visível da imagem,
 ## para que cada bicho tenha o tamanho que faz sentido, seja qual for o enquadramento do desenho
-var _ref_fera := {}
 func escala_fera(chave: String, r: float, predio := false) -> float:
-	if not _ref_fera.has(chave):
-		var im := _t("feras/" + chave).get_image()
-		var u := im.get_used_rect() if im else Rect2i(0, 0, 176, 176)
-		_ref_fera[chave] = maxf(u.size.y, u.size.x * 0.8)
+	var u: Rect2 = Medidas.USADA[chave]
 	var alvo := r * (3.7 if predio else 4.4) * pow(r / 0.5, 0.3)
-	return alvo * esc / _ref_fera[chave]
+	return alvo * esc / maxf(u.size.y, u.size.x * 0.8)
+
+## Anel do time no pé da fera: aro branco com contorno escuro e miolo suave, tingido na hora com a cor do lado. É uma textura
+## feita uma vez pelo motor (linha por linha, com 20 feras, dobrava os desenhos do quadro). porte: 0 pequena, 1 média, 2 grande.
+var _aneis := {}
+func anel_tx(porte: int, so_aro: bool) -> GradientTexture2D:
+	var k := porte * 2 + int(so_aro)
+	if not _aneis.has(k):
+		var c: float = [0.1, 0.075, 0.045][porte]      # contorno escuro de cada lado do aro, em fração do raio
+		var b: float = 0.97 - c                        # beira de fora do aro
+		var d: float = b - [0.22, 0.15, 0.09][porte]   # beira de dentro do aro
+		var miolo := Color(1, 1, 1, 0.0 if so_aro else 0.5)
+		var escuro := Color(0.1, 0.08, 0.16, 0.85)
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, d - c - 0.02, d - c, d, d + 0.02, b, b + 0.02, 0.97, 1.0])
+		g.colors = PackedColorArray([miolo, miolo, escuro, escuro, Color.WHITE, Color.WHITE, escuro, escuro, Color(escuro, 0.0)])
+		var tx := GradientTexture2D.new()
+		tx.width = [64, 96, 192][porte]; tx.height = tx.width
+		tx.fill = GradientTexture2D.FILL_RADIAL; tx.fill_from = Vector2(0.5, 0.5); tx.fill_to = Vector2(1.0, 0.5)
+		tx.gradient = g
+		_aneis[k] = tx
+	return _aneis[k]
+
+## Largura da fera na tela, em casas.
+func larg_fera(chave: String, r: float, predio := false) -> float:
+	return Medidas.USADA[chave].size.x * escala_fera(chave, r, predio) / esc
+
+## Quantas casas abaixo do centro da fera ficam os pés do desenho dela.
+func pe_fera(chave: String, r: float, predio := false) -> float:
+	var uso: Rect2 = Medidas.USADA[chave]
+	return (uso.end.y - 160) * escala_fera(chave, r, predio) / esc - r * ((1.15 if predio else 1.38) - 1) * 0.75
 
 ## Quem está na frente de uma fera (totem, Coração ou fera grande) fica meio transparente, para dar para ver quem está batendo.
 var transp := {}              # id -> transparência de agora (vai e volta aos poucos)
@@ -1424,7 +1590,7 @@ func alfa_de(o: Dictionary, larg: float, alt: float) -> float:
 	for u in p.unid:
 		if u.id != o.id and u.vivo and not u.voa and u.r < 0.7 and (o.get("estr", false) or u.lado != o.lado) and absf(u.x - o.x) < larg and o.y - u.y > 0.05 and o.y - u.y < alt:
 			tapa = true; break
-	transp[o.id] = move_toward(transp.get(o.id, 1.0), 0.6 if tapa else 1.0, get_process_delta_time() * 4.0)
+	transp[o.id] = move_toward(transp.get(o.id, 1.0), (0.6 if o.get("estr", false) else 0.85) if tapa else 1.0, get_process_delta_time() * 4.0)
 	return transp[o.id]
 
 ## Cada arena tem as suas pedras: vale_, vulcao_, pantano_ ou neve_ na frente do nome da peça.
@@ -1454,39 +1620,56 @@ func desenha_estr(s: Dictionary) -> void:
 	if s.atord > 0 and s.vivo:
 		for i in 3:
 			var q := tv * 7 + i * 2.094
-			draw_circle(w2s(s.x + cos(q) * 0.6, s.y - 2.3 + sin(q) * 0.18), 0.1 * esc, D.COR.eletrico)
+			bola(w2s(s.x + cos(q) * 0.6, s.y - 2.3 + sin(q) * 0.18), 0.1 * esc, D.COR.eletrico)
 
 ## Vida do totem ou Coração: barra grossa aos pés da peça, com o número dentro. Desenhada depois das feras, porque quem
 ## ataca fica bem na frente da peça e taparia a barra. Por um fio (menos de um quarto), ela pisca em vermelho.
+var alerta_totem := {}        # id do totem -> hora em que começou a apanhar
+var ult_apanhou := {}         # id do totem -> última vez que apanhou (o aviso só volta depois de 4 s quieto)
 func vida_estr(s: Dictionary) -> void:
 	var f: float = s.hp / s.hpMax
-	var onde := w2s(s.x, s.y + (1.32 if s.tipo == "totem" else 1.62))
+	# nas suas peças, aos pés (quem ataca chega por trás); nas do rival, em cima do cristal: as suas feras batem bem na frente dos pés
+	var by: float = s.y + (1.32 if s.tipo == "totem" else 1.62) if s.lado == 0 else maxf(s.y - 2.95, 0.45)
+	var onde := w2s(s.x, by)
 	var cor_v: Color = Color("#e0b84a") if s.lado == 0 else D.COR.ocaso
 	if f < 0.25: cor_v = cor_v.lerp(Color("#ff4f4f"), 0.5 + 0.5 * sin(tv * 9))
-	barra(s.x, s.y + (1.32 if s.tipo == "totem" else 1.62), 2.7, f, cor_v, 0.56)
+	var al: float = tv - float(alerta_totem.get(s.id, -99.0))      # acabou de começar a apanhar: a moldura pulsa por um instante
+	if f < 0.25: caixa_lisa(Rect2(w2s(s.x - 1.35, by - 0.28), Vector2(2.7, 0.56) * esc).grow(6), Color(1, 0.3, 0.3, 0.45 + 0.45 * sin(tv * 9)), int(0.28 * esc) + 6)      # a moldura toda pisca: o pedaço cheio fica pequeno demais
+	elif al < 1.4: caixa_lisa(Rect2(w2s(s.x - 1.35, by - 0.28), Vector2(2.7, 0.56) * esc).grow(6), Color(1, 0.35, 0.3, (1.0 - al / 1.4) * (0.55 + 0.45 * sin(al * 14))), int(0.28 * esc) + 6)
+	barra(s.x, by, 2.7, f, cor_v, 0.56)
 	escreve(str(ceili(s.hp)), onde, int(0.5 * esc), Color.WHITE)
 
 func barra(x: float, y: float, larg: float, f: float, cor: Color, alt := 0.26) -> void:
 	var r := Rect2(w2s(x - larg / 2, y - alt / 2), Vector2(larg, alt) * esc)
 	var raio := int(r.size.y / 2)
-	caixa_lisa(r.grow(2.5), Color(0.04, 0.05, 0.08, 0.92), raio + 2)
+	caixa_lisa(r.grow(2.5), cor.darkened(0.68), raio + 2, 3)      # a parte vazia tem a cor do lado: quase sem vida, a barra ainda diz de quem é
 	var cheio := Rect2(r.position, Vector2(r.size.x * clampf(f, 0, 1), r.size.y))
 	if cheio.size.x < 2: return
 	caixa_lisa(cheio, cor.darkened(0.3), raio)                                                    # metade de baixo, mais escura
 	caixa_lisa(Rect2(cheio.position, Vector2(cheio.size.x, cheio.size.y * 0.62)), cor, raio)     # luz de cima
 
-## Retângulo arredondado de uma cor só. Os pincéis já usados ficam guardados: criar um novo por quadro pesa no celular.
+## Retângulo arredondado de uma cor só, com uma imagem branca de cantos redondos por raio (9 fatias): o Godot junta todas as
+## barras e gomos num desenho só. Um StyleBoxFlat vira um polígono por chamada e custa umas 50 vezes mais.
 var _lisas := {}
-func caixa_lisa(r: Rect2, cor: Color, raio: int) -> void:
-	var chave := int(cor.to_rgba32()) * 64 + clampi(raio, 0, 63)
-	var sb: StyleBoxFlat = _lisas.get(chave)
+func caixa_lisa(r: Rect2, cor: Color, raio: int, borda := 0) -> void:
+	if borda > 0:      # a borda é a mesma peça escura por baixo, e o miolo entra por cima
+		caixa_lisa(r, Color(0.04, 0.05, 0.08, 0.95), raio)
+		r = r.grow(-borda); raio = maxi(raio - borda, 0)
+	raio = clampi(raio, 0, int(minf(r.size.x, r.size.y) / 2))
+	var sb: StyleBoxTexture = _lisas.get(raio)
 	if sb == null:
-		if _lisas.size() > 400: _lisas.clear()      # cores que pulsam criam variações: recomeça antes de crescer demais
-		sb = StyleBoxFlat.new()
-		sb.bg_color = cor
-		sb.set_corner_radius_all(raio)
-		sb.anti_aliasing = true
-		_lisas[chave] = sb
+		var n := raio * 2 + 4            # 1 px vazio, o canto, 2 px de meio, o canto, 1 px vazio
+		var im := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var d := Vector2(maxf(absf(x + 0.5 - n / 2.0) - 1.0, 0), maxf(absf(y + 0.5 - n / 2.0) - 1.0, 0)).length()
+				im.set_pixel(x, y, Color(1, 1, 1, clampf(raio - d + 0.5, 0, 1)))
+		sb = StyleBoxTexture.new()
+		sb.texture = ImageTexture.create_from_image(im)
+		sb.set_texture_margin_all(raio + 1)
+		sb.set_expand_margin_all(1)
+		_lisas[raio] = sb
+	sb.modulate_color = cor
 	draw_style_box(sb, r)
 
 func desenha_unid(u: Dictionary) -> void:
@@ -1507,13 +1690,19 @@ func desenha_unid(u: Dictionary) -> void:
 			sx = 1 + amp; sy = 1 - amp
 	var cor_lado: Color = D.COR.luar if u.lado == 0 else D.COR.ocaso
 	var pe := w2s(u.x, u.y)
-	elipse(pe + Vector2(0.06, u.r * 0.7) * esc, u.r * (0.9 if u.voa else 1.3) * esc, u.r * (0.36 if u.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * a))
+	var ch: float = u.r * 0.62 if u.voa else maxf(u.r * 0.62, pe_fera(u.chave, u.r, u.predio) - u.r * 0.55)     # onde os pés do desenho tocam o chão
+	elipse(pe + Vector2(0.06, ch + u.r * 0.08) * esc, u.r * (0.9 if u.voa else 1.3) * esc, u.r * (0.36 if u.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * a))
 	# fera do elemento da maré (anda e bate mais): um anel pulsando da cor do elemento, por fora do pé
 	var na_mare: bool = u.el == p.mare.atual and k >= 1
-	elipse(pe + Vector2(0, u.r * 0.62) * esc, u.r * 1.36 * esc, u.r * 0.6 * esc, Color(cor_lado, 0.2 * a))
-	elipse(pe + Vector2(0, u.r * 0.62) * esc, u.r * 1.36 * esc, u.r * 0.6 * esc, Color(cor_lado, a), maxf(1.5, 0.06 * esc), u.lado == 1)
-	if na_mare:
-		elipse(pe + Vector2(0, u.r * 0.62) * esc, u.r * 1.65 * esc, u.r * 0.78 * esc, Color(D.COR[u.el], 0.7 + 0.3 * sin(tv * 4 + u.id)), maxf(2.5, 0.1 * esc))
+	# o anel é sempre do time (creme = seu, roxo = do rival) e tem a largura do corpo; a maré é só um brilho embaixo dele
+	var rx := maxf(u.r * 1.36, larg_fera(u.chave, u.r, u.predio) * 0.44) * esc
+	var ry := maxf(u.r * 0.6, rx / esc * 0.42) * esc
+	var ca := pe + Vector2(0, ch) * esc
+	var cor_anel: Color = cor_lado if u.lado == 0 else Color("#a45bff")
+	if na_mare: elipse(ca, rx * 1.35, ry * 1.4, Color(D.COR[u.el], 0.45 + 0.2 * sin(tv * 4 + u.id)))
+	var porte := 0 if rx < 0.62 * esc else (1 if rx < 1.05 * esc else 2)
+	var ra := Rect2(ca - Vector2(rx, ry) * 1.12, Vector2(rx, ry) * 2.24)
+	draw_texture_rect(anel_tx(porte, false), ra, false, Color(cor_anel, a))
 	if u.cura and k >= 1:
 		elipse(pe, u.raioCura * esc, u.raioCura * esc, Color(0.56, 0.86, 1, 0.16 + 0.1 * sin(tv * 3)), 1.5)
 	if u.raiz > 0:
@@ -1553,14 +1742,49 @@ func desenha_unid(u: Dictionary) -> void:
 	if u.flash > 0:
 		draw_texture(tx, Vector2(-128, -160), Color(2, 2, 2, a * 0.6 * u.flash / 0.12))
 	draw_set_transform(Vector2.ZERO)
-	if na_mare:      # a metade da frente do anel passa por cima dos pés: o corpo das feras largas tapava o anel todo
-		var frente := PackedVector2Array()
-		for i in 17: frente.append(pe + Vector2(cos(PI * i / 16.0) * u.r * 1.65, u.r * 0.62 + sin(PI * i / 16.0) * u.r * 0.78) * esc)
-		draw_polyline(frente, Color(D.COR[u.el], 0.7 + 0.3 * sin(tv * 4 + u.id)), maxf(2.5, 0.1 * esc), true)
+	# a metade da frente do anel passa por cima dos pés: o corpo das feras largas tapava o anel todo
+	var tf := anel_tx(porte, true)
+	draw_texture_rect_region(tf, Rect2(ra.position.x, ca.y, ra.size.x, ra.size.y / 2), Rect2(0, tf.height / 2.0, tf.width, tf.height / 2.0), Color(cor_anel, a))
+	if u.raiz > 0:   # presa: as raízes ficam na frente do corpo até soltar
+		var cresce := minf(1.0, u.raiz * 5.0)
+		for lr in [-1.0, 1.0]: efeito("raiz", ca + Vector2(lr * rx * 0.75, ry * 0.9), maxf(1.1, u.r * 2.1), cresce, a, 0.0, lr > 0)
+		efeito("raiz", ca + Vector2(0, ry * 1.15), maxf(0.9, u.r * 1.6), cresce, a)
 	if u.atord > 0:
 		for i in 3:
 			var q := tv * 7 + i * 2.094
-			draw_circle(pe + Vector2(cos(q) * u.r * 0.9, -u.r * 1.9 + sin(q) * u.r * 0.25 + sobe) * esc, 0.09 * esc, D.COR.eletrico)
+			bola(pe + Vector2(cos(q) * u.r * 0.9, -u.r * 1.9 + sin(q) * u.r * 0.25 + sobe) * esc, 0.09 * esc, D.COR.eletrico)
+
+## Anel do pé das feras: uma malha por tamanho, feita uma vez e só pintada depois (tipo 0 inteiro, 1 tracejado, 2 a metade da frente).
+var _aros := {}
+func aro(c: Vector2, rx: float, ry: float, cor: Color, w: float, tipo: int) -> void:
+	var k := Vector4(roundf(rx * 4), roundf(ry * 4), roundf(w * 8), tipo)
+	if not _aros.has(k):
+		if _aros.size() > 150: _aros.clear()      # a janela mudou de tamanho muitas vezes
+		var v := PackedVector2Array()
+		var cs := PackedColorArray()
+		var ix := PackedInt32Array()
+		var fora := w / 2 + 1.25                  # a mesma borda suave do draw_polyline
+		for i in (17 if tipo == 2 else 33):
+			var t := TAU * i / 32.0
+			var n := Vector2(cos(t) * ry, sin(t) * rx).normalized()
+			for o: float in [-fora, -w / 2, w / 2, fora]:
+				v.append(Vector2(cos(t) * rx, sin(t) * ry) + n * o)
+				cs.append(Color(1, 1, 1, 1.0 if absf(o) < fora else 0.0))
+			if i > 0 and (tipo != 1 or i % 2 == 1):
+				for o in 3:
+					var z := i * 4 - 4 + o
+					ix.append_array([z, z + 1, z + 4, z + 1, z + 5, z + 4])
+		_aros[k] = malha(v, ix, cs)
+	draw_mesh(_aros[k], null, Transform2D(0.0, c), cor)
+
+func malha(v: PackedVector2Array, ix: PackedInt32Array, cs := PackedColorArray()) -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_INDEX] = ix
+	if not cs.is_empty(): a[Mesh.ARRAY_COLOR] = cs
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
 
 func desenha_morte(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
@@ -1578,7 +1802,7 @@ func desenha_morte(q: Dictionary) -> void:
 	if e < 1:
 		var cor: Color = D.COR.luar if q.get("lado", 1) == 0 else D.COR.ocaso
 		var c := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - q.r * 2.4 - 1.2 * e)
-		draw_circle(c, (0.26 + 0.12 * e) * esc, Color(cor, 0.3 * (1 - e)))
+		bola(c, (0.26 + 0.12 * e) * esc, Color(cor, 0.3 * (1 - e)))
 		draw_set_transform(c, sin(tv * 9 + q.id) * 0.25, Vector2.ONE * (1.0 - 0.35 * e))
 		_gota(0.19 * esc, Color(cor, 0.95 * (1 - e)))
 		draw_set_transform(Vector2.ZERO)
@@ -1637,41 +1861,50 @@ func desenha_fx() -> void:
 				elipse(w2s(q.x, q.y), r * esc, r * esc * 0.6, Color(1, 1, 1, (1 - k) * 0.5), 3.0)
 			"clarao":
 				# o Coração se partiu: o vale todo pisca de branco
-				draw_rect(Rect2(ori, Vector2(D.W, D.H) * esc), Color(1, 1, 1, 0.55 * (1 - k)))
+				var tv2 := get_viewport_rect().size
+				draw_rect(Rect2(0, TOPO, tv2.x, tv2.y - TOPO - MAO), Color(1, 1, 1, 0.55 * (1 - k)))
 			"feitico":
 				var c := w2s(q.x, q.y)
 				var r: float = q.raio * esc
 				match q.chave:
 					"geiser":
-						elipse(c, r, r * 0.6, Color(0.05, 0.25, 0.42, 0.45 * (1 - k)))                    # poça
+						elipse(c, r, r, Color(0.05, 0.25, 0.42, 0.35 * (1 - k)))                    # poça
 						var ab := minf(1.0, k * 3.0)
-						elipse(c, r * ab, r * 0.6 * ab, Color(0.85, 0.97, 1, (1 - k) * 0.85), 4.0)
+						elipse(c, r * ab, r * ab, Color(0.85, 0.97, 1, (1 - k) * 0.85), 4.0)
 						var sobe := sin(minf(k / 0.22, 1.0) * PI / 2) * (1.0 - smoothstep(0.6, 1.0, k))
 						for j in [[-0.55, -0.12, 0.62, 0.05], [0.55, -0.05, 0.66, 0.1], [0.0, 0.18, 1.0, 0.0]]:
 							efeito("jato", c + Vector2(j[0] * r, j[1] * r + 0.1 * esc), q.raio * 1.5 * j[2], sobe - j[3], 1.0)
 					"trovoada":
 						if k < 0.12: draw_rect(Rect2(Vector2(0, TOPO), get_viewport_rect().size), Color(1, 1, 0.9, 0.25 * (1 - k / 0.12)))
-						elipse(c, r, r * 0.6, Color(0.12, 0.09, 0.02, 0.45 * (1 - k)))                    # chão queimado
-						elipse(c, r * (0.55 + k * 0.45), r * 0.6 * (0.55 + k * 0.45), Color(q.cor, 1 - k), 4.0)
+						elipse(c, r, r, Color(0.12, 0.09, 0.02, 0.35 * (1 - k)))                    # chão queimado
+						elipse(c, r * (0.55 + k * 0.45), r * (0.55 + k * 0.45), Color(q.cor, 1 - k), 4.0)
 						if k < 0.55:
 							var acende := 1.0 if k < 0.16 or (k > 0.24 and k < 0.42) else 0.5                # o raio pisca duas vezes
 							efeito("raio", c + Vector2(0, 0.2 * esc), 7.0, 1.0, acende * (1.0 - smoothstep(0.38, 0.55, k)), 0.0, int(q.x * 10) % 2 == 0)
 					"enraizar":
-						elipse(c, r, r * 0.6, Color(0.2, 0.13, 0.06, 0.45 * (1 - k)))
+						elipse(c, r, r, Color(0.2, 0.13, 0.06, 0.35 * (1 - k)))
 						var ang := range(8).map(func(i): return i * TAU / 8 + 0.3)
 						ang.sort_custom(func(a1, a2): return sin(a1) < sin(a2))                          # as de trás primeiro
 						for i in 8:
 							var a: float = ang[i]
 							var sobe := clampf(k * 7.0 - i * 0.14, 0, 1) * (1.0 - smoothstep(0.78, 1.0, k))
-							efeito("raiz", c + Vector2(cos(a) * r * 0.8, sin(a) * r * 0.47 + 0.15 * esc), 1.75, sobe, 1.0, 0.0, cos(a) > 0)
+							efeito("raiz", c + Vector2(cos(a) * r * 0.8, sin(a) * r * 0.75 + 0.15 * esc), 1.75, sobe, 1.0, 0.0, cos(a) > 0)
 					"maremoto":
-						elipse(c, r, r * 0.6, Color(0.05, 0.25, 0.45, 0.42 * (1 - k)))
+						elipse(c, r, r, Color(0.05, 0.25, 0.45, 0.32 * (1 - k)))
 						var vai_o := lerpf(0.5, -0.45, smoothstep(0.0, 0.8, k)) * (1.0 if q.get("lado", 0) == 0 else -1.0)     # corre na direção em que empurra
 						efeito("onda", c + Vector2(0, vai_o * r), q.raio * 1.0, pow(sin(clampf(k / 0.92, 0, 1) * PI), 0.5), 1.0)
 					"seiva":
-						elipse(c, r, r * 0.6, Color(0.6, 1, 0.7, (1 - k) * 0.3))
+						elipse(c, r, r, Color(0.03, 0.3, 0.16, 0.36 * (1 - k)))                    # seiva no chão
+						var ab := minf(1.0, k * 3.0)
+						elipse(c, r * ab, r * ab, Color(0.86, 1, 0.88, (1 - k) * 0.9), 4.0)
+						for i in 7:      # cruzes de cura subindo do círculo
+							var a: float = i * 2.4 + q.x
+							var cc := c + Vector2(cos(a) * r * 0.75, sin(a) * r * 0.7 - (0.3 + 1.6 * k) * esc)
+							var m := 0.2 * esc * sin(clampf(k * 1.3, 0, 1) * PI)
+							for cr in [[Color(0.03, 0.2, 0.1, 0.8), m * 0.95], [Color("#c8ffd2"), m * 0.6]]:
+								draw_line(cc - Vector2(m, 0), cc + Vector2(m, 0), cr[0], cr[1]); draw_line(cc - Vector2(0, m), cc + Vector2(0, m), cr[0], cr[1])
 					_:
-						elipse(c, r, r * 0.6, Color(q.cor, (1 - k) * 0.3))
+						elipse(c, r, r, Color(q.cor, (1 - k) * 0.3))
 
 func desenha_placar(vs: Vector2) -> void:
 	# fundo com degradê e fio de luz embaixo
@@ -1689,7 +1922,7 @@ func desenha_placar(vs: Vector2) -> void:
 		var r := Rect2(x0, 10, pw, 44)
 		caixa(r, Color(cor.darkened(0.78), 0.95), Color(cor, 0.45), 2, 22, false)
 		var bola := Vector2(r.position.x + 22, r.get_center().y) if lado == 0 else Vector2(r.end.x - 22, r.get_center().y)
-		draw_circle(bola, 17, cor.darkened(0.35))
+		bola(bola, 17, cor.darkened(0.35))
 		draw_arc(bola, 17, 0, TAU, 24, cor, 2.0, true)
 		escreve(str(pt[lado]), bola + Vector2(0, -1), 24, Color.WHITE, true, true)
 		var txt: String = "Você" if lado == 0 else nome
@@ -1712,26 +1945,23 @@ func desenha_placar(vs: Vector2) -> void:
 	var selo := Rect2(vs.x / 2 - 85, 41, 170, 22)
 	caixa(selo, Color(cm.darkened(0.8), 0.95), Color(cm, 0.6 if p.mare.t >= 3 else 0.5 + 0.45 * sin(tv * 10)), 1, 10, false)
 	var n1: String = D.EL[ma]
-	var n2: String = D.EL[mp]
-	var w1 := fonte.get_string_size(n1, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(15 * 1.12)).x
-	var w2 := fonte.get_string_size(n2, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(13 * 1.12)).x
-	var sx := selo.get_center().x - (15 + 4 + w1 + 16 + 11 + 3 + w2) / 2   # glifo, nome, seta, glifo, nome
+	var w1 := fonte.get_string_size(n1, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(19 * 1.12)).x
+	var sx := selo.get_center().x - (18 + 5 + w1 + 18 + 17) / 2   # glifo, nome, seta, glifo da próxima
 	var sy := selo.position.y + 10
-	glifo(ma, Vector2(sx + 7.5, sy + 0.5), 15, cm)
-	escreve(n1, Vector2(sx + 19 + w1 / 2, sy), 15, cm.lightened(0.3), false)
-	var sa := Vector2(sx + 19 + w1 + 8, sy)
+	glifo(ma, Vector2(sx + 9, sy + 0.5), 18, cm)
+	escreve(n1, Vector2(sx + 23 + w1 / 2, sy), 19, cm.lightened(0.3), false)
+	var sa := Vector2(sx + 23 + w1 + 9, sy)
 	draw_polyline(PackedVector2Array([sa + Vector2(-2, -4), sa + Vector2(2, 0), sa + Vector2(-2, 4)]), Color(1, 1, 1, 0.5), 1.5, true)
-	glifo(mp, Vector2(sx + 19 + w1 + 16 + 5.5, sy + 0.5), 11, Color(D.COR[mp], 0.7))
-	escreve(n2, Vector2(sx + 19 + w1 + 16 + 11 + 3 + w2 / 2, sy), 13, Color(1, 1, 1, 0.6), false)
+	glifo(mp, Vector2(sx + 23 + w1 + 18 + 8.5, sy + 0.5), 17, D.COR[mp])
 	draw_rect(Rect2(selo.position.x + 6, selo.end.y - 3, (selo.size.x - 12) * clampf(p.mare.t / D.T_MARE, 0, 1), 2), cm)
 	botao(Rect2(vs.x - 50, 12, 40, 40), "II", alterna_pausa, Color("#203432"))
-	botoes.append({"r": Rect2(vs.x - 60, 0, 60, TOPO), "f": alterna_pausa})   # área de toque maior que o desenho
+	botoes.append({"r": Rect2(vs.x - 76, 0, 76, TOPO), "f": alterna_pausa})   # área de toque maior que o desenho
 	var abre_reacoes := func():
 		if pausa or (p != null and p.fim != null): return      # na pausa e no final da partida a fileira não abre
 		menu_reacao = not menu_reacao
 		som.toca("clique")
 	botao(Rect2(vs.x - 50, TOPO + 8, 40, 40), "!", abre_reacoes, Color("#3a3520") if not menu_reacao else Color("#6a5a20"))
-	botoes.append({"r": Rect2(vs.x - 56, TOPO + 2, 52, 52), "f": abre_reacoes})
+	botoes.append({"r": Rect2(vs.x - 76, TOPO, 76, 76), "f": abre_reacoes})
 
 func desenha_mao(vs: Vector2) -> void:
 	var y0 := vs.y - MAO
@@ -1745,7 +1975,7 @@ func desenha_mao(vs: Vector2) -> void:
 	# próxima carta
 	var pr := Rect2(pad, y0 + 22, prox_w, minf(prox_w * 1.42, MAO - 30))
 	escreve("Próxima", Vector2(pr.get_center().x, y0 + 12), 15, Color(0.89, 0.94, 0.9, 0.6), false)
-	carta_mao(p.maos[0].prox, pr, true, false, false)
+	carta_pronta("prox", p.maos[0].prox, pr, true, false, false)
 	caixa(pr, Color(0.02, 0.03, 0.05, 0.28), Color(0, 0, 0, 0), 0, 8, false)
 	var sem_tecla := toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")   # no celular os números 1-4 não servem
 	# as quatro da mão
@@ -1762,7 +1992,7 @@ func desenha_mao(vs: Vector2) -> void:
 			var q: float = brilho[i] / 0.35
 			r = r.grow(4 * q)
 			caixa(r.grow(4), Color(D.COR[c.el], 0.0), Color(D.COR[c.el], 0.8 * q), 4, 14, false)
-		carta_mao(chave, r, pode, sel == i)
+		carta_pronta("mao%d" % i, chave, r, pode, sel == i, true, 0, Vector2(larg, alt))
 		mao_r[i] = r
 		if brilho[i] > 0:   # faixa de luz que cruza a carta quando ela fica pronta
 			var q2: float = 1.0 - brilho[i] / 0.35
@@ -1784,7 +2014,7 @@ func desenha_mao(vs: Vector2) -> void:
 			var cm: Color = D.COR[c.el]
 			var bc := Vector2(r.end.x - 15, r.position.y + 15)
 			var ba := 0.75 + 0.25 * sin(tv * 4)
-			draw_circle(bc, 11, Color(cm.darkened(0.55), ba))
+			bola(bc, 11, Color(cm.darkened(0.55), ba))
 			draw_arc(bc, 11, 0, TAU, 24, Color(cm, ba), 2.0, true)
 			glifo(c.el, bc, 14, Color(cm.lightened(0.35), ba))
 		elif not sem_tecla:
@@ -1829,11 +2059,15 @@ func desenha_mao(vs: Vector2) -> void:
 			if mao_r[i].has_point(mouse): ver = i
 	if ver >= 0:
 		var cst: float = D.carta(p.maos[0].mao[ver]).custo
-		if ess >= cst:
-			draw_rect(Rect2(bx + bw * (ess - cst) / D.ESS_MAX, by, bw * cst / D.ESS_MAX, 22), Color(1, 1, 1, 0.22 + 0.12 * sin(tv * 8)))
-		else:
-			draw_rect(Rect2(bx + bw * ess / D.ESS_MAX, by + 1, bw * (cst - ess) / D.ESS_MAX, 20), Color("#ff8a80", 0.9), false, 2)
-			draw_rect(Rect2(bx + bw * cst / D.ESS_MAX - 1.5, by - 4, 3, 30), Color("#ff8a80"))
+		var de := ess - cst if ess >= cst else ess      # o trecho que a carta gasta, ou o que ainda falta para ela
+		var ate := ess if ess >= cst else cst
+		for i in 10:      # gomo a gomo, para a luz acompanhar as peças arredondadas em vez de riscar os vãos
+			var i0 := clampf(de - i, 0.0, 1.0)
+			var i1 := clampf(ate - i, 0.0, 1.0)
+			if i1 - i0 < 0.08: continue
+			var peda := Rect2(bx + i * gw + 2 + (gw - 4) * i0, by - 2, (gw - 4) * (i1 - i0), 26)
+			if ess >= cst: caixa_lisa(peda, Color(1, 1, 1, 0.34 + 0.14 * sin(tv * 8)), 7)
+			else: contorno(peda, Color("#ff8a80", 0.95), 2, 7)
 	if cheia:   # cheia, a essência para de encher: a barra pulsa para lembrar de gastar
 		var qc := 0.5 + 0.5 * sin(tv * 6)
 		contorno(Rect2(bx - 5, by - 7, bw + 10, 36).grow(1 + 2 * qc), Color("#fff1c4", 0.35 + 0.5 * qc), 3, 14)
@@ -1858,8 +2092,11 @@ func desenha_mao(vs: Vector2) -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if toque and arrasta and sel >= 0 and dentro_do_vale(mira()):
 		draw_dashed_line(mouse, mira(), Color(1, 1, 1, 0.5), 2.0, 6.0)
-	if not feed.is_empty():
-		escreve("Rival jogou " + D.carta(feed.chave).nome, Vector2(vs.x / 2, by - 10), 13, Color(D.COR.ocaso, clampf(feed.t, 0, 1)), false)
+	if not feed.is_empty():      # a última carta do rival em miniatura, embaixo da placa dele
+		var ent := 1.0 - pow(1.0 - clampf((4.0 - feed.t) / 0.2, 0.0, 1.0), 3)
+		var rf := Rect2(vs.x - 122, TOPO + 8 - 90.0 * (1.0 - ent) * 0.4 - 20.0 * (1.0 - clampf(feed.t / 0.3, 0.0, 1.0)), 60, 82)
+		caixa(rf.grow(3), Color(D.COR.ocaso, 0.9 * minf(ent, clampf(feed.t / 0.3, 0.0, 1.0))), Color(0.05, 0.03, 0.1, 0.9), 2, 8, false)
+		carta_mao(feed.chave, rf, true, false, false)
 	# primeira partida: enquanto a dica pede para escolher, uma seta pula em cima da primeira carta que dá para pagar
 	if sel < 0 and tela == "partida" and aviso.get("dica", "") == "inicio" and contagem <= 0 and vai <= 0:
 		for i in 4:
@@ -1959,12 +2196,12 @@ func desenha_menu(vs: Vector2) -> void:
 	for i in nr:
 		var cb := Vector2(bol.position.x + 26 + i * 28, bol.get_center().y)
 		if i == rival_ver:
-			draw_circle(cb, 8, liga_cor())
+			bola(cb, 8, liga_cor())
 			draw_arc(cb, 10.5, 0, TAU, 24, Color(1, 1, 1, 0.75), 1.5, true)
-		elif perfil.venceu.get(D.RIVAIS[i].id, false): draw_circle(cb, 6, Color("#9dffb0"))
-		elif perfil.rival_liberado(i): draw_circle(cb, 6, Color(1, 1, 1, 0.7))
-		else: draw_circle(cb, 5, Color(1, 1, 1, 0.18))
-		if i != rival_ver: botoes.append({"r": Rect2(cb - Vector2(14, 14), Vector2(28, 28)), "f": ve_rival.bind(i)})
+		elif perfil.venceu.get(D.RIVAIS[i].id, false): bola(cb, 6, Color("#9dffb0"))
+		elif perfil.rival_liberado(i): bola(cb, 6, Color(1, 1, 1, 0.7))
+		else: bola(cb, 5, Color(1, 1, 1, 0.18))
+		if i != rival_ver: botoes.append({"r": Rect2(cb - Vector2(14, 32), Vector2(28, 64)), "f": ve_rival.bind(i)})
 	# ---- botão de batalha
 	var bb := Rect2(vs.x * 0.16, pal.end.y + 18, vs.x * 0.68, 84)
 	if livre:
@@ -2065,7 +2302,8 @@ func escudo(c: Vector2, t: float, cor: Color, letra: String) -> void:
 ## Barra do alto do lobby: escudo da liga, troféus rumo à próxima liga, moedas e som.
 ## Tocar na liga abre o caminho das ligas; tocar nas moedas abre a melhoria de cartas.
 func desenha_topo(vs: Vector2) -> void:
-	caixa(Rect2(-4, -4, vs.x + 8, 92), Color(0.03, 0.06, 0.06, 0.88), Color(1, 1, 1, 0.1), 1, 0, false)
+	caixa(Rect2(-4, -4, vs.x + 8, 92), Color(0.03, 0.06, 0.06, 0.88), Color(0, 0, 0, 0), 0, 0, false)
+	draw_rect(Rect2(0, 87, vs.x, 1), Color(1, 1, 1, 0.1))      # o fio por cima do fundo escuro: como borda da caixa, deixava o céu claro aparecer
 	var li: int = perfil.liga_de(perfil.trofeus)
 	var liga: Array = perfil.LIGAS[li]
 	var bw := vs.x * 0.36
@@ -2091,9 +2329,10 @@ func desenha_topo(vs: Vector2) -> void:
 	caixa(mr, Color(1, 1, 1, 0.1) if sobre_m else Color(0, 0, 0, 0.5), Color("#ffd54f"), 2, 20, false)
 	draw_colored_polygon(PackedVector2Array([mr.position + Vector2(22, 8), mr.position + Vector2(34, 20), mr.position + Vector2(22, 32), mr.position + Vector2(10, 20)]), Color("#ffd54f"))
 	escreve(str(perfil.moedas), mr.position + Vector2(80, 20), 20, Color("#fff3c4"))
-	botoes.append({"r": mr, "f": abre_melhora})
+	botoes.append({"r": Rect2(mr.position.x - 8, 0, mr.size.x + 16, 88), "f": abre_melhora})      # a altura toda da barra responde ao dedo
 	var sr := Rect2(vs.x - 66, 24, 50, 40)
 	botao(sr, "", troca_audio, Color("#203432"))
+	botoes.append({"r": Rect2(vs.x - 76, 0, 76, 88), "f": troca_audio})
 	var sc := sr.get_center() + Vector2(-6, 0)
 	draw_colored_polygon(PackedVector2Array([sc + Vector2(-9, -5), sc + Vector2(-3, -5), sc + Vector2(4, -11), sc + Vector2(4, 11), sc + Vector2(-3, 5), sc + Vector2(-9, 5)]), Color.WHITE)
 	if perfil.audio == 0:
@@ -2244,14 +2483,15 @@ func desenha_ligas(vs: Vector2) -> void:
 		for q in novas.size():   # as feras que a liga libera, como cartas de verdade
 			var k: String = novas[q]
 			var cr := Rect2(r.end.x - 14 - cw - q * (cw + 10), r.position.y + (r.size.y - ch) / 2, cw, ch)
-			carta_mao(k, cr, i <= li, false)
+			carta_pronta("liga " + k, k, cr, i <= li, false)
 			if i > li:
+				draw_colored_polygon(oct(cr, cr.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.55))
 				var cad := cr.get_center() + Vector2(0, -8)
 				draw_rect(Rect2(cad + Vector2(-9, -2), Vector2(18, 14)), Color("#ffd54f"))
 				draw_arc(cad + Vector2(0, -3), 6, PI, TAU, 12, Color("#ffd54f"), 3)
 		if i <= li:   # brilho da cor da liga do lado do escudo
 			for g in 6:
-				draw_circle(r.position + Vector2(50, r.size.y / 2), 28.0 + g * 3.0, Color(Color(liga[2]), 0.05))
+				bola(r.position + Vector2(50, r.size.y / 2), 28.0 + g * 3.0, Color(Color(liga[2]), 0.05))
 		if feita:
 			escreve("✓", r.position + Vector2(74, r.size.y / 2 + 18), 18, Color("#9dffb0"))
 		if atual and i + 1 < n:
@@ -2278,26 +2518,27 @@ func desenha_ligas(vs: Vector2) -> void:
 ## Ícone do elemento, os mesmos desenhos do protótipo (caminhos de 24×24).
 func glifo(el: String, c: Vector2, tam: float, cor: Color) -> void:
 	var k := tam / 24.0
-	var pts := PackedVector2Array()
-	match el:
-		"eletrico": pts = PackedVector2Array([Vector2(13, 2), Vector2(5, 14), Vector2(10, 14), Vector2(9, 22), Vector2(17, 10), Vector2(12, 10)])
-		"pedra": pts = PackedVector2Array([Vector2(12, 2), Vector2(20, 7), Vector2(20, 17), Vector2(12, 22), Vector2(4, 17), Vector2(4, 7)])
-		"planta":
-			for i in 13:
-				var t := i / 12.0
-				pts.append(Vector2(4, 21).lerp(Vector2(20, 4), t) + Vector2(-1, -1) * sin(t * PI) * 5)
-			for i in range(12, -1, -1):
-				var t := i / 12.0
-				pts.append(Vector2(4, 21).lerp(Vector2(20, 4), t) + Vector2(1, 1) * sin(t * PI) * 5)
-		_:
-			for i in 32:
-				var t := i / 32.0 * TAU
-				var x := 7.5 * sin(t) * sin(t / 2)
-				var y := -9.5 * cos(t)
-				if el == "fogo": x += (1.0 + cos(t)) * 1.6   # ponta torta, como uma chama
-				pts.append(Vector2(12 + x, 13 + y))
-	for i in pts.size(): pts[i] = c + (pts[i] - Vector2(12, 12)) * k
-	draw_colored_polygon(pts, cor)
+	if not _formas.has(el):
+		var pts := PackedVector2Array()
+		match el:
+			"eletrico": pts = PackedVector2Array([Vector2(13, 2), Vector2(5, 14), Vector2(10, 14), Vector2(9, 22), Vector2(17, 10), Vector2(12, 10)])
+			"pedra": pts = PackedVector2Array([Vector2(12, 2), Vector2(20, 7), Vector2(20, 17), Vector2(12, 22), Vector2(4, 17), Vector2(4, 7)])
+			"planta":
+				for i in 13:
+					var t := i / 12.0
+					pts.append(Vector2(4, 21).lerp(Vector2(20, 4), t) + Vector2(-1, -1) * sin(t * PI) * 5)
+				for i in range(12, -1, -1):
+					var t := i / 12.0
+					pts.append(Vector2(4, 21).lerp(Vector2(20, 4), t) + Vector2(1, 1) * sin(t * PI) * 5)
+			_:
+				for i in 32:
+					var t := i / 32.0 * TAU
+					var x := 7.5 * sin(t) * sin(t / 2)
+					var y := -9.5 * cos(t)
+					if el == "fogo": x += (1.0 + cos(t)) * 1.6   # ponta torta, como uma chama
+					pts.append(Vector2(12 + x, 13 + y))
+		_formas[el] = malha(pts, Geometry2D.triangulate_polygon(pts))
+	tl.draw_mesh(_formas[el], null, Transform2D(0.0, Vector2(k, k), 0.0, c - Vector2(12, 12) * k), cor)
 
 ## Como jogar: a roda dos elementos e as regras em poucas linhas, com a mesma barra de cima das outras abas.
 func desenha_regras(vs: Vector2) -> void:
@@ -2343,7 +2584,7 @@ func desenha_regras(vs: Vector2) -> void:
 		var el: String = D.CICLO[i]
 		var cor: Color = D.COR[el]
 		var c: Vector2 = pos[i] + Vector2(0, sin(tv * 2 + i) * 3)
-		draw_circle(c, no, Color("#182624"))
+		bola(c, no, Color("#182624"))
 		draw_arc(c, no, 0, TAU, 40, cor, 3, true)
 		glifo(el, c + Vector2(0, -6), no * 0.95, cor)
 		escreve(D.EL[el], c + Vector2(0, no * 0.68), 15, Color.WHITE)
@@ -2389,20 +2630,21 @@ func desenha_baralho(vs: Vector2) -> void:
 		var dentro: bool = perfil.baralho.has(k)
 		var livre: bool = perfil.liberada(k)
 		var nv: int = perfil.nivel(k)
-		carta_mao(k, r, livre, dentro, true, nv)
+		carta_pronta("baralho " + k, k, r, livre, dentro, true, nv)
 		# as 8 do baralho: contorno verde e selo de visto; as de fora ficam acesas também (só a trancada é apagada)
 		if livre and not modo_melhora:
 			if dentro:
 				var o := oct(r.grow(2.5), r.size.x * 0.07 + 1.5); o.append(o[0])
 				draw_polyline(o, Color("#7dffa0"), 3.0, true)
 				var b := Vector2(r.end.x - 16, r.position.y + 17)
-				draw_circle(b, 13, Color("#0b1a12"), true, -1.0, true)
-				draw_circle(b, 11, Color("#2fae5e"), true, -1.0, true)
+				bola(b, 13, Color("#0b1a12"))
+				bola(b, 11, Color("#2fae5e"))
 				draw_polyline(PackedVector2Array([b + Vector2(-5.5, 0.5), b + Vector2(-1.5, 4.5), b + Vector2(6, -4.5)]), Color.WHITE, 3.0, true)
 		if toque_k == k:   # tocada uma vez com o dedo: brilho esperando o segundo toque
 			var realce := oct(r.grow(6), r.size.x * 0.07 + 4.5); realce.append(realce[0])
 			draw_polyline(realce, Color(1, 0.95, 0.7, 0.55 + 0.35 * sin(tv * 6)), 2.0, true)
 		if not livre:
+			draw_colored_polygon(oct(r, r.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.55))
 			var cad := r.get_center() + Vector2(0, -10)
 			draw_rect(Rect2(cad + Vector2(-11, -2), Vector2(22, 17)), Color("#ffd54f"))
 			draw_arc(cad + Vector2(0, -3), 7, PI, TAU, 12, Color("#ffd54f"), 3)
@@ -2456,7 +2698,7 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	# a carta grande à esquerda, no meio da altura do painel
 	var alt := minf(r.size.y - 24, 270.0)
 	var lado := alt / 1.42
-	carta_mao(k, Rect2(r.position + Vector2(12, (r.size.y - alt) / 2), Vector2(lado, alt)), true, false)
+	carta_pronta("ficha", k, Rect2(r.position + Vector2(12, (r.size.y - alt) / 2), Vector2(lado, alt)), true, false)
 	var x := r.position.x + lado + 28
 	var lw := r.end.x - x - 14
 	var y := r.position.y + (r.size.y - alt) / 2 + 26
@@ -2584,7 +2826,7 @@ func desenha_fim(vs: Vector2) -> void:
 	for i in range(festa.size() - 1, -1, -1):
 		var ef := clampf((tf - 0.25 - i * 0.12) * 4.0, 0.0, 1.0) * livre_f
 		if ef <= 0.0: continue
-		var alt_f: float = [158.0, 122.0, 122.0][i]
+		var alt_f: float = minf([158.0, 122.0, 122.0][i], y - 24.0)      # painel alto: encolhe para a cabeça não sair da tela
 		var pulo := absf(sin(tv * 4.5 + i * 1.2)) * 12.0 if v == 0 else 0.0
 		var pf := Vector2(cx + [0.0, -140.0, 140.0][i], y - 22 + 40.0 * (1.0 - ef))
 		rosto_fera("g/" + festa[i], pf + Vector2(0, -alt_f * 0.5 - pulo + 14), alt_f, Color(1, 1, 1, ef))
@@ -2645,7 +2887,7 @@ func desenha_fim(vs: Vector2) -> void:
 						var sc := 0.6 + 0.4 * (1.0 - pow(1.0 - e, 3)) + 0.08 * sin(e * PI)
 						var cc := Vector2(x0 + q * (cw + 12) + cw / 2, yy + 26 + ch / 2)
 						for g in 3:
-							draw_circle(cc, cw * (0.62 + g * 0.14) * sc, Color(1, 0.86, 0.45, 0.07 * e))
+							bola(cc, cw * (0.62 + g * 0.14) * sc, Color(1, 0.86, 0.45, 0.07 * e))
 						carta_mao(ks[q], Rect2(cc - Vector2(cw, ch) * sc / 2, Vector2(cw, ch) * sc), true, true)
 				"missao": escreve("Missão cumprida: " + l[2] + " (+%d)" % perfil.MISSAO_PREMIO, Vector2(cx, yy + 12), 16, Color(Color("#9dffb0"), ra))
 				"missoes": escreve("%d missões cumpridas (+%d)" % [cumpridas.size(), cumpridas.size() * perfil.MISSAO_PREMIO], Vector2(cx, yy + 12), 16, Color(Color("#9dffb0"), ra))
@@ -2792,21 +3034,17 @@ func linha_rival(lr: Rect2, a: float, t: float, i: int) -> void:
 	var e := clampf(t * 3.0, 0.0, 1.0)
 	var sc := 0.6 + 0.4 * (1.0 - pow(1.0 - e, 3)) + 0.12 * sin(e * PI)
 	var ic := lr.position + Vector2(24, 17)
-	draw_circle(ic, 19 * sc, Color(Color("#2a1a44"), a))
+	bola(ic, 19 * sc, Color(Color("#2a1a44"), a))
 	draw_arc(ic, 19 * sc, 0, TAU, 28, Color(roxo, a), 2.0, true)
 	var rosto: String = rv.baralho.filter(func(k): return not D.carta(k).feitico)[0]
 	rosto_fera(rosto, ic + Vector2(0, -4) * sc, 40 * sc, Color(1, 1, 1, a))
 	var s1: String = "Novo rival: " + rv.nome + ", " + rv.titulo
 	escreve(s1, Vector2(lr.position.x + 52 + fonte.get_string_size(s1, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x / 2, lr.get_center().y), 18, Color(Color("#e4d2ff"), a), false)
 
-var _usada := {}
 ## Fera desenhada pela parte visível da imagem, com a altura pedida e centrada em c.
 func rosto_fera(chave: String, c: Vector2, alt: float, mod := Color.WHITE) -> void:
 	var tx := _t("feras/" + chave)
-	if not _usada.has(chave):
-		var im := tx.get_image()
-		_usada[chave] = Rect2(im.get_used_rect()) if im else Rect2(Vector2.ZERO, tx.get_size())
-	var u: Rect2 = _usada[chave]
+	var u: Rect2 = Medidas.USADA[chave]
 	var s := alt / maxf(1.0, u.size.y)
 	draw_texture_rect_region(tx, Rect2(c - u.size * s / 2, u.size * s), u, mod)
 
