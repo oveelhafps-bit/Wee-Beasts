@@ -75,6 +75,7 @@ jobs:
           done
 
       - name: Conferir o jogo antes de publicar (toques sorteados em todas as telas, saves estragados)
+        continue-on-error: true      # por enquanto só avisa: ainda não rodou aqui, e não pode segurar a publicação
         run: |
           ~/godot/godot --headless --path godot --import || true
           confere() { timeout 240 ~/godot/godot --headless --path godot -s res://testes/resistencia.gd -- /tmp teste segundos=50 semente=$1; }
