@@ -300,8 +300,11 @@ func _destino(u: Dictionary, a: Dictionary) -> Dictionary:
 		var c := hyp(p.x - u.x, y_perto - u.y) + hyp(a.x - p.x, a.y - y_longe)
 		if c < custo:
 			custo = c; melhor = p
-	if hyp(melhor.x - u.x, y_perto - u.y) < 0.4:
-		return {"x": melhor.x, "y": y_longe}
+	# já na boca da ponte (em qualquer ponto da largura dela, não só no meio): atravessa reto. Pelo ponto do meio, duas feras
+	# lado a lado ficavam se empurrando para sempre, nenhuma a menos de 0,4 dele
+	var mm := maxf(0.05, melhor.w / 2 - u.r * 0.6)
+	if absf(melhor.x - u.x) <= mm and absf(y_perto - u.y) < 0.4:
+		return {"x": u.x, "y": y_longe}
 	return {"x": melhor.x, "y": y_perto}
 
 func _prende(u: Dictionary) -> void:
@@ -518,7 +521,7 @@ func _separa() -> void:
 		var a: Dictionary = us[i]
 		for j in range(i + 1, us.size()):
 			var b: Dictionary = us[j]
-			if a.voa != b.voa or (a.predio and b.predio):
+			if a.voa != b.voa or (a.predio and b.predio) or (a.soEstr and b.soEstr and a.lado != b.lado):
 				continue
 			var dx: float = b.x - a.x
 			var dy: float = b.y - a.y

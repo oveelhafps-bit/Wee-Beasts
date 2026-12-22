@@ -115,7 +115,7 @@ func comeca() -> void:
 	var r: Dictionary = D.RIVAIS[rival_i].duplicate()
 	r.nivel = nivel_rival(rival_i)
 	if perfil.baralho.size() != 8:
-		tela = "baralho"; info = "Seu baralho precisa de 8 cartas."; som.toca("nega"); return
+		abre_baralho(); info = "Seu baralho precisa de 8 cartas."; som.toca("nega"); return
 	perfil.rival = r.id
 	perfil.salva()
 	p = Partida.new({"rival": r, "semente": randi(), "baralhos": [perfil.baralho.duplicate(), r.baralho.duplicate()], "niveis": perfil.todos_niveis()})
@@ -168,7 +168,9 @@ func _process(delta: float) -> void:
 			if seg > 10: ultimo_tic = 99
 			elif seg > 0 and seg != ultimo_tic:
 				ultimo_tic = seg; som.toca("tic")
-	if not pausa: sair_conf = false
+	if pausa:      # por qualquer caminho (II, Esc, P, voltar, perder o foco): larga a carta arrastada e fecha as reações
+		arrasta = false; menu_reacao = false
+	else: sair_conf = false
 	if pausa and tela == "partida" and p != null and p.fim != null: pausa = false    # o final da partida não pausa
 	som.ajusta_musica(tela == "partida" and p != null and p.fase != "partida", delta)
 	if not bau.is_empty() and bau.fase == "treme" and tv - bau.t0 > 0.7:
@@ -181,10 +183,12 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	# saiu do app ou da aba no meio da partida: pausa sozinho
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		dedo_mouse = -1      # o aviso de que o dedo soltou pode não chegar
 		if tela == "partida" and p != null and p.fim == null and not OS.has_feature("editor") and not "teste" in OS.get_cmdline_user_args(): pausa = true
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if tela == "partida":
-			if p == null or p.fim == null: pausa = not pausa     # no final da partida, espera o painel
+			if sair_conf: sair_conf = false      # na pergunta de desistir, voltar só fecha a pergunta
+			elif p == null or p.fim == null: pausa = not pausa     # no final da partida, espera o painel
 		elif tela == "fim":
 			if tv - fim_t0 > 0.6: vai_menu()     # a mesma folga dos botões do painel
 		elif tela == "baralho" or tela == "guia" or tela == "ligas": vai_menu()
@@ -196,6 +200,7 @@ func s2w(v: Vector2) -> Vector2:
 	return (v - ori) / esc
 
 # ---------- o que a partida conta, virando imagem ----------
+var alarme_t := 0.0                  # o seu Coração acabou de apanhar: a borda do vale acende em vermelho
 var cristal := Vector2(9, 16)        # onde está o cristal da maré no vale (desliza para o lado quando a ponte sobe)
 func le_eventos() -> void:
 	for e in p.eventos:
@@ -204,6 +209,7 @@ func le_eventos() -> void:
 			"dano":
 				var a: Dictionary = e.alvo
 				if a.estr:
+					if a.lado == 0 and a.tipo == "coracao": alarme_t = 0.7
 					dano_acum[a.id] = dano_acum.get(a.id, 0.0) + e.valor
 					if dano_cd.get(a.id, 0.0) <= 0:
 						# logo depois da ponta direita da barra (ela vai de x − 0,9 a x + 0,9), longe do número de vida:
@@ -353,7 +359,9 @@ func dica(chave: String, a := "", b := "") -> void:
 	var v := "Toque" if toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else "Clique"
 	match chave:
 		"inicio": avisa("Escolha uma carta", "Toque numa carta da sua mão" if v == "Toque" else "Clique nela ou aperte de 1 a 4", 7)
-		"escolheu": avisa("Agora o lugar", v + " no seu lado do vale, a parte de baixo", 7)
+		"escolheu":
+			var feit: bool = sel >= 0 and D.carta(p.maos[0].mao[sel]).feitico
+			avisa("Agora o lugar", v + (" em cima das feras do rival" if feit else " no seu lado do vale, a parte de baixo"), 7)
 		"jogou": avisa("A essência enche sozinha", "Guarde um pouco para se defender", 4)
 		"mare": avisa("Maré de " + D.EL[a], "Feras de " + D.EL[a] + " ficam mais rápidas e fortes", 4)
 		"forte": avisa(D.EL[a] + " bate forte em " + D.EL[b], "É a roda dos elementos: veja em Como jogar", 4)
@@ -383,7 +391,8 @@ func anel(x: float, y: float, r0: float, r1: float, cor: Color, dur: float) -> v
 
 ## Texto que sobe; se já houver outro ali perto, nasce um degrau acima para não encavalar.
 func texto(x: float, y: float, s: String, cor: Color, tam: float) -> void:
-	var degrau := 0.62 if y < 1.7 else -0.62      # perto do alto do vale, empilha para baixo: em cima ficaria atrás da barra
+	y = maxf(y, 1.05)
+	var degrau := 0.63 if y < 2.9 else -0.62      # perto do alto do vale, empilha para baixo: em cima ficaria atrás da barra
 	for n in 5:
 		var livre := true
 		for o in textos:
@@ -452,11 +461,21 @@ func efeitos(dt: float) -> void:
 	if not feed.is_empty():
 		feed.t -= dt
 		if feed.t <= 0: feed = {}
+	alarme_t = maxf(0.0, alarme_t - dt)
 	trauma = maxf(0.0, trauma - dt * 1.6)
 
 # ---------- entrada ----------
+var dedo_mouse := -1          # o dedo que o Godot está transformando em mouse
 func _unhandled_input(ev: InputEvent) -> void:
 	if tela == "menu": arrasta_palco(ev)
+	if ev is InputEventScreenTouch:      # o Godot só transforma em mouse o primeiro dedo: o outro polegar no vale também joga
+		if ev.pressed and dedo_mouse < 0: dedo_mouse = ev.index
+		elif ev.index == dedo_mouse:
+			if not ev.pressed: dedo_mouse = -1
+		elif ev.pressed and tela == "partida" and not pausa and sel >= 0 and dentro_do_vale(ev.position):
+			arrasta = false
+			solta(ev.position)
+		return
 	if ev is InputEventMouse:
 		toque = ev.device == InputEvent.DEVICE_ID_EMULATION
 	if ev is InputEventMouseMotion:
@@ -468,12 +487,17 @@ func _unhandled_input(ev: InputEvent) -> void:
 				if botoes[k].r.has_point(ev.position):
 					botoes[k].f.call(); return
 			if tela == "partida" and not pausa and sel >= 0 and dentro_do_vale(ev.position):
-				solta(ev.position)
+				if toque: arrasta = true; mirando = tv      # com o dedo: segura para mirar, solta para jogar
+				else: solta(ev.position)
 		elif arrasta:
 			var alvo := mira()       # antes de largar, para valer a folga do dedo
+			var so_tocou: bool = toque and mirando < 0.0 and mouse.distance_to(pegou_em) < 0.8 * esc      # o dedo não saiu da carta: foi só escolher
 			arrasta = false
-			if tela == "partida" and not pausa and sel >= 0 and dentro_do_vale(alvo):
-				solta(alvo)
+			var ja := ja_escolhida
+			ja_escolhida = false
+			if ja and sel >= 0 and mao_r[sel].has_point(ev.position): sel = -1      # tocou de novo na carta escolhida: desfaz a escolha
+			elif tela == "partida" and not pausa and not ev.canceled and sel >= 0 and not so_tocou and dentro_do_vale(alvo):
+				solta(alvo, not toque or mirando < 0.0)      # veio arrastada da mão: não voa de novo
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		if ev.keycode == KEY_M:
 			troca_audio()
@@ -491,7 +515,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			elif ev.keycode >= KEY_5 and ev.keycode <= KEY_8:
 				reage(ev.keycode - KEY_5)
 			elif ev.keycode == KEY_ESCAPE:
-				if sel >= 0: sel = -1
+				if sair_conf: sair_conf = false      # na pergunta de desistir, Esc só fecha a pergunta
+				elif sel >= 0 and not pausa: sel = -1
 				else: pausa = not pausa
 			elif ev.keycode == KEY_P:
 				pausa = not pausa
@@ -527,8 +552,12 @@ func desenha_baloes() -> void:
 		caixa(r, fundo, Color(0, 0, 0, 0), 0, int(0.45 * esc * sc))
 		escreve(b.txt, c + Vector2(0, 1), int(0.62 * esc * sc), Color(0.11, 0.1, 0.05, a), false)
 
+var pegou_em := Vector2.ZERO  # onde o dedo apertou na carta
+var mirando := -9.0           # quando o dedo apertou no vale com a carta já escolhida
 func mira() -> Vector2:
-	return mouse - Vector2(0, 1.6 * esc) if toque and arrasta else mouse
+	if not (toque and arrasta): return mouse
+	# toque rápido no vale: cai embaixo do dedo; segurando, a mira sobe para o dedo não tapar
+	return mouse - Vector2(0, 1.6 * esc * (1.0 if mirando < 0.0 else smoothstep(0.1, 0.25, tv - mirando)))
 
 func dentro_do_vale(v: Vector2) -> bool:
 	return Rect2(ori, Vector2(D.W, D.H) * esc).has_point(v)
@@ -662,9 +691,13 @@ func abre_bau_clique() -> void:
 	if tela == "fim" and not bau.is_empty() and bau.fase == "fechado":
 		bau.fase = "treme"; bau.t0 = tv; som.toca("chacoalha")
 
+var ja_escolhida := false     # apertou uma carta que já estava escolhida: só desfaz se soltar em cima dela mesma
 func pega_carta(i: int) -> void:
-	escolhe(i)
+	ja_escolhida = sel == i
+	if not ja_escolhida: escolhe(i)
 	arrasta = sel == i
+	mirando = -9.0
+	pegou_em = mouse
 
 func escolhe(i: int) -> void:
 	if pausa or p == null or p.fim != null:
@@ -673,7 +706,7 @@ func escolhe(i: int) -> void:
 	if sel >= 0 and contagem <= 0: dica("escolheu")
 
 const Y_OBJETIVO := 21.8   # altura, no vale, do "Derrube o Coração do rival" que a contagem mostra
-func solta(pos: Vector2) -> void:
+func solta(pos: Vector2, levada := false) -> void:
 	if p.fim != null: return
 	var w := s2w(pos)
 	var chave: String = p.maos[0].mao[sel]
@@ -690,7 +723,7 @@ func solta(pos: Vector2) -> void:
 		texto(w.x, ty, "Falta 1 de essência" if falta == 1 else "Faltam %d de essência" % falta, Color("#ff8a80"), 0.75); som.toca("nega"); return
 	if not p.pode_colocar(0, chave, w.x, w.y):
 		texto(w.x, ty, motivo_recusa(chave, w.x, w.y), Color("#ff8a80"), 0.75); som.toca("nega"); return
-	voos.append({"chave": chave, "de": mao_r[sel].get_center(), "tam": mao_r[sel].size, "ate": w2s(w.x, w.y), "t": 0.0, "max": 0.26})
+	if not levada: voos.append({"chave": chave, "de": mao_r[sel].get_center(), "tam": mao_r[sel].size, "ate": w2s(w.x, w.y), "t": 0.0, "max": 0.26})
 	p.joga_carta(0, sel, w.x, w.y)
 	le_eventos()
 	dica("jogou")
@@ -747,11 +780,12 @@ func desenha_mira() -> void:
 					var a0 := TAU * i / 44.0
 					draw_arc(alvo, ra, a0, a0 + TAU / 44.0 * 0.55, 4, Color(0, 0, 0, 0.3), 4.0, true)
 					draw_arc(alvo, ra, a0, a0 + TAU / 44.0 * 0.55, 4, Color(cor, 0.85), 2.0, true)
-			elipse(alvo, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
-			var tx := _t("feras/" + chave)
+			var tx := _t("feras/" + chave + "_costas")      # de costas e na quantidade certa, como vão nascer
 			var ef: float = escala_fera(chave, cs.r, cs.predio)
-			draw_set_transform(alvo + Vector2(0, -cs.r * 0.28 * esc), 0, Vector2(ef, ef))
-			draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, 0.8 if ok else 0.35))
+			for d: Vector2 in ([Vector2(0, -0.5), Vector2(-0.55, 0.4), Vector2(0.55, 0.4)] if cs.qtd == 3 else ([Vector2(-0.42, 0), Vector2(0.42, 0)] if cs.qtd == 2 else [Vector2.ZERO])):
+				elipse(alvo + d * esc, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
+				draw_set_transform(alvo + (d + Vector2(0, -cs.r * 0.28)) * esc, 0, Vector2(ef, ef))
+				draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, 0.8 if ok else 0.35))
 			draw_set_transform(Vector2.ZERO)
 			if not ok:
 				var m := 0.45 * esc
@@ -855,7 +889,7 @@ func _draw() -> void:
 	if not aviso.is_empty() and tela == "partida" and contagem <= 0 and vai <= 0:
 		var a := clampf(minf(aviso.t, aviso.max - aviso.t) * 4, 0, 1)
 		var y := ori.y + D.H * esc * 0.42
-		draw_rect(Rect2(0, y - 46, vs.x, 92), Color(0.03, 0.05, 0.06, 0.62 * a))
+		draw_rect(Rect2(0, y - 46, vs.x, 92), Color(0.03, 0.05, 0.06, 0.35 * a))
 		escreve(aviso.titulo, Vector2(vs.x / 2, y - 4), 34, Color(1, 0.95, 0.8, a), true, true)
 		escreve(aviso.sub, Vector2(vs.x / 2, y + 30), 18, Color(0.89, 0.94, 0.9, a * 0.9))
 	if tela == "partida":
@@ -936,7 +970,7 @@ func tipo_carta(c: Dictionary) -> String:
 	if c.get("soEstr", false): return "Derruba totens"
 	if int(c.get("qtd", 1)) > 1: return "Bando"
 	if float(c.get("hp", 0)) >= 1400: return "Tanque"
-	if c.get("proj", false): return "À distância"
+	if c.get("proj", false): return "De longe"      # o acento do "À" encostava no nome da carta
 	return "Corpo a corpo"
 
 ## quem a carta acerta e com que pressa anda (textos da ficha do protótipo)
@@ -1042,8 +1076,8 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 			var tw := fonte.get_string_size(tipo, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tt * 1.12)).x / 2 + 6
 			var ll := minf(w * 0.12, pl.size.x / 2 - tw - 6)
 			if ll > 3:
-				draw_line(Vector2(pl.get_center().x - tw - ll, ty), Vector2(pl.get_center().x - tw, ty), Color(ouro, 0.7), 1.0)
-				draw_line(Vector2(pl.get_center().x + tw, ty), Vector2(pl.get_center().x + tw + ll, ty), Color(ouro, 0.7), 1.0)
+				draw_line(Vector2(pl.get_center().x - tw - ll, ty), Vector2(pl.get_center().x - tw, ty), Color(ouro, 0.7), 1.0, true)
+				draw_line(Vector2(pl.get_center().x + tw, ty), Vector2(pl.get_center().x + tw + ll, ty), Color(ouro, 0.7), 1.0, true)
 	# gema do custo: hexágono na cor do elemento, saindo do canto
 	var gr := clampf(w * 0.15, 11.0, 26.0)
 	var g := r.position + Vector2(gr * 0.95, gr * 0.98)
@@ -1205,6 +1239,11 @@ func desenha_vale() -> void:
 		elif o.has("tipo") and o.tipo == "morte": desenha_morte(o)
 		elif o.has("tipo") and o.tipo == "desaba": desenha_desaba(o)
 		else: desenha_unid(o)
+	# as barras de vida das feras por cima de todos os corpos: um totem ou uma fera grande não esconde a barra de quem está atrás
+	for u in p.unid:
+		if u.vivo and u.hp < u.hpMax:
+			barra(u.x, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0), maxf(0.7, u.r * 2), u.hp / u.hpMax, D.COR.luar if u.lado == 0 else D.COR.ocaso)
+	for s in p.estr: vida_estr(s)
 	# tiros
 	desenha_tiros()
 	desenha_fx()
@@ -1225,6 +1264,9 @@ func desenha_vale() -> void:
 		var al := clampf(q.t / 0.3, 0, 1)
 		escreve(q.s, w2s(q.x, q.y), int(q.tam * esc * 0.9), Color(q.cor, al))
 	desenha_mira()
+	if alarme_t > 0.0 and p.fim == null:
+		for k in 3:
+			draw_rect(Rect2(ori + Vector2(k, k) * esc * 0.3, (Vector2(D.W, D.H) - Vector2(k, k) * 0.6) * esc), Color(1, 0.22, 0.2, 0.5 * alarme_t / 0.7 * (1.0 - k * 0.28)), false, esc * 0.3)
 	# a maré tinge as bordas do vale
 	for k in 3:
 		draw_rect(Rect2(ori + Vector2(k, k) * esc * 0.25, (Vector2(D.W, D.H) - Vector2(k, k) * 0.5) * esc), Color(cor_mare, 0.1), false, esc * 0.25)
@@ -1363,6 +1405,16 @@ func escala_fera(chave: String, r: float, predio := false) -> float:
 	var alvo := r * (3.7 if predio else 4.4) * pow(r / 0.5, 0.3)
 	return alvo * esc / _ref_fera[chave]
 
+## Quem está na frente de uma fera (totem, Coração ou fera grande) fica meio transparente, para dar para ver quem está batendo.
+var transp := {}              # id -> transparência de agora (vai e volta aos poucos)
+func alfa_de(o: Dictionary, larg: float, alt: float) -> float:
+	var tapa := false
+	for u in p.unid:
+		if u.id != o.id and u.vivo and not u.voa and u.r < 0.7 and (o.get("estr", false) or u.lado != o.lado) and absf(u.x - o.x) < larg and o.y - u.y > 0.05 and o.y - u.y < alt:
+			tapa = true; break
+	transp[o.id] = move_toward(transp.get(o.id, 1.0), 0.6 if tapa else 1.0, get_process_delta_time() * 4.0)
+	return transp[o.id]
+
 func desenha_estr(s: Dictionary) -> void:
 	var tr := sin(s.treme * 80) * 0.07 if s.treme > 0 else 0.0
 	var f: float = s.hp / s.hpMax
@@ -1378,7 +1430,7 @@ func desenha_estr(s: Dictionary) -> void:
 	var k := esc / ARTE_ESTR * (1.22 if s.tipo == "totem" else 1.0)     # totem com a mesma altura do Coração
 	var base := w2s(s.x + tr, s.y)
 	draw_set_transform(base + Vector2(0, 0.9 * esc * (1 - sy)), 0, Vector2(k * sx, k * sy))
-	draw_texture(_t("estruturas/" + nome), Vector2(-128, -176))
+	draw_texture(_t("estruturas/" + nome), Vector2(-128, -176), Color(1, 1, 1, alfa_de(s, 1.4, 2.6) if s.vivo else 1.0))
 	if fl > 0:
 		# a mesma imagem mais clara que o normal por cima (na cor normal, por cima de si mesma, não mudava nada)
 		draw_texture(_t("estruturas/" + nome), Vector2(-128, -176), Color(2.2, 2.2, 2.2, 0.55 * fl))
@@ -1387,12 +1439,21 @@ func desenha_estr(s: Dictionary) -> void:
 		for i in 3:
 			var q := tv * 7 + i * 2.094
 			draw_circle(w2s(s.x + cos(q) * 0.6, s.y - 2.3 + sin(q) * 0.18), 0.1 * esc, D.COR.eletrico)
+
+## Barra e número da vida de um totem ou Coração. Desenhados depois de todos os corpos, para nada esconder.
+func vida_estr(s: Dictionary) -> void:
+	var f: float = s.hp / s.hpMax
 	if s.vivo:
 		var topo := 2.35 if s.tipo == "totem" else 2.75
-		barra(s.x, s.y - topo, 1.8, f, D.COR.luar if s.lado == 0 else D.COR.ocaso)
+		var cor_v: Color = D.COR.luar if s.lado == 0 else D.COR.ocaso
+		if f < 0.25: cor_v = cor_v.lerp(Color("#ff5a5a"), 0.5 + 0.5 * sin(tv * 9))       # por um fio: a barra pisca em vermelho
+		barra(s.x, s.y - topo, 1.8, f, cor_v)
 		if s.hp < s.hpMax:
 			var onde := w2s(s.x, s.y - topo - 0.45) if s.y - topo - 0.45 > 0.5 else w2s(s.x - 1.6, s.y - topo)
-			escreve(str(ceili(s.hp)), onde, int(0.5 * esc), Color(D.COR.nevoa, 0.8))
+			var vida := str(ceili(s.hp))
+			var meia := fonte.get_string_size(vida, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(int(0.55 * esc) * 1.12)).x / 2 + 0.12 * esc
+			caixa(Rect2(onde - Vector2(meia, 0.3 * esc), Vector2(meia * 2, 0.6 * esc)), Color(0.04, 0.06, 0.07, 0.72), Color(0, 0, 0, 0), 0, roundi(0.2 * esc), false)
+			escreve(vida, onde, int(0.55 * esc), Color.WHITE, false)
 
 func barra(x: float, y: float, larg: float, f: float, cor: Color) -> void:
 	var r := Rect2(w2s(x - larg / 2, y - 0.09), Vector2(larg, 0.18) * esc)
@@ -1458,16 +1519,19 @@ func desenha_unid(u: Dictionary) -> void:
 	# as suas feras andam rumo ao rival: aparecem de costas; as do rival, de frente
 	var tx := _t("feras/" + u.chave + ("_costas" if u.lado == 0 else ("_pisca" if pisca else "")))
 	draw_set_transform_matrix(m)
+	if u.r >= 0.7 and not u.predio: a *= alfa_de(u, 1.7, 2.6)
 	draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, a))
 	if u.flash > 0:
 		draw_texture(tx, Vector2(-128, -160), Color(2, 2, 2, a * 0.6 * u.flash / 0.12))
 	draw_set_transform(Vector2.ZERO)
+	if na_mare:      # a metade da frente do anel passa por cima dos pés: o corpo das feras largas tapava o anel todo
+		var frente := PackedVector2Array()
+		for i in 17: frente.append(pe + Vector2(cos(PI * i / 16.0) * u.r * 1.65, u.r * 0.62 + sin(PI * i / 16.0) * u.r * 0.78) * esc)
+		draw_polyline(frente, Color(D.COR[u.el], 0.7 + 0.3 * sin(tv * 4 + u.id)), maxf(2.5, 0.1 * esc), true)
 	if u.atord > 0:
 		for i in 3:
 			var q := tv * 7 + i * 2.094
 			draw_circle(pe + Vector2(cos(q) * u.r * 0.9, -u.r * 1.9 + sin(q) * u.r * 0.25 + sobe) * esc, 0.09 * esc, D.COR.eletrico)
-	if u.hp < u.hpMax and u.vivo:
-		barra(u.x, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0), maxf(0.7, u.r * 2), u.hp / u.hpMax, cor_lado)
 
 func desenha_morte(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
@@ -1680,6 +1744,8 @@ func desenha_mao(vs: Vector2) -> void:
 				for q3 in pedaco:
 					if absf(q3.y - lvl) < 0.5:
 						xa = minf(xa, q3.x); xb = maxf(xb, q3.x)
+				var gema := clampf(r.size.x * 0.15, 11.0, 26.0) * 2.0      # a linha não risca o número do custo
+				if lvl < r.position.y + gema: xa = maxf(xa, r.position.x + gema)
 				if xb > xa: draw_line(Vector2(xa, lvl), Vector2(xb, lvl), Color("#d9c6ff", 0.9), 2.0)
 		var da_mare: bool = c.el == p.mare.atual
 		if da_mare:   # selo da maré: o elemento da vez anda mais rápido e bate mais forte
@@ -1752,7 +1818,7 @@ func desenha_mao(vs: Vector2) -> void:
 	# primeira partida: enquanto a dica pede para escolher, uma seta pula em cima da primeira carta que dá para pagar
 	if sel < 0 and tela == "partida" and aviso.get("dica", "") == "inicio" and contagem <= 0 and vai <= 0:
 		for i in 4:
-			if ess >= D.carta(p.maos[0].mao[i]).custo:
+			if ess >= D.carta(p.maos[0].mao[i]).custo and not D.carta(p.maos[0].mao[i]).feitico:
 				var pt := Vector2(mao_r[i].get_center().x, mao_r[i].position.y - 6 + 6 * sin(tv * 6))
 				var seta := PackedVector2Array([pt, pt + Vector2(-15, -17), pt + Vector2(-6, -17), pt + Vector2(-6, -32), pt + Vector2(6, -32), pt + Vector2(6, -17), pt + Vector2(15, -17)])
 				draw_colored_polygon(seta, Color("#ffd54f"))
@@ -2440,7 +2506,7 @@ func desenha_fim(vs: Vector2) -> void:
 	var dh := fonte_texto.get_multiline_string_size(conselho, HORIZONTAL_ALIGNMENT_CENTER, pw - 48, 17).y if conselho != "" else 0.0
 	var cumpridas: Array = premio.get("cumpridas", [])
 	var novo: int = premio.get("liberou_i", -1)
-	var top := vs.y * 0.2 - 20
+	var top := 92.0
 	var lim := vs.y - MAO - 8           # o painel para acima da mão
 	var aperto := 0                     # 1: botões lado a lado; 2: missões numa linha só; 3: baú menor
 	var linhas: Array = []
@@ -2462,7 +2528,7 @@ func desenha_fim(vs: Vector2) -> void:
 		for l in linhas: alt += l[1]
 		if top + alt <= lim or aperto >= 3: break
 		aperto += 1
-	if top + alt > lim: top = maxf(92.0, lim - alt)
+	top = maxf(92.0, lerpf(92.0, lim - alt, 0.55))      # no meio do espaço livre: em celular alto os botões descem para perto do polegar
 	fim_alt = alt
 	# ---- entrada: o painel sobe 60 px e cresce de 92% a 100% em volta do centro
 	var painel := Rect2(cx - pw / 2, top, pw, alt)
@@ -2589,9 +2655,9 @@ func cabeca_final() -> Array:
 	if v < 0: return ["Empate!", "Os dois lados terminaram iguais"]
 	match p.fim.motivo:
 		"coracao": return ["Coração derrubado!", ""] if v == 0 else ["Seu Coração caiu!", ""]
-		"tempo": return ["Fim do tempo!", "Vence quem derrubou mais totens"]
-		"folego": return ["Totem decisivo!", "O primeiro totem do último fôlego decide"]
-		"vida": return ["Fim do último fôlego!", "Vence quem tem os totens mais inteiros"]
+		"tempo": return ["Fim do tempo!", "Você derrubou mais totens" if v == 0 else "O rival derrubou mais totens"]
+		"folego": return ["Totem do rival caiu!", "O último fôlego é seu"] if v == 0 else ["Seu totem caiu!", "O último fôlego é do rival"]
+		"vida": return ["Fim do último fôlego!", "Seus totens estão mais inteiros" if v == 0 else "Os totens do rival estão mais inteiros"]
 		"desistiu": return ["Você desistiu", "A partida conta como derrota"]
 	return ["Fim da partida", ""]
 

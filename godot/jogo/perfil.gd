@@ -174,7 +174,7 @@ func encerra(p) -> Dictionary:
 	else:
 		e += 1
 	var base := 40 if venc == 0 else (20 if venc < 0 else 15)
-	if p.fim.motivo == "desistiu": base = 0      # desistir não paga o consolo, senão dava para juntar moedas desistindo
+	if venc == 1 and p.fim.motivo == "desistiu": base = 0      # desistir não paga o consolo, senão dava para juntar moedas desistindo
 	r.moedas = base + 10 * p.pontos()[0]
 	var antes := trofeus
 	trofeus = maxi(0, trofeus + (30 if venc == 0 else (5 if venc < 0 else -20)))
