@@ -2103,6 +2103,74 @@ func cursor_maozinha() -> void:
 		cursor_mao = mao
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if mao else Input.CURSOR_ARROW)
 
+## O vale não para quando ninguém briga: a água ou a lava da fenda corre e, no ar, passam folhas, brasas, vaga-lumes ou neve. Tudo sai do
+## relógio, sem guardar nada, e fica embaixo das feras, para não disputar atenção com a briga.
+var _risco: ImageTexture      # risco de pontas finas, como os que já vêm pintados na água do fundo; feito uma vez
+func risco_tx() -> ImageTexture:
+	if _risco == null:
+		var im := Image.create(128, 12, false, Image.FORMAT_RGBA8)
+		for y in 12:
+			for x in 128:
+				var meia := 5.0 * pow(maxf(0.0, 1.0 - pow(absf((x + 0.5) / 64.0 - 1.0), 1.7)), 0.8)
+				im.set_pixel(x, y, Color(1, 1, 1, clampf(meia - absf(y - 5.5) + 0.5, 0.0, 1.0)))
+		im.generate_mipmaps()
+		_risco = ImageTexture.create_from_image(im)
+	return _risco
+
+const RIO := {"vale": [Color("#8af2fb"), 0.75], "vulcao": [Color("#ffb51f"), 0.32], "pantano": [Color("#c9a2ff"), 0.42], "neve": [Color("#ffffff"), 0.6]}      # [cor do brilho, casas por segundo]
+func desenha_rio(tema: String) -> void:
+	var cor: Color = RIO[tema][0]
+	for i in 12:
+		var h := 0.4 + 0.4 * _acaso(i, 1)      # meia largura do brilho
+		var x := fposmod(22.0 * _acaso(i, 2) + tv * RIO[tema][1] * (0.75 + 0.5 * _acaso(i, 3)), 22.0) - 2.0
+		var al := 0.8
+		for b in D.PONTES:      # some antes de chegar na ponte, que faz parte do fundo
+			if not b.central: al *= clampf((absf(x - b.x) - 1.3 - h) / 0.5, 0.0, 1.0)
+		if al > 0.0: draw_texture_rect(risco_tx(), Rect2(w2s(x - h, 15.45 + 1.05 * fposmod(i * 0.618, 1.0)), Vector2(h * 2.0, 0.11) * esc), false, Color(cor, al))
+	if tema != "vulcao" and tema != "pantano": return
+	for i in 5:      # bolhas que incham, estouram e nascem em outro lugar
+		var q := tv * (0.4 + 0.06 * i) + i * 0.37
+		var t := fposmod(q, 1.0)
+		var c := w2s(4.95 + 8.1 * _acaso(int(q) * 5 + i, 5), 15.6 + 0.8 * _acaso(int(q) * 5 + i, 6))
+		var r: float = (0.1 + 0.07 * _acaso(i, 7)) * esc
+		if t < 0.8:
+			var k := smoothstep(0.0, 0.7, t)
+			disco(c, r * k, r * 0.85 * k, cor.darkened(0.12)); disco(c - Vector2(r, r) * 0.3 * k, r * 0.35 * k, r * 0.3 * k, cor.lightened(0.55))
+		else:
+			var k := (t - 0.8) / 0.2
+			for g in 4: disco(c + Vector2.from_angle(g * 1.57 + 0.6) * r * (0.7 + 1.1 * k), r * 0.22 * (1.0 - k), r * 0.22 * (1.0 - k), cor)
+
+## Um ponto no ar: a peça 'qual' de impacto.png, com r casas de raio.
+func ponto_ar(x: float, y: float, r: float, qual: String, cor: Color) -> void:
+	draw_texture_rect_region(IMP_TX, Rect2(w2s(x - r, y - r), Vector2(r, r) * 2.0 * esc), IMP[qual], cor)
+
+func desenha_ar(tema: String) -> void:
+	match tema:
+		"vale":
+			for i in 6:      # folhas que o vento leva
+				var q := tv * (0.05 + 0.01 * (i % 3)) + i * 0.37
+				var t := fposmod(q, 1.0)
+				draw_set_transform(w2s(20.0 * _acaso(int(q) * 6 + i, 8) - 5.0 * t + 1.2 * sin(tv * 0.9 + i * 2.0), 30.0 * t + 1.0), tv * (0.7 + 0.2 * (i % 3)) + i, Vector2(1.0, 0.3 + 0.5 * absf(sin(tv * 1.6 + i))))
+				var r := 0.17 * esc
+				draw_texture_rect_region(IMP_TX, Rect2(-r, -r, r * 2.0, r * 2.0), IMP.folha, Color(1, 1, 1, 0.75 * sin(PI * t)))
+			draw_set_transform(Vector2.ZERO)
+		"vulcao":
+			for i in 12:      # brasas subindo da lava
+				var q := tv * (0.11 + 0.02 * (i % 4)) + i * 0.27
+				var t := fposmod(q, 1.0)
+				ponto_ar(18.0 * _acaso(int(q) * 12 + i, 9) + 0.5 * sin(tv * 1.6 + i * 2.3), 16.0 + (6.0 if i % 3 == 0 else 0.0) - 13.0 * t, 0.12 + 0.03 * (i % 3), "brasa", Color(1, 1, 1, sin(PI * t) * (0.6 + 0.3 * sin(tv * 13.0 + i * 5))))
+		"pantano":
+			for i in 9:      # vaga-lumes
+				var x := 18.0 * _acaso(i, 10) + 1.3 * sin(tv * (0.35 + 0.05 * (i % 5)) + i * 2.1)
+				var y := 2.0 + 28.0 * _acaso(i, 11) + 0.9 * sin(tv * (0.5 + 0.07 * (i % 4)) + i)
+				var br := pow(0.5 + 0.5 * sin(tv * (1.1 + 0.2 * (i % 3)) + i * 1.9), 2.0)
+				ponto_ar(x, y, 0.55, "brilho", Color(0.72, 1.0, 0.45, 0.45 * br)); ponto_ar(x, y, 0.16, "brilho", Color(0.97, 1.0, 0.85, br))
+		"neve":
+			for i in 18:      # flocos
+				var q := tv * (0.06 + 0.015 * (i % 4)) + i * 0.618
+				var t := fposmod(q, 1.0)
+				ponto_ar(21.0 * _acaso(int(q) * 18 + i, 12) - 3.0 * t + 0.5 * sin(tv * 0.8 + i), 32.0 * t, 0.15 + 0.05 * (i % 3), "brilho", Color(1, 1, 1, minf(1.0, 4.0 * sin(PI * t))))
+
 func desenha_vale() -> void:
 	var tema: String = p.rival.tema if p.rival != null else "vale"
 	var fundo := _t("fundos/" + tema)
@@ -2211,74 +2279,6 @@ func desenha_vale() -> void:
 		var al := clampf(q.t / 0.3, 0, 1)
 		escreve(q.s, w2s(q.x, q.y), int(q.tam * esc * 0.9), Color(q.cor, al))
 	desenha_mira()
-
-## O vale não para quando ninguém briga: a água ou a lava da fenda corre e, no ar, passam folhas, brasas, vaga-lumes ou neve. Tudo sai do
-## relógio, sem guardar nada, e fica embaixo das feras, para não disputar atenção com a briga.
-var _risco: ImageTexture      # risco de pontas finas, como os que já vêm pintados na água do fundo; feito uma vez
-func risco_tx() -> ImageTexture:
-	if _risco == null:
-		var im := Image.create(128, 12, false, Image.FORMAT_RGBA8)
-		for y in 12:
-			for x in 128:
-				var meia := 5.0 * pow(maxf(0.0, 1.0 - pow(absf((x + 0.5) / 64.0 - 1.0), 1.7)), 0.8)
-				im.set_pixel(x, y, Color(1, 1, 1, clampf(meia - absf(y - 5.5) + 0.5, 0.0, 1.0)))
-		im.generate_mipmaps()
-		_risco = ImageTexture.create_from_image(im)
-	return _risco
-
-const RIO := {"vale": [Color("#8af2fb"), 0.75], "vulcao": [Color("#ffb51f"), 0.32], "pantano": [Color("#c9a2ff"), 0.42], "neve": [Color("#ffffff"), 0.6]}      # [cor do brilho, casas por segundo]
-func desenha_rio(tema: String) -> void:
-	var cor: Color = RIO[tema][0]
-	for i in 12:
-		var h := 0.4 + 0.4 * _acaso(i, 1)      # meia largura do brilho
-		var x := fposmod(22.0 * _acaso(i, 2) + tv * RIO[tema][1] * (0.75 + 0.5 * _acaso(i, 3)), 22.0) - 2.0
-		var al := 0.8
-		for b in D.PONTES:      # some antes de chegar na ponte, que faz parte do fundo
-			if not b.central: al *= clampf((absf(x - b.x) - 1.3 - h) / 0.5, 0.0, 1.0)
-		if al > 0.0: draw_texture_rect(risco_tx(), Rect2(w2s(x - h, 15.45 + 1.05 * fposmod(i * 0.618, 1.0)), Vector2(h * 2.0, 0.11) * esc), false, Color(cor, al))
-	if tema != "vulcao" and tema != "pantano": return
-	for i in 5:      # bolhas que incham, estouram e nascem em outro lugar
-		var q := tv * (0.4 + 0.06 * i) + i * 0.37
-		var t := fposmod(q, 1.0)
-		var c := w2s(4.95 + 8.1 * _acaso(int(q) * 5 + i, 5), 15.6 + 0.8 * _acaso(int(q) * 5 + i, 6))
-		var r: float = (0.1 + 0.07 * _acaso(i, 7)) * esc
-		if t < 0.8:
-			var k := smoothstep(0.0, 0.7, t)
-			disco(c, r * k, r * 0.85 * k, cor.darkened(0.12)); disco(c - Vector2(r, r) * 0.3 * k, r * 0.35 * k, r * 0.3 * k, cor.lightened(0.55))
-		else:
-			var k := (t - 0.8) / 0.2
-			for g in 4: disco(c + Vector2.from_angle(g * 1.57 + 0.6) * r * (0.7 + 1.1 * k), r * 0.22 * (1.0 - k), r * 0.22 * (1.0 - k), cor)
-
-## Um ponto no ar: a peça 'qual' de impacto.png, com r casas de raio.
-func ponto_ar(x: float, y: float, r: float, qual: String, cor: Color) -> void:
-	draw_texture_rect_region(IMP_TX, Rect2(w2s(x - r, y - r), Vector2(r, r) * 2.0 * esc), IMP[qual], cor)
-
-func desenha_ar(tema: String) -> void:
-	match tema:
-		"vale":
-			for i in 6:      # folhas que o vento leva
-				var q := tv * (0.05 + 0.01 * (i % 3)) + i * 0.37
-				var t := fposmod(q, 1.0)
-				draw_set_transform(w2s(20.0 * _acaso(int(q) * 6 + i, 8) - 5.0 * t + 1.2 * sin(tv * 0.9 + i * 2.0), 30.0 * t + 1.0), tv * (0.7 + 0.2 * (i % 3)) + i, Vector2(1.0, 0.3 + 0.5 * absf(sin(tv * 1.6 + i))))
-				var r := 0.17 * esc
-				draw_texture_rect_region(IMP_TX, Rect2(-r, -r, r * 2.0, r * 2.0), IMP.folha, Color(1, 1, 1, 0.75 * sin(PI * t)))
-			draw_set_transform(Vector2.ZERO)
-		"vulcao":
-			for i in 12:      # brasas subindo da lava
-				var q := tv * (0.11 + 0.02 * (i % 4)) + i * 0.27
-				var t := fposmod(q, 1.0)
-				ponto_ar(18.0 * _acaso(int(q) * 12 + i, 9) + 0.5 * sin(tv * 1.6 + i * 2.3), 16.0 + (6.0 if i % 3 == 0 else 0.0) - 13.0 * t, 0.12 + 0.03 * (i % 3), "brasa", Color(1, 1, 1, sin(PI * t) * (0.6 + 0.3 * sin(tv * 13.0 + i * 5))))
-		"pantano":
-			for i in 9:      # vaga-lumes
-				var x := 18.0 * _acaso(i, 10) + 1.3 * sin(tv * (0.35 + 0.05 * (i % 5)) + i * 2.1)
-				var y := 2.0 + 28.0 * _acaso(i, 11) + 0.9 * sin(tv * (0.5 + 0.07 * (i % 4)) + i)
-				var br := pow(0.5 + 0.5 * sin(tv * (1.1 + 0.2 * (i % 3)) + i * 1.9), 2.0)
-				ponto_ar(x, y, 0.55, "brilho", Color(0.72, 1.0, 0.45, 0.45 * br)); ponto_ar(x, y, 0.16, "brilho", Color(0.97, 1.0, 0.85, br))
-		"neve":
-			for i in 18:      # flocos
-				var q := tv * (0.06 + 0.015 * (i % 4)) + i * 0.618
-				var t := fposmod(q, 1.0)
-				ponto_ar(21.0 * _acaso(int(q) * 18 + i, 12) - 3.0 * t + 0.5 * sin(tv * 0.8 + i), 32.0 * t, 0.15 + 0.05 * (i % 3), "brilho", Color(1, 1, 1, minf(1.0, 4.0 * sin(PI * t))))
 
 ## Luz que entra pelas bordas do retângulo e some em 'g' pixels para dentro, sem emenda.
 func luz_borda(r: Rect2, g: float, cor: Color) -> void:
