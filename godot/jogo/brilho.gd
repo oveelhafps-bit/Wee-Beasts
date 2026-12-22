@@ -72,6 +72,7 @@ func _draw() -> void:
 		if s.vivo and s.hp < s.hpMax * 0.3: _luz(_onde(s.x, s.y - 0.9), 2.3 * e, Color(1.0, 0.45, 0.12), 0.5 * (0.75 + 0.25 * sin(tv * 9.0 + s.id)))
 	# as feras especiais têm luz no corpo (jogo/aura.gd)
 	for u in p.unid:
+		if j.leveza.nivel == 2: break
 		if not j.AURA.LUZ.has(u.chave) or not u.vivo or u.nasce > 0: continue
 		var l: Array = j.AURA.LUZ[u.chave]
 		var o: Vector2 = j.vis(u)
@@ -110,7 +111,7 @@ func _draw() -> void:
 		if f <= 0.0: continue
 		_luz(_onde(q.x, q.y), maxf(q.r * 3.4, 0.22) * e, q.cor, f * clampf(q.t / q.max * 1.8, 0.0, 1.0))
 		n += 1
-		if n >= 60: break
+		if n >= [60, 24, 0][j.leveza.nivel]: break
 
 func _efeito(q: Dictionary, e: float) -> void:
 	var k: float = 1.0 - q.t / q.max

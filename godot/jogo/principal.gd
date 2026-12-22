@@ -300,6 +300,7 @@ func acerta_pagina(delta: float) -> void:
 		_quadros = -1
 
 func _process(delta: float) -> void:
+	if tela == "partida" and p != null and p.fim == null and not pausa and contagem <= 0: leveza.mede(delta)
 	delta = minf(delta, 0.1)
 	tv += delta
 	if _quadros >= 0: acerta_pagina(delta)
@@ -1011,6 +1012,7 @@ func imp_lugar(a: Dictionary, larg: float, cima := 0.0, corpos := false) -> Vect
 	return melhor
 
 const AURA := preload("res://jogo/aura.gd")
+var leveza := preload("res://jogo/leveza.gd").new()      # corta enfeites sozinha quando o aparelho não dá conta
 const IMP_MAX := 260                 # pedaços na tela ao mesmo tempo
 ## Como cada pedaço se mexe: [peso em casas/s² (negativo sobe), freio por segundo, pulo ao nascer, vida, tamanho, giro]
 const IMP_JEITO := {"chama": [-4.0, 7.0, 1.6, 0.38, 0.2, 0.0], "brasa": [-3.6, 3.6, 2.2, 0.8, 0.13, 0.0], "gota": [15.0, 0.6, 3.6, 0.6, 0.15, 0.0],

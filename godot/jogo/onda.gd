@@ -40,7 +40,7 @@ func _ready() -> void:
 	material = m
 
 func solta(x: float, y: float, forca: float, alcance: float) -> void:
-	if celular and forca < 12.0: return
+	if j.leveza.nivel == 2 or ((celular or j.leveza.nivel == 1) and forca < 12.0): return
 	if ondas.size() >= 4: ondas.pop_front()
 	ondas.append({"x": x, "y": y, "forca": forca, "alcance": alcance, "t": 0.0})
 

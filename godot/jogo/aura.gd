@@ -29,8 +29,8 @@ const LUZ := {"fornalha": [Color(1.0, 0.5, 0.15), 1.7, 0.36, 1.0, 3.0], "zunivol
 
 ## Com o vale cheio (mais de 16 feras) sai pela metade; a briga vem antes do enfeite.
 static func solta(j, u: Dictionary, dt: float) -> void:
-	if not JEITO.has(u.chave) or not u.vivo or u.nasce > 0: return
-	var cheio := 0.5 if j.p.unid.size() > 16 else 1.0
+	if j.leveza.nivel == 2 or not JEITO.has(u.chave) or not u.vivo or u.nasce > 0: return
+	var cheio := 0.5 if j.p.unid.size() > 16 or j.leveza.nivel == 1 else 1.0
 	var o: Vector2 = j.vis(u)
 	var anda: bool = u.tMov >= 0 and j.p.t - u.tMov < 0.1
 	for q in JEITO[u.chave]:
@@ -65,7 +65,7 @@ static func ferido(j, s: Dictionary, dt: float) -> void:
 const RASTRO := {"fogo": [["brasa", 16.0, 0.12, -1.0, 2.0, BRASA, 0.5], ["fumo", 7.0, 0.2, -0.6, 2.0, Color(0.45, 0.4, 0.42, 0.55), 0.0]], "agua": [["gota", 13.0, 0.1, 5.0, 1.0, Color.WHITE, 0.2]],
 	"planta": [["bolha", 14.0, 0.09, 0.4, 2.0, ESPORO, 0.4]], "eletrico": [["raio", 11.0, 0.14, 0.0, 4.0, Color.WHITE, 0.0]], "": [["bolha", 12.0, 0.085, 0.0, 2.0, Color.WHITE, 0.5]]}
 static func rastro(j, q: Dictionary, dt: float) -> void:
-	if not RASTRO.has(q.el) or j.parts.size() > 180: return
+	if j.leveza.nivel == 2 or not RASTRO.has(q.el) or j.parts.size() > (180 if j.leveza.nivel == 0 else 60): return
 	for r in RASTRO[q.el]:
 		if randf() >= dt * r[1]: continue
 		var o: Vector2 = j.vis(q)
