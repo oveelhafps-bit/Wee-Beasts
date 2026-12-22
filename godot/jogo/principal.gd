@@ -740,6 +740,9 @@ func imp_disparo(u: Dictionary) -> void:
 	var y: float = u.y + d.y * u.r * 0.8 - h
 	imp_fx("boca", x, y, 0.45 + u.r * 0.3, 0.75 + u.r * 0.6, 0.12, (D.COR[u.el] as Color).lightened(0.45), d.angle())
 	if u.area > 0: imp_solta("fumo", x, y, INF, 2, 2.6, d, Color(1, 1, 1, 0.6), 0.6)
+	if u.area > 0 and u.el == "fogo":      # Fornalha e Cinzalada cospem fogo de verdade
+		imp_folha("fogo", x, y, 0.8 + u.r, 0.3)
+		imp_solta("brasa", x, y, INF, 5, 5.5, d)
 	if not u.predio: imp_empurra(u.id, -d * 0.11)
 
 ## Tiro que chegou num alvo só: o pedaço do elemento dele no corpo de quem apanhou.
@@ -998,6 +1001,7 @@ func imp_lugar(a: Dictionary, larg: float, cima := 0.0, corpos := false) -> Vect
 		if tapa <= 0.0: break
 	return melhor
 
+const AURA := preload("res://jogo/aura.gd")
 const IMP_MAX := 260                 # pedaços na tela ao mesmo tempo
 ## Como cada pedaço se mexe: [peso em casas/s² (negativo sobe), freio por segundo, pulo ao nascer, vida, tamanho, giro]
 const IMP_JEITO := {"chama": [-4.0, 7.0, 1.6, 0.38, 0.2, 0.0], "brasa": [-3.6, 3.6, 2.2, 0.8, 0.13, 0.0], "gota": [15.0, 0.6, 3.6, 0.6, 0.15, 0.0],
@@ -1299,6 +1303,7 @@ func efeitos(dt: float) -> void:
 		if not baloes[k].is_empty() and baloes[k].t <= 0: baloes[k] = {}
 	if tela == "partida" and p != null and not pausa and contagem <= 0:
 		for u in p.unid:
+			AURA.solta(self, u, dt)      # o efeito próprio das feras especiais
 			if not u.voa and not u.predio and u.tMov >= 0 and p.t - u.tMov < 0.1 and randf() < dt * (5.0 if u.r >= 0.7 else 2.2):
 				parts.append({"x": u.x - u.dx * 0.2, "y": u.y + u.r * 0.7, "vx": -u.dx * 0.4, "vy": -0.25, "t": 0.4, "max": 0.4, "cor": Color(imp_terra(0), 0.6), "r": 0.1 + u.r * 0.17,
 					"f": "fumo", "g": randf() * TAU, "gi": 0.0, "p": 0.0, "at": 0.0, "ch": INF})
@@ -2676,6 +2681,9 @@ func desenha_parte(q: Dictionary, al: float) -> void:
 			draw_set_transform(c)
 		"mais":
 			qual = "mais"
+			draw_set_transform(c)
+		"bolha":      # esporo, floco ou bolha: um ponto de luz macio (a bola desenhada na hora, deste tamanho, ficava quadrada)
+			qual = "brilho"; r *= 2.0; cor = Color(q.cor, al)
 			draw_set_transform(c)
 		_:
 			draw_set_transform(Vector2.ZERO)

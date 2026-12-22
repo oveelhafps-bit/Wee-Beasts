@@ -68,6 +68,12 @@ func _draw() -> void:
 		var h := 1.9 if s.tipo == "coracao" else 1.7
 		_luz(_onde(s.x, s.y - h), (2.3 if s.tipo == "coracao" else 1.0) * e, cor_s, calmo * (0.16 + 0.05 * sin(tv * 2.0 + s.id)))
 	_luz(_onde(j.cristal.x, j.cristal.y), 1.7 * e, D.COR[p.mare.atual], calmo * (0.24 + 0.07 * sin(tv * 2.4)))
+	# as feras especiais têm luz no corpo (jogo/aura.gd)
+	for u in p.unid:
+		if not j.AURA.LUZ.has(u.chave) or not u.vivo or u.nasce > 0: continue
+		var l: Array = j.AURA.LUZ[u.chave]
+		var o: Vector2 = j.vis(u)
+		_luz(_onde(o.x, o.y - j.imp_meio(u) * l[3]), l[1] * 1.35 * e, l[0], l[2] * 1.7 * (0.8 + 0.2 * sin(tv * l[4] + u.id)))
 	# feitiço a caminho: a luz junta no lugar onde ele vai cair
 	for f in p.feit:
 		var cf := D.carta(f.chave)
@@ -98,8 +104,9 @@ func _draw() -> void:
 	var n := 0
 	for i in range(j.parts.size() - 1, -1, -1):
 		var q: Dictionary = j.parts[i]
-		if not q.f in ["chama", "raio"]: continue
-		_luz(_onde(q.x, q.y), maxf(q.r * 3.4, 0.22) * e, q.cor, 0.42 * clampf(q.t / q.max * 1.8, 0.0, 1.0))
+		var f: float = 0.42 if q.f in ["chama", "raio"] else q.get("luz", 0.0)
+		if f <= 0.0: continue
+		_luz(_onde(q.x, q.y), maxf(q.r * 3.4, 0.22) * e, q.cor, f * clampf(q.t / q.max * 1.8, 0.0, 1.0))
 		n += 1
 		if n >= 60: break
 
