@@ -123,12 +123,6 @@ func comeca() -> void:
 	tela = "partida"
 	premio = {}; bau = {}; ultimo_tic = 99; voos.clear(); alerta_totem.clear(); ult_apanhou.clear()
 	dicas = {}
-	aquece = ["efeitos/jato", "efeitos/onda", "efeitos/raio", "efeitos/raiz", "arena/ponte_raizes"]
-	for q in ["totem0_rachado_costas", "totem0_caido", "totem1_rachado", "totem1_caido", "coracao0_rachado", "coracao1_rachado"]: aquece.append("estruturas/" + tema_estr() + q)
-	for b in p.baralhos:
-		for k in b:
-			for q in [k, D.carta(k).gera, D.carta(k).divide]:
-				if q != "" and not D.carta(q).feitico: aquece.append(q)
 	contagem = 3.0; vai = 0.0; baloes = [{}, {}]; menu_reacao = false; reacao_cd = 0.0
 	prepara_imagens()
 	som.toca("tic")
@@ -146,7 +140,7 @@ func prepara_imagens() -> void:
 	for lado in 2:
 		for k: String in p.baralhos[lado]:
 			var c := D.carta(k)
-			if lado == 0: l.append("cartas/" + k)
+			l.append("cartas/" + k)      # as do rival aparecem na miniatura da última jogada
 			if PECA_DE.has(k): l.append("efeitos/" + PECA_DE[k])
 			if c.feitico: continue
 			for f: String in [k, c.divide, c.gera]:
@@ -167,12 +161,6 @@ func _process(delta: float) -> void:
 	esc = minf(vs.x / D.W, alto / D.H)
 	ori = Vector2((vs.x - D.W * esc) / 2, TOPO + (alto - D.H * esc) / 2)
 	if tela == "partida" and not pausa and p != null:
-		if not aquece.is_empty():      # as imagens da partida entram na memória durante a contagem, uma peça por quadro
-			var q: String = aquece.pop_back()
-			if "/" in q: _t(q)
-			else:
-				for v in ["", "_costas", "_pisca"]: _t("feras/" + q + v)
-				escala_fera(q, 0.5)
 		if contagem > 0:
 			if not aquecer.is_empty() and contagem < 2.75: _t(aquecer.pop_back())
 			var antes := ceili(contagem)
@@ -182,9 +170,12 @@ func _process(delta: float) -> void:
 			elif ceili(contagem) != antes: som.toca("tic")
 		else: acum += delta
 		while acum >= D.PASSO and p.fim == null:
+			for o in p.unid: o.ix = o.x; o.iy = o.y
+			for o in p.projs: o.ix = o.x; o.iy = o.y
 			p.passo(D.PASSO)
 			acum -= D.PASSO
 			le_eventos()
+		quadro = clampf(acum / D.PASSO, 0.0, 1.0) if p.fim == null else 1.0
 		if p.fim != null:
 			if premio.is_empty():
 				# acabou: paga já (fechar o jogo agora não apaga o resultado) e segura o vale um instante
@@ -228,6 +219,12 @@ func _notification(what: int) -> void:
 		elif tela == "fim":
 			if tv - fim_t0 > 0.6: vai_menu()     # a mesma folga dos botões do painel
 		elif tela == "baralho" or tela == "guia" or tela == "ligas": vai_menu()
+
+## A partida anda 30 passos por segundo; a tela, 60 ou mais. Cada fera e cada tiro é desenhado entre onde estava antes do
+## último passo e onde está agora, para andar liso em vez de pular de passo em passo (só na tela: a partida não muda).
+var quadro := 1.0             # quanto do próximo passo já passou (0 a 1)
+func vis(o: Dictionary) -> Vector2:
+	return Vector2(lerpf(o.get("ix", o.x), o.x, quadro), lerpf(o.get("iy", o.y), o.y, quadro))
 
 func w2s(x: float, y: float) -> Vector2:
 	return ori + Vector2(x, y) * esc
@@ -653,7 +650,6 @@ func proxima_partida() -> void:
 
 var novo_rival_t := -9.0      # quando o lobby abriu no rival recém-liberado (selo "NOVO RIVAL!")
 var novo_rival_i := -1        # qual rival ganha o selo
-var aquece: Array = []       # imagens da partida que faltam carregar (durante a contagem)
 var final_t := 0.0            # o que falta do final (o vale parado mostrando o Coração cair) antes do painel
 func vai_menu() -> void:
 	if not bau.is_empty() and bau.fase == "fechado": som.toca("moeda")    # saiu sem abrir: as moedas já entraram
@@ -861,7 +857,8 @@ func desenha_mira() -> void:
 		var ruim: bool = D.FORTE[u.el] == el
 		if not bom and not ruim:
 			continue
-		var c := w2s(u.x, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0) - 0.55 + sin(tv * 5) * 0.06)
+		var oc := vis(u)
+		var c := w2s(oc.x, oc.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0) - 0.55 + sin(tv * 5) * 0.06)
 		var ts := 0.34 * esc
 		var d := -1.0 if bom else 1.0
 		var tri := PackedVector2Array([c + Vector2(0, d * ts), c + Vector2(ts, -d * ts * 0.6), c + Vector2(-ts, -d * ts * 0.6)])
@@ -1389,7 +1386,8 @@ func desenha_vale() -> void:
 	# as barras de vida das feras por cima de todos os corpos: um totem ou uma fera grande não esconde a barra de quem está atrás
 	for u in p.unid:
 		if u.vivo and u.hp < u.hpMax:
-			barra(u.x, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0), maxf(0.7, u.r * 2), u.hp / u.hpMax, D.COR.luar if u.lado == 0 else D.COR.ocaso)
+			var ob := vis(u)
+			barra(ob.x, ob.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0), maxf(0.7, u.r * 2), u.hp / u.hpMax, D.COR.luar if u.lado == 0 else D.COR.ocaso)
 	for s in p.estr:
 		if s.vivo: vida_estr(s)
 	for q in parts:
@@ -1470,25 +1468,26 @@ func desenha_tiros() -> void:
 	var tam := 1.2 * esc
 	for q in p.projs:
 		var cor := cor_el(q.el, q.lado)
+		var oq := vis(q)
 		var tot := Vector2(q.ax - q.x0, q.ay - q.y0).length()
-		var falta := Vector2(q.ax - q.x, q.ay - q.y).length()
+		var falta := Vector2(q.ax - oq.x, q.ay - oq.y).length()
 		var fr := clampf(1.0 - falta / tot, 0, 1) if tot > 0.01 else 1.0
 		var he: float = 0.7 if q.alvo != null and q.alvo.voa else 0.3
 		var arco: float = minf(tot * 0.3, 1.5) if q.area > 0 else 0.0
-		var d := Vector2(q.ax - q.x, q.ay - q.y) / falta if falta > 0.001 else Vector2(0, -1.0 if q.lado == 0 else 1.0)
-		var andou := Vector2(q.x - q.x0, q.y - q.y0).length()
-		var pos := w2s(q.x, q.y - _altura_tiro(q, he, arco, fr))
+		var d := Vector2(q.ax - oq.x, q.ay - oq.y) / falta if falta > 0.001 else Vector2(0, -1.0 if q.lado == 0 else 1.0)
+		var andou := Vector2(oq.x - q.x0, oq.y - q.y0).length()
+		var pos := w2s(oq.x, oq.y - _altura_tiro(q, he, arco, fr))
 		# direção na tela: o andar no chão mais a subida (ou descida) do arco
 		var sobe: float = he - q.e0 + arco * 4.0 * (1.0 - 2.0 * fr)
 		var dir := (d * maxf(tot, 0.01) - Vector2(0, sobe)).normalized()
 		var n := Vector2(-dir.y, dir.x)
 		if arco > 0:
-			elipse(w2s(q.x, q.y + 0.25), 0.2 * esc, 0.08 * esc, Color(0, 0, 0, 0.25))
+			elipse(w2s(oq.x, oq.y + 0.25), 0.2 * esc, 0.08 * esc, Color(0, 0, 0, 0.25))
 		for i in range(1, 4):
 			var atras := i * 0.22
 			if atras > andou: break
 			var fi := maxf(0.0, fr - atras / maxf(tot, 0.01))
-			bola(w2s(q.x - d.x * atras, q.y - d.y * atras - _altura_tiro(q, he, arco, fi)), (0.15 - 0.03 * i) * tam, Color(cor, 0.42 - 0.1 * i))
+			bola(w2s(oq.x - d.x * atras, oq.y - d.y * atras - _altura_tiro(q, he, arco, fi)), (0.15 - 0.03 * i) * tam, Color(cor, 0.42 - 0.1 * i))
 		bola(pos, 0.34 * tam, Color(cor, 0.22))
 		var aro := Color(0.03, 0.06, 0.05, 0.7)      # aro escuro: o tiro não some no meio da grama
 		match q.el:
@@ -1689,7 +1688,8 @@ func desenha_unid(u: Dictionary) -> void:
 			var amp := 0.3 * sin(pp * PI) * (1 - pp)
 			sx = 1 + amp; sy = 1 - amp
 	var cor_lado: Color = D.COR.luar if u.lado == 0 else D.COR.ocaso
-	var pe := w2s(u.x, u.y)
+	var onde := vis(u)
+	var pe := w2s(onde.x, onde.y)
 	var ch: float = u.r * 0.62 if u.voa else maxf(u.r * 0.62, pe_fera(u.chave, u.r, u.predio) - u.r * 0.55)     # onde os pés do desenho tocam o chão
 	elipse(pe + Vector2(0.06, ch + u.r * 0.08) * esc, u.r * (0.9 if u.voa else 1.3) * esc, u.r * (0.36 if u.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * a))
 	# fera do elemento da maré (anda e bate mais): um anel pulsando da cor do elemento, por fora do pé
