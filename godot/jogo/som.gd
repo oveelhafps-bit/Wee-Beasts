@@ -137,6 +137,13 @@ func _monta_sons() -> void:
 	_faz("derrota", func(b):
 		var fs := [392.0, 330.0, 262.0, 196.0]
 		for i in 4: _nota(b, fs[i], 0.35, "triangle", 0.1, 0, i * 0.16))
+	# sons da briga: fera caindo (pequena e grande), estouro de tiro em área, golpe pesado, acerto forte e tiro dos totens
+	_faz("morte", func(b): _sopro(b, 0.14, 0.09, 1100); _nota(b, 520 + rng.randf() * 80, 0.13, "triangle", 0.05, 200), 3)
+	_faz("morte_grande", func(b): _sopro(b, 0.3, 0.15, 420); _nota(b, 150, 0.32, "sine", 0.14, 48))
+	_faz("estalo", func(b): _sopro(b, 0.1, 0.07, 900); _nota(b, 260, 0.09, "sine", 0.05, 110), 3)
+	_faz("golpe_grande", func(b): _nota(b, 95, 0.12, "sine", 0.13, 45); _sopro(b, 0.08, 0.08, 700))
+	_faz("forte", func(b): _nota(b, 1175, 0.07, "triangle", 0.035, 1568))
+	_faz("tiro_totem", func(b): _nota(b, 880, 0.08, "triangle", 0.03, 520))
 
 ## Música: o mesmo laço curto do protótipo, em ré menor; mais rápido e com chimbal na maré alta.
 func _monta_musica(rapida: bool) -> AudioStreamWAV:
@@ -174,13 +181,16 @@ func _monta_musica(rapida: bool) -> AudioStreamWAV:
 	return _wav(b, true)
 
 # ---------- uso ----------
+## Sons que se repetem muito numa briga grande esperam um pouco (ms) antes de tocar de novo, para não tomarem os 10 tocadores.
+const ESPERA := {"golpe": 70, "golpe_grande": 70, "morte": 60, "estalo": 60, "forte": 60, "tiro_totem": 60}
+var ult_toque := {}          # nome -> quando tocou pela última vez
 func toca(nome: String, el := "") -> void:
 	if audio == 0:
 		return
-	if nome == "golpe":
+	if ESPERA.has(nome):
 		var agora := Time.get_ticks_msec()
-		if agora - ult_golpe < 70: return
-		ult_golpe = agora
+		if agora - int(ult_toque.get(nome, -100000)) < int(ESPERA[nome]): return
+		ult_toque[nome] = agora
 	if nome == "chama" or nome == "mare":
 		nome += "_" + (el if TOM_EL.has(el) else "agua")
 	if not sons.has(nome):

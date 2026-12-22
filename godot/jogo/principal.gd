@@ -188,6 +188,7 @@ func s2w(v: Vector2) -> Vector2:
 	return (v - ori) / esc
 
 # ---------- o que a partida conta, virando imagem ----------
+var cristal := Vector2(9, 16)        # onde está o cristal da maré no vale (desliza para o lado quando a ponte sobe)
 func le_eventos() -> void:
 	for e in p.eventos:
 		som_do_evento(e)
@@ -197,7 +198,12 @@ func le_eventos() -> void:
 				if a.estr:
 					dano_acum[a.id] = dano_acum.get(a.id, 0.0) + e.valor
 					if dano_cd.get(a.id, 0.0) <= 0:
-						texto(a.x + randf_range(-0.5, 0.5), a.y - 3.1, "-" + str(roundi(dano_acum[a.id])), Color.WHITE, 0.55)
+						# logo depois da ponta direita da barra (ela vai de x − 0,9 a x + 0,9), longe do número de vida:
+						# dourado quando o rival apanha, vermelho claro quando é o seu
+						var topo := 2.35 if a.tipo == "totem" else 2.75
+						var num := "-" + str(roundi(dano_acum[a.id]))
+						var meia := fonte.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(int(0.6 * esc * 0.9) * 1.12)).x / esc / 2
+						texto(a.x + 1.05 + meia, a.y - topo, num, Color("#ffd54f") if a.lado == 1 else Color("#ff8a80"), 0.6)
 						dano_acum[a.id] = 0.0; dano_cd[a.id] = 0.5
 				elif e.ox != null and not a.predio:
 					var d := Vector2(a.x - e.ox, a.y - e.oy).normalized()
@@ -219,6 +225,17 @@ func le_eventos() -> void:
 				faisca(a.x, a.y, cor, 30, 4.2); faisca(a.x, a.y, Color("#93a195"), 18, 3); fumo(a.x, a.y, 16)
 				anel(a.x, a.y, 0.5, 4.2, cor, 0.7); treme(0.9)
 				fx.append({"tipo": "onda", "x": a.x, "y": a.y, "t": 0.8, "max": 0.8})
+				# a peça rachada desaba no lugar (afunda, tomba e some sobre o entulho) em vez de sumir de um quadro para o outro;
+				# o y um tico maior faz ela ser desenhada por cima do entulho
+				var rachado: String = a.tipo + str(a.lado) + "_rachado" + ("_costas" if a.tipo == "totem" and a.lado == 0 else "")
+				fx.append({"tipo": "desaba", "nome": rachado, "totem": a.tipo == "totem", "x": a.x, "y": a.y + 0.01, "id": a.id, "t": 0.5, "max": 0.5})
+				faisca(a.x, a.y - 1.2, Color("#93a195"), 12, 3.5)
+				if a.tipo == "coracao":
+					# o Coração se parte: estilhaços de cristal, anel branco, tremor forte e um clarão no vale
+					faisca(a.x, a.y - 1.2, cor, 40, 6.0, "lasca")
+					anel(a.x, a.y, 0.5, 7.5, Color.WHITE, 1.0)
+					treme(1.0)
+					fx.append({"tipo": "clarao", "t": 0.35, "max": 0.35})
 				if p.fim == null and a.tipo == "totem":
 					if a.lado == 1: avisa("Totem do rival caiu", "Agora você pode chamar feras naquele flanco", 3.2)
 					else: avisa("Você perdeu um totem", "O rival ganhou espaço no seu flanco", 3.2)
@@ -235,18 +252,23 @@ func le_eventos() -> void:
 			"corte":
 				var u: Dictionary = e.de
 				var a: Dictionary = e.alvo
-				fx.append({"tipo": "corte", "x": a.x, "y": a.y, "ux": u.dx, "uy": u.dy, "cor": D.COR[u.el], "gr": u.r >= 0.7, "t": 0.22, "max": 0.22})
-				faisca(a.x, a.y - a.r * 0.4, D.COR[u.el], 3, 1.2)
+				var ay: float = a.y - (0.7 if a.voa else 0.0)       # quem voa é desenhado 0,7 casa acima do chão
+				fx.append({"tipo": "corte", "x": a.x, "y": ay, "ux": u.dx, "uy": u.dy, "cor": D.COR[u.el], "gr": u.r >= 0.7, "t": 0.22, "max": 0.22})
+				faisca(a.x, ay - a.r * 0.4, D.COR[u.el], 3, 1.2)
 				if u.r >= 0.7:
 					anel(a.x, a.y, 0.2, 1.3, Color("#d9d2b0"), 0.3); treme(0.14); fumo(a.x, a.y + 0.3, 3)
 			"tiro":
 				var u: Dictionary = e.de
-				anel(u.x, u.y, 0.1, 0.6, D.COR[u.el], 0.16)
+				anel(u.x, u.y - (0.7 if u.voa else 0.0), 0.1, 0.6, D.COR[u.el], 0.16)
+			"tiro_estr":
+				# totem ou Coração atirando: um brilho rápido no alto, de onde o cristal sai
+				var s: Dictionary = e.de
+				anel(s.x, s.y - 1.2, 0.1, 0.5, cor_el("", s.lado), 0.14)
 			"estouro":
 				var cor := cor_el(e.el, e.lado)
 				anel(e.x, e.y, 0.2, e.r, cor, 0.3); faisca(e.x, e.y, cor, 6, 1.6)
 			"acerto":
-				faisca(e.x, e.y, cor_el(e.el, e.lado), 2, 1.0)
+				faisca(e.x, e.y - (0.7 if e.get("voa", false) else 0.3), cor_el(e.el, e.lado), 2, 1.0)
 			"elo":
 				fx.append({"tipo": "elo", "x": e.x, "y": e.y, "x2": e.x2, "y2": e.y2, "t": 0.25, "max": 0.25, "sem": randi()})
 			"cura":
@@ -264,12 +286,14 @@ func le_eventos() -> void:
 					elif e.chave == "trovoada": faisca(e.x, e.y, Color.WHITE, 10, 4.5)
 					elif e.chave == "maremoto": faisca(e.x, e.y, Color("#e8f7ff"), 16, 4.0)
 			"mare":
-				anel(9, 16, 0.3, 5, D.COR[e.el], 0.9)
-				texto(9, 14.2, "Maré de " + D.EL[e.el], D.COR[e.el], 0.8)
+				# no cristal, onde quer que ele esteja (na maré alta ele fica ao lado da ponte de raízes)
+				anel(cristal.x, cristal.y, 0.3, 5, D.COR[e.el], 0.9)
+				faisca(cristal.x, cristal.y, D.COR[e.el], 16, 3.5)
+				texto(cristal.x, cristal.y - 1.8, "Maré de " + D.EL[e.el], D.COR[e.el], 0.8)
 				dica("mare", e.el)
 			"fase":
 				if e.fase == "alta": avisa("Maré alta", "Essência em dobro e ponte de raízes no meio", 3.4)
-				else: avisa("Último fôlego", "Quem derrubar um totem primeiro vence", 3.4)
+				else: avisa("Último fôlego", "Derrube um totem primeiro: eles estão enfraquecidos", 3.4)
 			"jogou":
 				if e.lado == 1:
 					feed = {"chave": e.chave, "t": 4.0}
@@ -281,8 +305,15 @@ func le_eventos() -> void:
 func som_do_evento(e: Dictionary) -> void:
 	match e.tipo:
 		"som": som.toca(e.nome, e.get("el", ""))
-		"corte": som.toca("golpe")
+		"corte": som.toca("golpe_grande" if e.de.r >= 0.7 else "golpe")
 		"tiro": som.toca("tiro")
+		"tiro_estr": som.toca("tiro_totem")
+		"elo": som.toca("tiro")
+		"estouro": som.toca("estalo")
+		"morte": som.toca("morte_grande" if e.alvo.hpMax >= 800 else "morte")
+		"dano":
+			# tilintar junto com o "Forte!" (le_eventos marca forte_cd logo depois, então toca no mesmo ritmo do texto)
+			if e.forte and forte_cd.get(e.alvo.id, 0.0) <= 0: som.toca("forte")
 		"pouso":
 			if e.de.r >= 0.7: som.toca("pouso")
 		"cura": som.toca("cura")
@@ -349,11 +380,12 @@ func texto(x: float, y: float, s: String, cor: Color, tam: float) -> void:
 		y -= 0.62
 	textos.append({"x": x, "y": y, "s": s, "cor": cor, "t": 0.9, "tam": tam})
 
-func faisca(x: float, y: float, cor: Color, n: int, forca: float) -> void:
-	var fm := ""
+## forma: força o desenho da partícula (ex.: "lasca" para estilhaços na cor do lado); vazio = pela cor do elemento
+func faisca(x: float, y: float, cor: Color, n: int, forca: float, forma := "") -> void:
+	var fm := forma
 	for el in FORMA:
-		if D.COR[el].is_equal_approx(cor): fm = FORMA[el]
-	if cor.is_equal_approx(Color("#93a195")): fm = "lasca"
+		if fm == "" and D.COR[el].is_equal_approx(cor): fm = FORMA[el]
+	if fm == "" and cor.is_equal_approx(Color("#93a195")): fm = "lasca"
 	for i in n:
 		var a := randf() * TAU
 		var v := (0.4 + randf()) * forca
@@ -395,6 +427,12 @@ func efeitos(dt: float) -> void:
 		for u in p.unid:
 			if not u.voa and not u.predio and u.tMov >= 0 and p.t - u.tMov < 0.1 and randf() < dt * (5.0 if u.r >= 0.7 else 2.2):
 				parts.append({"x": u.x - u.dx * 0.2, "y": u.y + u.r * 0.7, "vx": -u.dx * 0.4, "vy": -0.25, "t": 0.4, "max": 0.4, "cor": Color("#d9d2b0"), "r": 0.07 + u.r * 0.12, "leve": true, "f": "fumo"})
+			# fera do elemento da maré (anda e bate mais): de vez em quando sobe do pé uma faísca com a forma do elemento,
+			# pelos lados do corpo (por cima dele, na mesma cor, ela sumia)
+			if u.vivo and u.nasce <= 0 and u.el == p.mare.atual and randf() < dt / 0.55:
+				var bx: float = randf_range(0.6, 1.05) * u.r * (1.0 if randf() < 0.5 else -1.0)
+				parts.append({"x": u.x + bx, "y": u.y + u.r * 0.5 - (0.7 if u.voa else 0.0), "vx": signf(bx) * 0.08, "vy": -1.0,
+					"t": 0.75, "max": 0.75, "cor": D.COR[u.el], "r": 0.13, "leve": true, "f": FORMA[u.el], "g": randf() * TAU})
 	if not aviso.is_empty() and contagem <= 0 and vai <= 0:
 		aviso.t -= dt
 		if aviso.t <= 0: aviso = {}
@@ -597,9 +635,12 @@ func _draw() -> void:
 		desenha_ligas(vs); return
 	var tq := trauma * trauma
 	var abalo := Vector2(sin(tv * 30 * 1.7) * 0.42, sin(tv * 30 * 2.3) * 0.32) * tq * esc
-	draw_set_transform(abalo)
+	# o tremor desloca a origem do vale: tudo ali (chão, totens, feras, tiros e efeitos) passa por w2s e treme junto.
+	# (draw_set_transform não serviria: cada desenho com transformação própria troca a do tremor em vez de somar)
+	var ori0 := ori
+	ori += Vector2(abalo.x, clampf(abalo.y, -0.25 * esc, 0.25 * esc))
 	desenha_vale()
-	draw_set_transform(Vector2.ZERO)
+	ori = ori0
 	desenha_placar(vs)
 	desenha_mao(vs)
 	desenha_voos()
@@ -838,13 +879,21 @@ func desenha_vale() -> void:
 		for i in 5:
 			var x: float = pt.x - pt.w / 2 + 0.25 + i * (pt.w - 0.5) / 4
 			draw_line(w2s(x, D.FY1 + 0.3), w2s(x + 0.1, maxf(D.FY1 + 0.35 - alt, D.FY0 - 0.35)), Color("#7a5f3e"), 0.18 * esc)
-	# cristal da maré
+	# cristal da maré: desliza para o lado enquanto a ponte de raízes sobe; o arco em volta enche na cor da próxima maré
+	# e, nos últimos 3 segundos, o cristal pisca entre a maré de agora e a próxima
 	var b := sin(tv * 2) * 0.12
-	var cx := 9.0 + (2.2 if p.ponte > 0.5 else 0.0)
+	var cx := 9.0 + 2.2 * smoothstep(0.25, 0.75, p.ponte)
+	cristal = Vector2(cx, 16)
 	var c := w2s(cx, 16 + b)
+	var cor_cr := cor_mare
+	if p.mare.t < 3.0 and int(tv * 6) % 2 == 1: cor_cr = D.COR[p.mare.prox]
 	for k in 3:
-		elipse(c, (0.9 - k * 0.2) * esc, (0.9 - k * 0.2) * esc, Color(cor_mare, 0.12))
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -0.78) * esc, c + Vector2(0.48, 0) * esc, c + Vector2(0, 0.78) * esc, c + Vector2(-0.48, 0) * esc]), cor_mare)
+		elipse(c, (0.9 - k * 0.2) * esc, (0.9 - k * 0.2) * esc, Color(cor_cr, 0.12))
+	draw_arc(c, 1.05 * esc, 0, TAU, 48, Color(0.02, 0.04, 0.05, 0.35), 0.12 * esc, true)
+	var volta := TAU * clampf(1.0 - p.mare.t / D.T_MARE, 0, 1)
+	if volta > 0.02:
+		draw_arc(c, 1.05 * esc, -PI / 2, -PI / 2 + volta, maxi(4, int(48 * volta / TAU)), D.COR[p.mare.prox], 0.12 * esc, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -0.78) * esc, c + Vector2(0.48, 0) * esc, c + Vector2(0, 0.78) * esc, c + Vector2(-0.48, 0) * esc]), cor_cr)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -0.78) * esc, c + Vector2(0.48, 0) * esc, c + Vector2(0, 0.1) * esc]), Color(1, 1, 1, 0.4))
 	# onde dá para colocar a carta escolhida
 	if sel >= 0 and tela == "partida":
@@ -884,19 +933,15 @@ func desenha_vale() -> void:
 	var coisas: Array = p.estr.duplicate()
 	coisas.append_array(p.unid)
 	for q in fx:
-		if q.tipo == "morte": coisas.append(q)
+		if q.tipo == "morte" or q.tipo == "desaba": coisas.append(q)
 	coisas.sort_custom(func(a, b2): return (a.y + (0.0 if not a.has("voa") or not a.voa else 2.0)) < (b2.y + (0.0 if not b2.has("voa") or not b2.voa else 2.0)))
 	for o in coisas:
 		if o.has("estr") and o.estr: desenha_estr(o)
 		elif o.has("tipo") and o.tipo == "morte": desenha_morte(o)
+		elif o.has("tipo") and o.tipo == "desaba": desenha_desaba(o)
 		else: desenha_unid(o)
 	# tiros
-	for q in p.projs:
-		var cor := cor_el(q.el, q.lado)
-		var pos := w2s(q.x, q.y - q.e0)
-		draw_circle(pos, 0.3 * esc, Color(cor, 0.25))
-		draw_circle(pos, 0.17 * esc, cor)
-		draw_circle(pos, 0.08 * esc, Color(1, 1, 1, 0.85))
+	desenha_tiros()
 	desenha_fx()
 	for q in parts:
 		var al := clampf(q.t / q.max * 1.6, 0, 1)
@@ -958,6 +1003,89 @@ func _gota(sz: float, cor: Color) -> void:
 		pts.append(Vector2(sin(a) * raio * 0.95, -cos(a) * raio * 1.35 + sz * 0.2))
 	draw_colored_polygon(pts, cor)
 
+## Tiros com a cara de quem atirou: gota de água, brasa, esporos, espinho, choque em zigue-zague ou o cristal dos totens,
+## com rastro e brilho. Vão da altura de quem atira até o corpo do alvo (0,7 casa acima do chão se ele voa); os tiros em
+## área (esporos e brasas) sobem num arco e deixam sombra no chão. Medidas do protótipo, 20% maiores para ler no celular.
+func desenha_tiros() -> void:
+	var tam := 1.2 * esc
+	for q in p.projs:
+		var cor := cor_el(q.el, q.lado)
+		var tot := Vector2(q.ax - q.x0, q.ay - q.y0).length()
+		var falta := Vector2(q.ax - q.x, q.ay - q.y).length()
+		var fr := clampf(1.0 - falta / tot, 0, 1) if tot > 0.01 else 1.0
+		var he: float = 0.7 if q.alvo != null and q.alvo.voa else 0.3
+		var arco: float = minf(tot * 0.3, 1.5) if q.area > 0 else 0.0
+		var d := Vector2(q.ax - q.x, q.ay - q.y) / falta if falta > 0.001 else Vector2(0, -1.0 if q.lado == 0 else 1.0)
+		var andou := Vector2(q.x - q.x0, q.y - q.y0).length()
+		var pos := w2s(q.x, q.y - _altura_tiro(q, he, arco, fr))
+		# direção na tela: o andar no chão mais a subida (ou descida) do arco
+		var sobe: float = he - q.e0 + arco * 4.0 * (1.0 - 2.0 * fr)
+		var dir := (d * maxf(tot, 0.01) - Vector2(0, sobe)).normalized()
+		var n := Vector2(-dir.y, dir.x)
+		if arco > 0:
+			elipse(w2s(q.x, q.y + 0.25), 0.2 * esc, 0.08 * esc, Color(0, 0, 0, 0.25))
+		for i in range(1, 4):
+			var atras := i * 0.22
+			if atras > andou: break
+			var fi := maxf(0.0, fr - atras / maxf(tot, 0.01))
+			draw_circle(w2s(q.x - d.x * atras, q.y - d.y * atras - _altura_tiro(q, he, arco, fi)), (0.15 - 0.03 * i) * tam, Color(cor, 0.42 - 0.1 * i))
+		draw_circle(pos, 0.34 * tam, Color(cor, 0.22))
+		var aro := Color(0.03, 0.06, 0.05, 0.7)      # aro escuro: o tiro não some no meio da grama
+		match q.el:
+			"agua":
+				# gota com a barriga na frente e a ponta para trás
+				var sz := 0.2 * tam
+				draw_circle(pos, sz * 0.88 + 1.5, aro)
+				draw_set_transform(pos - dir * sz * 0.9, dir.angle() - PI / 2)
+				_gota(sz, cor)
+				draw_circle(Vector2(-sz * 0.3, sz * 1.05), sz * 0.28, Color(1, 1, 1, 0.85))
+				draw_set_transform(Vector2.ZERO)
+			"fogo":
+				var rf := (0.2 + 0.04 * sin(tv * 40 + q.x0 * 7)) * tam
+				draw_circle(pos, rf + 1.5, aro)
+				draw_circle(pos, rf, cor)
+				draw_circle(pos, 0.11 * tam, Color("#ffe9a8"))
+			"planta":
+				if q.area > 0:      # esporos girando
+					for i in 3:
+						var a := tv * 6 + i * TAU / 3
+						var e := pos + Vector2(cos(a), sin(a)) * 0.12 * tam
+						draw_circle(e, 0.1 * tam + 1.5, aro)
+						draw_circle(e, 0.1 * tam, cor.darkened(0.1))
+						draw_circle(e - Vector2(0.03, 0.03) * tam, 0.04 * tam, cor.lightened(0.6))
+				else:               # espinho apontado para o alvo
+					var ep := PackedVector2Array([pos + dir * 0.32 * tam, pos - dir * 0.2 * tam + n * 0.12 * tam, pos - dir * 0.2 * tam - n * 0.12 * tam])
+					draw_colored_polygon(ep, cor.darkened(0.1))
+					draw_line(pos + dir * 0.32 * tam, pos - dir * 0.2 * tam, cor.lightened(0.6), maxf(1.0, 0.03 * tam))
+					ep.append(ep[0])
+					draw_polyline(ep, aro, 1.5, true)
+			"eletrico":
+				var pts := PackedVector2Array()
+				var vira := 1.0 if int(tv * 20) % 2 == 0 else -1.0     # o zigue-zague estala
+				for i in 5:
+					var lado := 0.0 if i == 0 or i == 4 else (0.08 if i % 2 == 1 else -0.08) * vira
+					pts.append(pos + dir * (i / 4.0 - 0.5) * 0.5 * tam + n * lado * tam)
+				draw_polyline(pts, aro, 0.1 * tam + 3.0, true)
+				draw_polyline(pts, cor, 0.1 * tam, true)
+				draw_polyline(pts, Color.WHITE, 0.04 * tam, true)
+			"":
+				# cristal do totem ou do Coração: losango comprido na cor do lado, com uma face clara
+				var fr2 := dir * 0.27 * tam
+				var la := n * 0.1 * tam
+				var lo := PackedVector2Array([pos + fr2, pos + la, pos - fr2, pos - la])
+				draw_colored_polygon(lo, cor)
+				draw_colored_polygon(PackedVector2Array([pos + fr2, pos + la, pos]), Color(1, 1, 1, 0.65))
+				lo.append(lo[0])
+				draw_polyline(lo, aro, 1.5, true)
+			_:
+				draw_circle(pos, 0.17 * tam + 1.5, aro)
+				draw_circle(pos, 0.17 * tam, cor)
+				draw_circle(pos, 0.08 * tam, Color(1, 1, 1, 0.85))
+
+## altura do tiro (em casas acima do chão) no ponto f do caminho, de 0 a 1
+func _altura_tiro(q: Dictionary, he: float, arco: float, f: float) -> float:
+	return lerpf(q.e0, he, f) + 4.0 * f * (1.0 - f) * arco
+
 ## tamanho da fera na tela: proporcional ao porte (raio) e medido pela parte visível da imagem,
 ## para que cada bicho tenha o tamanho que faz sentido, seja qual for o enquadramento do desenho
 var _ref_fera := {}
@@ -978,12 +1106,16 @@ func desenha_estr(s: Dictionary) -> void:
 	if s.vivo and s.alvo != null and s.cd > s.cad - 0.16:
 		var rec: float = (s.cd - (s.cad - 0.16)) / 0.16
 		sx = 1 + 0.08 * rec; sy = 1 - 0.07 * rec
+	# apanhou: amassa um pouco e acende (com a partida parada no fim, o clarão não fica congelado)
+	var fl := clampf(s.flash / 0.12, 0, 1) if s.vivo and p.fim == null else 0.0
+	sx *= 1 + 0.04 * fl; sy *= 1 - 0.04 * fl
 	var k := esc / ARTE_ESTR * (1.22 if s.tipo == "totem" else 1.0)     # totem com a mesma altura do Coração
 	var base := w2s(s.x + tr, s.y)
 	draw_set_transform(base + Vector2(0, 0.9 * esc * (1 - sy)), 0, Vector2(k * sx, k * sy))
 	draw_texture(_t("estruturas/" + nome), Vector2(-128, -176))
-	if s.flash > 0 and s.vivo:
-		draw_texture(_t("estruturas/" + nome), Vector2(-128, -176), Color(1, 1, 1, 0.5 * s.flash / 0.12))
+	if fl > 0:
+		# a mesma imagem mais clara que o normal por cima (na cor normal, por cima de si mesma, não mudava nada)
+		draw_texture(_t("estruturas/" + nome), Vector2(-128, -176), Color(2.2, 2.2, 2.2, 0.55 * fl))
 	draw_set_transform(Vector2.ZERO)
 	if s.atord > 0 and s.vivo:
 		for i in 3:
@@ -993,7 +1125,7 @@ func desenha_estr(s: Dictionary) -> void:
 		var topo := 2.35 if s.tipo == "totem" else 2.75
 		barra(s.x, s.y - topo, 1.8, f, D.COR.luar if s.lado == 0 else D.COR.ocaso)
 		if s.hp < s.hpMax:
-			escreve(str(ceili(s.hp)), w2s(s.x, s.y - topo - 0.45), int(0.5 * esc), D.COR.nevoa)
+			escreve(str(ceili(s.hp)), w2s(s.x, s.y - topo - 0.45), int(0.5 * esc), Color(D.COR.nevoa, 0.8))
 
 func barra(x: float, y: float, larg: float, f: float, cor: Color) -> void:
 	var r := Rect2(w2s(x - larg / 2, y - 0.09), Vector2(larg, 0.18) * esc)
@@ -1019,7 +1151,9 @@ func desenha_unid(u: Dictionary) -> void:
 	var cor_lado: Color = D.COR.luar if u.lado == 0 else D.COR.ocaso
 	var pe := w2s(u.x, u.y)
 	elipse(pe + Vector2(0.06, u.r * 0.7) * esc, u.r * (0.9 if u.voa else 1.3) * esc, u.r * (0.36 if u.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * a))
-	elipse(pe + Vector2(0, u.r * 0.62) * esc, u.r * 1.36 * esc, u.r * 0.6 * esc, Color(cor_lado, 0.2 * a))
+	# fera do elemento da maré (anda e bate mais): o círculo do pé se enche, pulsando, da cor do elemento
+	var na_mare: bool = u.el == p.mare.atual and k >= 1
+	elipse(pe + Vector2(0, u.r * 0.62) * esc, u.r * 1.36 * esc, u.r * 0.6 * esc, Color(D.COR[u.el], 0.3 + 0.1 * sin(tv * 4 + u.id)) if na_mare else Color(cor_lado, 0.2 * a))
 	elipse(pe + Vector2(0, u.r * 0.62) * esc, u.r * 1.36 * esc, u.r * 0.6 * esc, Color(cor_lado, a), maxf(1.5, 0.06 * esc), u.lado == 1)
 	if u.cura and k >= 1:
 		elipse(pe, u.raioCura * esc, u.raioCura * esc, Color(0.56, 0.86, 1, 0.16 + 0.1 * sin(tv * 3)), 1.5)
@@ -1068,10 +1202,32 @@ func desenha_unid(u: Dictionary) -> void:
 
 func desenha_morte(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
+	# a sombra some junto com a fera
+	elipse(w2s(q.x, q.y) + Vector2(0.06, q.r * 0.7) * esc, q.r * (0.9 if q.voa else 1.3) * esc, q.r * (0.36 if q.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * (1 - k)))
 	var s: float = escala_fera(q.chave, q.r, q.predio) * (1 - k * 0.5)
-	var pe := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - k * 0.6)
+	# mesma altura da fera viva: desenha_unid ergue a imagem r·(vis − 1)·0,75; sem isso ela caía uns pixels no 1º quadro
+	var vis := 1.15 if q.predio else 1.38
+	var pe := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - k * 0.6) + Vector2(0, -q.r * (vis - 1) * 0.75 * esc)
 	draw_set_transform(pe, k * 0.6, Vector2(s * (1 + k * 0.3), s * (1 - k * 0.4)))
 	draw_texture(_t("feras/" + q.chave + ("_costas" if q.get("lado", 1) == 0 else "")), Vector2(-128, -160), Color(1.4, 1.4, 1.4, 1 - k))
+	draw_set_transform(Vector2.ZERO)
+	# fiapo na cor do lado saindo da cabeça e subindo 1,2 casa em meio segundo: mostra de quem era a fera que caiu
+	var e := clampf((q.max - q.t) / 0.5, 0, 1)
+	if e < 1:
+		var cor: Color = D.COR.luar if q.get("lado", 1) == 0 else D.COR.ocaso
+		var c := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - q.r * 2.4 - 1.2 * e)
+		draw_circle(c, (0.26 + 0.12 * e) * esc, Color(cor, 0.3 * (1 - e)))
+		draw_set_transform(c, sin(tv * 9 + q.id) * 0.25, Vector2.ONE * (1.0 - 0.35 * e))
+		_gota(0.19 * esc, Color(cor, 0.95 * (1 - e)))
+		draw_set_transform(Vector2.ZERO)
+
+## Totem ou Coração que acabou de cair: a peça rachada afunda, tomba para um lado e some sobre o entulho.
+func desenha_desaba(q: Dictionary) -> void:
+	var e: float = 1.0 - q.t / q.max
+	var k := esc / ARTE_ESTR * (1.22 if q.totem else 1.0)
+	var lado := 1.0 if int(q.id) % 2 == 0 else -1.0
+	draw_set_transform(w2s(q.x, q.y + 0.3 * e), 0.2 * e * lado, Vector2(k * (1 + 0.15 * e), k * (1 - 0.8 * e * e)))
+	draw_texture(_t("estruturas/" + q.nome), Vector2(-128, -176), Color(1, 1, 1, 1 - pow(e, 1.5)))
 	draw_set_transform(Vector2.ZERO)
 
 func desenha_fx() -> void:
@@ -1106,6 +1262,9 @@ func desenha_fx() -> void:
 			"onda":
 				var r := k * 6.0
 				elipse(w2s(q.x, q.y), r * esc, r * esc * 0.6, Color(1, 1, 1, (1 - k) * 0.5), 3.0)
+			"clarao":
+				# o Coração se partiu: o vale todo pisca de branco
+				draw_rect(Rect2(ori, Vector2(D.W, D.H) * esc), Color(1, 1, 1, 0.55 * (1 - k)))
 			"feitico":
 				var c := w2s(q.x, q.y)
 				var r: float = q.raio * esc

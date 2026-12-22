@@ -428,6 +428,7 @@ func _atualiza_estr(s: Dictionary, dt: float) -> void:
 		projs.append({"x": s.x, "y": s.y - 1.2, "x0": s.x, "y0": s.y - 1.2, "e0": 0.0, "alvo": a, "ax": a.x, "ay": a.y, "vel": 11.0,
 			"dano": s.dano, "el": "", "lado": s.lado, "area": 0.0, "soChao": false, "enc": 0, "morto": false})
 		s.cd = s.cad
+		_ev("tiro_estr", {"de": s})
 
 func _atualiza_projs(dt: float) -> void:
 	for p in projs:
@@ -453,7 +454,7 @@ func _atualiza_projs(dt: float) -> void:
 		else:
 			if a != null and a.vivo:
 				causa_dano(a, p.dano, p.el, p.lado, o)
-			_ev("acerto", {"x": p.ax, "y": p.ay, "el": p.el, "lado": p.lado})
+			_ev("acerto", {"x": p.ax, "y": p.ay, "el": p.el, "lado": p.lado, "voa": a != null and a.voa})
 			if p.enc and a != null:                     # choque em cadeia: pula para os mais perto do alvo
 				var de: Dictionary = a
 				var ja := [a.id]
