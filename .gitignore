@@ -5,3 +5,6 @@ build/
 # fotos e modelos de trabalho ficam só no PC
 assets/
 *.tmp
+
+# cópias de trabalho dos agentes
+.claude/

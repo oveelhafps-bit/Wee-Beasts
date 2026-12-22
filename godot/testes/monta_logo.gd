@@ -1,5 +1,5 @@
 ## Monta o logotipo (arte/marca/logo.png) com as feras atuais atrás do nome.
-## Rodar com janela (sem --headless):  godot --path . -s res://testes/monta_logo.gd -- <saida.png>
+## Rodar com janela (sem --headless):  godot --path . -s res://testes/monta_logo.gd -- <saida.png> [pasta das feras em png; vazio = arte/feras/g]
 extends SceneTree
 const W := 1600
 const H := 820
@@ -9,12 +9,15 @@ func fonte_titulo() -> Font:
 	var f: FontFile = load("res://fontes/GrenzeGotisch.ttf")
 	var g := FontVariation.new()
 	g.base_font = f
-	g.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 800}
-	g.variation_embolden = 0.6
+	g.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 900}
+	g.variation_embolden = 0.0      # engrossar por software abria fendas onde os traços da letra se cruzam (W e B)
 	return g
+func pasta_feras() -> String:
+	var a := OS.get_cmdline_user_args()
+	return a[1] if a.size() > 1 else ProjectSettings.globalize_path("res://arte/feras/g")
 func fera(pai: Node, k: String, centro: Vector2, alt: float, espelha := false) -> void:
 	var tr := TextureRect.new()
-	tr.texture = load("res://arte/feras/%s.png" % k)
+	tr.texture = ImageTexture.create_from_image(Image.load_from_file(pasta_feras().path_join(k + ".png")))
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	tr.flip_h = espelha
@@ -45,13 +48,17 @@ func _initialize() -> void:
 		nome.draw_string_outline(f, base + Vector2(0, 16), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 44, Color("#0b1210"))
 		nome.draw_string(f, base + Vector2(0, 16), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#7a3d12"))
 		nome.draw_string_outline(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 40, Color("#0b1210"))
+		nome.draw_string_outline(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 10, Color("#ff9d2e"))
 		nome.draw_string(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#ff9d2e")))
-	for q in 10:   # degradê: faixas recortadas do laranja (embaixo) ao creme (no topo)
+	var passos := 64
+	for q in passos:   # degradê: faixas recortadas do laranja (embaixo) ao creme (no topo)
 		var corte := Control.new(); corte.clip_contents = true
-		var frac := 0.15 + q * 0.075
+		var frac := 0.15 + q * 0.75 / passos
 		corte.size = Vector2(W, base.y - asc * frac); vp.add_child(corte)
-		var cor := Color("#ff9d2e").lerp(Color("#fff3c4"), (q + 1) / 10.0)
-		corte.draw.connect(func(): corte.draw_string(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor))
+		var cor := Color("#ff9d2e").lerp(Color("#fff3c4"), (q + 1) / float(passos))
+		corte.draw.connect(func():
+			corte.draw_string_outline(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 10, cor)
+			corte.draw_string(f, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, cor))
 	# faixa de baixo
 	var fx := Control.new(); fx.size = Vector2(W, H); vp.add_child(fx)
 	var fs: Font = load("res://fontes/AlegreyaSans-ExtraBold.ttf")

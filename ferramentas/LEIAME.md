@@ -19,3 +19,16 @@ Retrato das cartas (perspectiva, de perto): `VISTAS=retrato blender ... -- <past
 - **Cartas:** ilustração pintada gerada de graça com FLUX.1-schnell (Space do Hugging Face), usando o token do Junior guardado na variável de usuário `HF_TOKEN` (nunca no repositório). Molde: criatura original + cenário do elemento, "no text, no signature". A imagem 1024 é cortada nas bordas (some a assinatura falsa dos cantos) e reduzida a 512 em `godot/arte/cartas/<chave>.png`. A conta grátis gera umas 8 por dia.
 - **Logo:** `godot --path godot -s res://testes/monta_logo.gd -- <saida.png>` (com janela, não headless) monta o nome com as feras atuais atrás.
 - **Ícones:** `godot --headless --path godot -s res://testes/monta_icone.gd -- <arte.png> <x> <y> <lado>` recorta a arte e grava todos os `arte/marca/icone_*.png` e os do Android.
+
+## Visual novo (21/12): cenários, feras, totens, cartas e efeitos
+Tudo sai dos MESMOS modelos em Blender 5.3 (grátis, sem serviço de imagem). `<natureza>` = `assets/baixados/quaternius_natureza/glb` (CC0, fora do git).
+1. **Feras** — `blender -b --factory-startup -P ferramentas/criaturas.py -- <saida>` gera as 60 imagens (frente, `_pisca` e `_costas`, 512 px, com rosto e pupila). Depois:
+   - `Godot --headless --path godot -s res://testes/converte_artes.gd -- <saida> <pasta_estruturas> <pronto>` faz as de 256 px com contorno (`arte/feras`) e as dos totens;
+   - `Godot --headless --path godot -s res://testes/feras_grandes.gd -- <saida> <pronto_g>` faz as de 512 px do lobby e do painel de fim (`arte/feras/g`).
+2. **Arena (chão da partida)** — `blender -b --factory-startup -P ferramentas/render_arena.py -- <natureza> godot/arte/fundos/<tema>.png <tema> 48` (vale, vulcao, pantano, neve). Câmera inclinada 40°; a imagem cobre 28 × 34 casas (5 a mais de cada lado e 1 em cima e embaixo).
+3. **Palco do lobby** — `blender -b --factory-startup -P ferramentas/render_palco.py -- <natureza> godot/arte/palcos/<tema>.png <tema>` (1080 × 1920).
+4. **Totens e Corações** — `blender -b --factory-startup -P ferramentas/estruturas.py -- ferramentas/criaturas.py <pasta_estruturas>` (uma pedra por arena; inteiro, rachado, caído e de costas) e depois o `converte_artes.gd` do item 1.
+5. **Cartas sem pintura** — `blender -b --factory-startup -P ferramentas/retrato_cena.py -- ferramentas/criaturas.py ferramentas/render_feiticos.py <natureza> <saida> [chaves]` (cena do elemento com pincelada; reduzir para 512).
+6. **Ponte de raízes, cristal, baú e feitiços** — `extras.py` e `efeitos.py` (o uso está na segunda linha de cada um); botão de nove pedaços em `godot/testes/faz_botao.gd`.
+
+Imagens novas em `arte/feras`, `arte/estruturas`, `arte/cartas`, `arte/efeitos` e `arte/arena`: ligar mipmaps no `.import` (as feras pequenas serrilham sem isso). `arte/fundos` e `arte/palcos`: compressão com perdas, qualidade 0,85.

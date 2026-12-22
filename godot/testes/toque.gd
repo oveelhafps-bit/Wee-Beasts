@@ -52,8 +52,8 @@ func _initialize() -> void:
 	fila.append([2, func(): move(0, j.w2s(9, 26))])
 	fila.append([2, func(): j.pausa = true])
 	fila.append([3, func(): toca(0, j.w2s(9, 26), false)])
-	fila.append([3, func(): toca(0, j.get_viewport_rect().size / 2 + Vector2(0, 67), true)])
-	fila.append([3, func(): toca(0, j.get_viewport_rect().size / 2 + Vector2(0, 67), false)])
+	fila.append([3, func(): toca(0, onde_fica(j.continua), true)])
+	fila.append([3, func(): toca(0, onde_fica(j.continua), false)])
 	fila.append([4, func(): confere("pausar no meio do arrasto não joga", jogadas() == 0 and not j.pausa)])
 
 func escala() -> float:
@@ -68,6 +68,12 @@ func move(dedo: int, pos: Vector2) -> void:
 	var ev := InputEventScreenDrag.new()
 	ev.index = dedo; ev.position = pos * escala()
 	Input.parse_input_event(ev)
+
+## Centro do botão que chama esta função (o painel de pausa pode mudar de lugar).
+func onde_fica(f: Callable) -> Vector2:
+	for b in j.botoes:
+		if b.f == f: return b.r.get_center()
+	return Vector2(-1, -1)
 
 func carta(i: int, f: float) -> Vector2:
 	var r: Rect2 = j.mao_r[i]

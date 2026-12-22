@@ -484,7 +484,7 @@ func _aplica_feitico(f: Dictionary) -> void:
 	var m_n := nv_mult(f.lado, f.chave)
 	if not quieto:
 		id += 1                                   # o protótipo gasta um número aqui quando desenha; mantido igual
-	_ev("feitico", {"chave": f.chave, "x": f.x, "y": f.y, "raio": c.raio, "el": c.el})
+	_ev("feitico", {"chave": f.chave, "lado": f.lado, "x": f.x, "y": f.y, "raio": c.raio, "el": c.el})
 	if c.curaArea:
 		for e in unid:
 			if e.lado == f.lado and e.vivo and not e.predio and dist(e.x, e.y, f.x, f.y) <= c.raio + e.r * 0.5:
