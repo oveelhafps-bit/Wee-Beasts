@@ -7,6 +7,8 @@ const W := 18.0
 const H := 32.0
 const FY0 := 15.0
 const FY1 := 17.0
+const DEFESA := 9.0      # do próprio lado da fenda, a fera vê um invasor de mais longe: de um totem até o Coração
+const DEFESA_PERTO := 6.5      # e quem só ataca totens, em casa, defende se o invasor está perto
 const VISAO := 5.2
 const PASSO := 1.0 / 30.0
 const T_PARTIDA := 180.0
@@ -34,7 +36,7 @@ const _CARTAS := {
 	"fagulhas": {"nome": "Fagulhas", "el": "fogo", "custo": 2, "qtd": 3, "hp": 110, "dano": 42, "cad": 0.9, "alc": 0.25, "vel": 1.7, "r": 0.34,
 		"papel": "Enxame veloz", "desc": "Três faíscas que correm e mordem. Caem com pouco."},
 	"javabrasa": {"nome": "Javabrasa", "el": "fogo", "custo": 4, "qtd": 1, "hp": 820, "dano": 150, "cad": 1.5, "alc": 0.3, "vel": 1.9, "r": 0.55, "soEstr": true,
-		"papel": "Investida", "desc": "Ignora as feras e corre direto para os totens."},
+		"papel": "Investida", "desc": "Corre direto nos totens. Em casa, ataca quem chegar perto."},
 	"coralina": {"nome": "Coralina", "el": "agua", "custo": 3, "qtd": 1, "hp": 310, "dano": 80, "cad": 1.1, "alc": 5, "vel": 1.0, "r": 0.42, "ar": true, "proj": true,
 		"papel": "Atiradora", "desc": "Cospe orbes de água de longe. Acerta quem voa."},
 	"geiser": {"nome": "Gêiser", "el": "agua", "custo": 3, "feitico": true, "qtd": 1, "raio": 2.4, "dano": 300,
@@ -52,7 +54,7 @@ const _CARTAS := {
 	"trovoada": {"nome": "Trovoada", "el": "eletrico", "custo": 2, "feitico": true, "qtd": 1, "raio": 2.0, "dano": 125, "atordoa": 1.3,
 		"papel": "Feitiço de choque", "desc": "Raio que fere e atordoa por um instante, no chão e no ar."},
 	"pedregao": {"nome": "Pedregão", "el": "pedra", "custo": 6, "qtd": 1, "hp": 2500, "dano": 170, "cad": 2.2, "alc": 0.3, "vel": 0.7, "r": 0.8, "soEstr": true,
-		"papel": "Tanque", "desc": "Anda devagar, aguenta muito e só quer derrubar totens."},
+		"papel": "Tanque", "desc": "Lento e duro de cair. Vai direto nos totens; em casa, defende de perto."},
 	"cascudo": {"nome": "Cascudo", "el": "pedra", "custo": 3, "qtd": 1, "hp": 740, "dano": 78, "cad": 1.2, "alc": 0.3, "vel": 1.05, "r": 0.5, "casco": 0.35,
 		"papel": "Escudeiro", "desc": "Casco grosso: sofre 35% menos dano de tiros. Bom para segurar a frente."},
 	"cinzalada": {"nome": "Cinzalada", "el": "fogo", "custo": 5, "qtd": 1, "hp": 600, "dano": 86, "cad": 1.55, "alc": 2.6, "vel": 1.05, "r": 0.6, "voa": true, "ar": true, "proj": true, "area": 1.0,

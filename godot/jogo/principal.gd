@@ -1725,6 +1725,8 @@ func solta(pos: Vector2, levada := false) -> void:
 	var w := casa_de(pos)
 	var chave: String = p.maos[0].mao[sel]
 	var c := D.carta(chave)
+	var perto: Dictionary = p.lugar_perto(0, chave, w.x, w.y)      # no campo do rival ou em cima de um totem: cai no ponto permitido mais perto
+	w = Vector2(perto.x, perto.y)
 	var ty := acima(chave, w.y)
 	if contagem > 0:
 		# o objetivo é desenhado por cima do vale: o aviso sobe de cima dele para não ficar escondido
@@ -1796,7 +1798,11 @@ func desenha_mira() -> void:
 	var alvo := mira() + abalo_px     # treme com o vale e julga o mesmo ponto em que a carta vai cair
 	if dentro_do_vale(mira()) and (not toque or arrasta):      # com o dedo, a fera fantasma só aparece enquanto ele está na tela
 		var w := casa_de(alvo)
+		var dedo := w
+		var perto: Dictionary = p.lugar_perto(0, chave, w.x, w.y)      # a fera fantasma aparece onde a carta vai nascer de verdade
+		w = Vector2(perto.x, perto.y)
 		alvo = w2s(w.x, w.y)
+		if dedo.distance_to(w) > 0.8: draw_line(w2s(dedo.x, dedo.y), alvo, Color(1, 1, 1, 0.35), 0.08 * esc, true)
 		var falta: float = cs.custo - p.ess[0]
 		var cabe: bool = p.pode_colocar(0, chave, w.x, w.y) and falta <= D.FILA_FALTA
 		var espera: bool = cabe and falta > 0.0 and contagem <= 0      # falta pouca essência: soltar aqui põe na fila

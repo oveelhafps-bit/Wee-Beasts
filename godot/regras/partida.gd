@@ -179,6 +179,30 @@ func pode_colocar(lado: int, chave: String, x: float, y: float) -> bool:
 			return not s.vivo and yy <= D.FY0 - 0.4 and yy >= 9.0   # totem caído abre aquele flanco
 	return false
 
+## O lugar permitido mais perto de (x, y). Quem solta a carta no campo do rival quer a fera ali: ela nasce na mesma linha, no ponto mais
+## perto em que pode. Em cima de um totem ou de uma construção, no espaço livre ao lado. Devolve {x, y}.
+const EM_VOLTA := [6, 5, 7, 4, 8, 3, 9, 2, 10, 1, 11, 0, 12]      # as direções de VOLTA, da mais reta (mesma linha) à mais de lado
+func lugar_perto(lado: int, chave: String, x: float, y: float) -> Dictionary:
+	x = clampf(x, 0.41, D.W - 0.41); y = clampf(y, 0.41, D.H - 0.41)
+	if pode_colocar(lado, chave, x, y): return {"x": x, "y": y}
+	var yy := y if lado == 0 else D.H - y
+	if yy < D.FY1 + 0.41:
+		var aberto := false
+		for s in estr:
+			if s.lado != lado and s.tipo == "totem" and (s.x < D.W / 2) == (x < D.W / 2): aberto = not s.vivo
+		yy = clampf(yy, 9.01, D.FY0 - 0.41) if aberto and yy < (D.FY0 + D.FY1) / 2 else D.FY1 + 0.41
+		y = yy if lado == 0 else D.H - yy
+	var frente := 1.0 if lado == 0 else -1.0
+	var r := 0.0
+	while r < 7.0:
+		for i in EM_VOLTA:
+			for s: float in [1.0, -1.0]:
+				var px: float = x + VOLTA[i][0] * r
+				var py: float = y + VOLTA[i][1] * r * s * frente
+				if pode_colocar(lado, chave, px, py): return {"x": px, "y": py}
+		r += 0.15
+	return {"x": x, "y": y}
+
 ## Cada carta fica sempre num lugar só: mão, próxima ou fila.
 func _gira(lado: int, i: int) -> void:
 	var m: Dictionary = maos[lado]
@@ -220,9 +244,10 @@ func _anda_fila(lado: int) -> void:
 	if i >= 0 and ess[lado] < D.carta(q.chave).custo:
 		return
 	na_fila[lado] = null
-	var ok: bool = i >= 0 and pode_colocar(lado, q.chave, q.x, q.y)      # o lugar pode ter sido ocupado enquanto ela esperava
-	if ok: joga_carta(lado, i, q.x, q.y)
-	saiu_da_fila[lado] = {"chave": q.chave, "x": q.x, "y": q.y, "i": i, "jogou": ok}
+	var l: Dictionary = lugar_perto(lado, q.chave, q.x, q.y)      # o lugar pode ter sido ocupado enquanto ela esperava: entra ao lado
+	var ok: bool = i >= 0 and pode_colocar(lado, q.chave, l.x, l.y)
+	if ok: joga_carta(lado, i, l.x, l.y)
+	saiu_da_fila[lado] = {"chave": q.chave, "x": l.x, "y": l.y, "i": i, "jogou": ok}
 
 # ---------- dano e quedas ----------
 ## o: {proj: veio de tiro, ox e oy: de onde veio o golpe}
@@ -283,17 +308,27 @@ func encerra(vencedor: int, motivo: String) -> void:
 func _escolhe_alvo(u: Dictionary):
 	var m = null
 	var md := 1e9
+	# em casa, defende antes de sair: quem nascia atrás do totem não via o inimigo batendo no Coração e passava reto
+	var em_casa: bool = not u.predio and (u.y if u.lado == 0 else D.H - u.y) >= D.FY1
 	if not u.soEstr:
 		var visao := maxf(D.VISAO, u.alc + 0.4)
 		for e in unid:
 			if e.lado == u.lado or not e.vivo or (e.voa and not u.ar):
 				continue
 			var d := dist(e.x, e.y, u.x, u.y)
-			if d < visao and d < md:
+			var ate := D.DEFESA if em_casa and (e.y if u.lado == 0 else D.H - e.y) >= D.FY1 else visao
+			if d < maxf(ate, visao) and d < md:
 				md = d; m = e
 		if m != null:
 			return m
 	else:
+		if em_casa:
+			for e in unid:
+				if e.lado == u.lado or not e.vivo or e.predio or (e.voa and not u.ar) or (e.y if u.lado == 0 else D.H - e.y) < D.FY1: continue
+				var d := dist(e.x, e.y, u.x, u.y)
+				if d < D.DEFESA_PERTO and d < md:
+					md = d; m = e
+			if m != null: return m
 		for e in unid:                                # construções contam como alvo para quem só ataca totens
 			if e.lado == u.lado or not e.vivo or not e.predio:
 				continue
