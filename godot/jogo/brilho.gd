@@ -37,14 +37,19 @@ func _process(_dt: float) -> void:
 func _onde(x: float, y: float) -> Vector2:
 	return j.w2s(x, y) - position
 
+var fator := 1.0                   # na neve, que já é clara, a luz somada estourava no branco: sai mais fraca
+
 func _luz(c: Vector2, raio: float, cor: Color, forca: float) -> void:
+	forca *= fator
 	if forca > 0.01: draw_texture_rect(halo, Rect2(c - Vector2(raio, raio), Vector2(raio, raio) * 2.0), false, Color(cor, minf(forca, 1.0)))
 
 func _aro(c: Vector2, raio: float, cor: Color, forca: float) -> void:
+	forca *= fator
 	if forca > 0.01: draw_texture_rect(anel, Rect2(c - Vector2(raio, raio), Vector2(raio, raio) * 2.0), false, Color(cor, minf(forca, 1.0)))
 
 ## Coluna de luz em pé no ponto c: o halo esticado, macio dos lados e nas pontas.
 func _coluna(c: Vector2, larg: float, alt: float, cor: Color, forca: float) -> void:
+	forca *= fator
 	if forca > 0.01: draw_texture_rect(halo, Rect2(c.x - larg, c.y - alt, larg * 2.0, alt * 1.12), false, Color(cor, minf(forca, 1.0)))
 
 ## Pontinhos de luz que sobem de um círculo e somem (k de 0 a 1).
@@ -60,6 +65,7 @@ func _draw() -> void:
 	if p == null: return
 	var e: float = j.esc
 	var tv: float = j.tv
+	fator = 0.65 if p.rival != null and p.rival.tema == "neve" else 1.0
 	var calmo := 0.0 if j.contagem > 0 else 1.0
 	# corações, totens e o cristal da maré respiram luz
 	for s in p.estr:
