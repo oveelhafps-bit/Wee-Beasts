@@ -92,6 +92,7 @@ jobs:
           ~/godot/godot --headless --path godot --export-release "Web" ../build/web/index.html
           ~/godot/godot --headless --path godot --export-release "Android" ../build/android/WeeBeasts.apk
           test -f build/web/index.html && test -f build/android/WeeBeasts.apk
+          cp godot/web/abertura.webp godot/web/compartilhar.jpg build/web/      # arte da tela de carregamento e da prévia do link
           cp -r prototipo build/web/prototipo
           touch build/web/.nojekyll
           ls -la build/web build/android

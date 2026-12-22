@@ -1,4 +1,5 @@
 ## Monta o logotipo (arte/marca/logo.png) com as feras atuais atrás do nome.
+## Com "limpo" no fim dos argumentos sai só o nome e a faixa, sem as feras (usado na abertura: web/logo_limpo.png).
 ## Rodar com janela (sem --headless):  godot --path . -s res://testes/monta_logo.gd -- <saida.png> [pasta das feras em png; vazio = arte/feras/g]
 extends SceneTree
 const W := 1600
@@ -14,7 +15,7 @@ func fonte_titulo() -> Font:
 	return g
 func pasta_feras() -> String:
 	var a := OS.get_cmdline_user_args()
-	return a[1] if a.size() > 1 else ProjectSettings.globalize_path("res://arte/feras/g")
+	return a[1] if a.size() > 1 and a[1] != "limpo" else ProjectSettings.globalize_path("res://arte/feras/g")
 func fera(pai: Node, k: String, centro: Vector2, alt: float, espelha := false) -> void:
 	var tr := TextureRect.new()
 	tr.texture = ImageTexture.create_from_image(Image.load_from_file(pasta_feras().path_join(k + ".png")))
@@ -36,12 +37,12 @@ func _initialize() -> void:
 	var larg := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	var base := Vector2((W - larg) / 2, 590)
 	var asc := f.get_ascent(tam)
-	# atrás: as feras
-	fera(vp, "javabrasa", Vector2(250, 290), 540)
-	fera(vp, "cogumago", Vector2(600, 250), 540)
-	fera(vp, "fagulhas", Vector2(835, 285), 380)
-	fera(vp, "zunivolt", Vector2(1060, 215), 440)
-	fera(vp, "coralina", Vector2(1355, 285), 500, true)
+	if not "limpo" in OS.get_cmdline_user_args():      # atrás: as feras
+		fera(vp, "javabrasa", Vector2(250, 290), 540)
+		fera(vp, "cogumago", Vector2(600, 250), 540)
+		fera(vp, "fagulhas", Vector2(835, 285), 380)
+		fera(vp, "zunivolt", Vector2(1060, 215), 440)
+		fera(vp, "coralina", Vector2(1355, 285), 500, true)
 	# o nome: sombra, contorno, laranja embaixo e amarelo em cima
 	var nome := Control.new(); nome.size = Vector2(W, H); vp.add_child(nome)
 	nome.draw.connect(func():
@@ -76,6 +77,7 @@ func _process(_dt: float) -> bool:
 	n += 1
 	if n == 6:
 		var im := vp.get_texture().get_image()
+		if "limpo" in OS.get_cmdline_user_args(): im = im.get_region(im.get_used_rect())
 		im.save_png(OS.get_cmdline_user_args()[0])
 		return true
 	return false

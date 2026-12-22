@@ -10,7 +10,12 @@ config/icon="res://arte/marca/icone_512.png"
 config/quit_on_go_back=false
 run/main_scene="res://jogo/principal.tscn"
 boot_splash/bg_color=Color(0.055, 0.09, 0.08, 1)
-boot_splash/show_image=false
+boot_splash/show_image=true
+boot_splash/show_image.web=false
+boot_splash/image="res://arte/marca/abertura.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
+run/max_fps.mobile=60
 
 [display]
 

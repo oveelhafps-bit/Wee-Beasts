@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<meta name="description" content="Monte seu baralho de feras, domine a roda dos elementos e derrube o Coração do rival. Jogo de arena com cartas em tempo real, direto no navegador.">
+		<meta name="theme-color" content="#0e1714">
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black">
+		<meta name="apple-mobile-web-app-title" content="Wee Beasts">
+		<meta property="og:type" content="website">
+		<meta property="og:title" content="Wee Beasts · arena de feras e cartas">
+		<meta property="og:description" content="Monte seu baralho de feras e derrube o Coração do rival. Jogue direto no navegador.">
+		<meta property="og:image" content="https://oveelhafps-bit.github.io/Wee-Beasts/compartilhar.jpg">
+		<meta property="og:image:width" content="1200">
+		<meta property="og:image:height" content="630">
+		<meta property="og:url" content="https://oveelhafps-bit.github.io/Wee-Beasts/">
+		<meta name="twitter:card" content="summary_large_image">
+		<link rel="preload" as="image" href="abertura.webp">
+		<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { color: #fbf1cf; background-color: #0e1714; overflow: hidden; touch-action: none; font-family: "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+
+/* tela de carregamento: a arte do jogo em cima, dica e barra dourada embaixo */
+#status { position: absolute; inset: 0; background: #0e1714; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; visibility: hidden; opacity: 1; transition: opacity .45s ease; }
+#status.some { opacity: 0; pointer-events: none; }
+#arte { position: absolute; inset: 0; background: url("abertura.webp") center top / contain no-repeat; }      /* a beirada de baixo da arte é a cor do fundo: sobra sem emenda */
+#fundo { position: absolute; left: 0; right: 0; bottom: 0; height: 46%; background: linear-gradient(to bottom, rgba(14,23,20,0), rgba(14,23,20,.92) 55%, #0e1714); }
+#carga { position: relative; width: min(82vw, 440px); margin-bottom: max(7vh, 34px); text-align: center; }
+#dica { min-height: 4.2em; display: flex; align-items: flex-end; justify-content: center; font-size: clamp(14px, 3.7vw, 17px); line-height: 1.38; opacity: .92; transition: opacity .3s; text-shadow: 0 2px 6px #000; margin-bottom: 16px; }
+#dica.troca { opacity: 0; }
+#trilho { height: 18px; border-radius: 11px; background: rgba(4,7,9,.9); border: 2px solid #f2dc9a55; box-shadow: 0 3px 14px #0008; overflow: hidden; padding: 2px; }
+#barra { height: 100%; width: 0; border-radius: 8px; background: linear-gradient(to bottom, #ffe9a6, #ffc95c 55%, #d99527); transition: width .25s ease-out; }
+#barra.sem_total { width: 35%; animation: vai 1.3s ease-in-out infinite; }
+@keyframes vai { from { margin-left: -35%; } to { margin-left: 100%; } }
+#conta { margin-top: 9px; font-size: 13px; letter-spacing: .02em; opacity: .75; }
+#instala { display: none; margin: 14px auto 0; padding: 9px 18px; border-radius: 12px; border: 2px solid #0b1210; background: #7a3fd0; color: #fff6d8; font-weight: 700; font-size: 15px; font-family: inherit; }
+#status-notice { display: none; position: relative; margin: 0 7vw 12vh; padding: 16px 18px; border-radius: 14px; background: #2a1420f2; border: 2px solid #a0405a; line-height: 1.4; text-align: center; font-size: 15px; }
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">Seu navegador não consegue mostrar o jogo. Tente o Chrome, o Edge ou o Safari atualizados.</canvas>
+		<noscript>O Wee Beasts precisa de JavaScript ligado no navegador.</noscript>
+
+		<div id="status">
+			<div id="arte"></div>
+			<div id="fundo"></div>
+			<div id="carga">
+				<div id="dica"></div>
+				<div id="trilho"><div id="barra"></div></div>
+				<div id="conta">Carregando</div>
+				<button id="instala" type="button">Instalar o jogo</button>
+			</div>
+			<div id="status-notice" role="alert"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+let comecou = false;      // a partir daqui o jogo está na tela: nada de recarregar no meio de uma partida
+
+// Uma versão nova publicada entra sozinha: se já está baixada, ou se chega ainda na tela de carregamento, troca na hora.
+// Com o jogo já aberto, ela espera a próxima vez.
+(function atualiza() {
+	if (!('serviceWorker' in navigator)) return;
+	const troca = (w) => { if (w && !comecou && navigator.serviceWorker.controller) w.postMessage('update'); };
+	navigator.serviceWorker.getRegistration().then((reg) => {
+		if (!reg) return;
+		if (reg.waiting) { troca(reg.waiting); return; }
+		reg.addEventListener('updatefound', () => {
+			const w = reg.installing;
+			if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') troca(w); });
+		});
+		reg.update().catch(() => {});
+	}).catch(() => {});
+}());
+
+// Botão de instalar (Chrome e Edge no Android e no PC); aparece só na tela de carregamento.
+(function instalar() {
+	const botao = document.getElementById('instala');
+	let pedido = null;
+	window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); pedido = ev; if (!comecou) botao.style.display = 'block'; });
+	botao.addEventListener('click', () => { if (pedido) { pedido.prompt(); pedido = null; botao.style.display = 'none'; } });
+}());
+
+// Dicas que se revezam enquanto carrega.
+const DICAS = [
+	'Fogo queima Planta, Planta prende Pedra, Pedra aterra o Elétrico, o Elétrico eletrifica a Água e a Água apaga o Fogo.',
+	'A cada 25 segundos a maré muda: as feras do elemento da vez andam e batem mais.',
+	'Derrube um totem para chamar feras do outro lado da fenda.',
+	'No último minuto a essência enche em dobro e nasce uma ponte de raízes no meio.',
+	'Segure o dedo no vale para mirar antes de soltar a carta.',
+	'Feras voadoras cruzam a fenda sem precisar de ponte.',
+	'Um feitiço rende mais em cima de um grupo de feras.',
+	'Anel creme no pé é fera sua. Anel roxo é do rival.',
+];
+(function dicas() {
+	const el = document.getElementById('dica');
+	let i = Math.floor(Math.random() * DICAS.length);
+	const mostra = () => { el.textContent = DICAS[i % DICAS.length]; el.classList.remove('troca'); i += 1; };
+	mostra();
+	const relogio = setInterval(() => {
+		if (comecou) { clearInterval(relogio); return; }
+		el.classList.add('troca');
+		setTimeout(mostra, 320);
+	}, 4600);
+}());
+
+(function carrega() {
+	const status = document.getElementById('status');
+	const carga = document.getElementById('carga');
+	const barra = document.getElementById('barra');
+	const conta = document.getElementById('conta');
+	const aviso = document.getElementById('status-notice');
+
+	const falha = (erro) => {
+		console.error(erro);
+		const texto = erro instanceof Error ? erro.message : (typeof erro === 'string' ? erro : 'Erro desconhecido.');
+		carga.style.display = 'none';
+		aviso.style.display = 'block';
+		aviso.textContent = 'O jogo não abriu. Feche a aba e abra de novo; se continuar, atualize o navegador. (' + texto + ')';
+		status.style.visibility = 'visible';
+	};
+
+	const falta = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (falta.length !== 0) {
+		falha('Este navegador não tem: ' + falta.join(', '));
+		return;
+	}
+	status.style.visibility = 'visible';
+	engine.startGame({
+		onProgress: (agora, total) => {
+			if (agora > 0 && total > 0) {
+				const p = Math.min(100, Math.round(agora * 100 / total));
+				barra.classList.remove('sem_total');
+				barra.style.width = p + '%';
+				conta.textContent = p < 100 ? 'Carregando ' + p + '%' : 'Abrindo o vale';
+			} else {
+				barra.classList.add('sem_total');
+				conta.textContent = 'Carregando';
+			}
+		},
+	}).then(() => {
+		comecou = true;
+		status.classList.add('some');
+		setTimeout(() => status.remove(), 500);
+	}, falha);
+}());
+		</script>
+	</body>
+</html>
