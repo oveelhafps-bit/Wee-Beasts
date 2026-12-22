@@ -45,6 +45,7 @@ static func solta(j, u: Dictionary, dt: float) -> void:
 
 ## Totem ou Coração machucado: abaixo de 60% da vida solta fumaça; abaixo de 30% pega fogo. Dá para ver de longe quem está para cair.
 ## Sai dos lados e para na altura do cristal, para não tapar a barra de vida.
+static var acesos := {}      # quem já pegou fogo nesta partida: o estouro e o som são uma vez só
 static func ferido(j, s: Dictionary, dt: float) -> void:
 	if not s.vivo: return
 	var f: float = s.hp / maxf(s.get("hpMax", s.hp), 1.0)
@@ -55,6 +56,13 @@ static func ferido(j, s: Dictionary, dt: float) -> void:
 		var c := 0.55 if f >= 0.3 else 0.36
 		var q: Dictionary = j.imp_folha("fumaca", s.x + lado, s.y - randf_range(0.5, 1.0), randf_range(1.0, 1.5), 1.0, Color(c, c * 0.95, c * 1.02, 0.85))
 		q.voa = 0.8
+	if f < 0.3:
+		var quem := "%d:%d" % [j.p.get_instance_id(), s.id]
+		if not acesos.has(quem):
+			if acesos.size() > 30: acesos.clear()
+			acesos[quem] = true
+			j.som.toca("pega_fogo"); j.imp_folha("fogo", s.x, s.y - 0.9, 3.0, 0.5)
+		elif randf() < dt * 2.0: j.som.toca("crepita")
 	if f < 0.3 and j.parts.size() < 220:
 		for forma in ["chama", "chama", "brasa"]:
 			if randf() < dt * 6.0:
@@ -82,3 +90,5 @@ static func festa(j) -> void:
 	for i in 4:
 		var q: Dictionary = j.imp_folha(["fogo", "agua", "eletrico", "planta"][i], 9.0 + [-4.6, 4.4, -1.0, 5.4][i], meio + [-1.5, 1.0, -3.8, -3.0][i], 4.2, 0.65)
 		q.t += 0.2 + 0.28 * i
+		var essa = j.p
+		j.get_tree().create_timer(0.2 + 0.28 * i).timeout.connect(func(): if j.p == essa: j.som.toca("rojao"))

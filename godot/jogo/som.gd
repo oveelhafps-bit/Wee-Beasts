@@ -320,6 +320,15 @@ func _monta_sons_combate() -> void:
 		_acorde(b, [196.0, 233.0, 294.0], 1.1, 0.09, 0.0); _nota(b, 392, 0.6, "sine", 0.03, 370, 0.1); _nota(b, 82, 0.6, "sine", 0.16, 60)
 		_rajada(b, 1.15, 0.16, 2600, 260, 0.3, 0.12), 1)
 
+## Sons dos efeitos: o totem que pega fogo, as chamas que crepitam nele e os fogos da vitória.
+func _monta_sons_efeitos() -> void:
+	_faz_em("pega_fogo", -32.0, func(b):
+		_nota(b, 120, 0.35, "sine", 0.16, 60); _rajada(b, 0.75, 0.2, 420, 1900, 0.16); _rajada(b, 0.5, 0.1, 2600, 700, 0.02, 0.3); _estalinhos(b, 9, 0.1, 0.8, 1500, 3200, 0.06), 1)
+	_faz_em("crepita", -42.0, func(b):
+		_rajada(b, 0.9, 0.05, 700, 500, 0.25); _estalinhos(b, 8, 0.0, 0.85, 1200, 3400, 0.07), 3)
+	_faz_em("rojao", -35.5, func(b):
+		_nota(b, 150 + rng.randf() * 40, 0.16, "sine", 0.16, 62); _rajada(b, 0.1, 0.2, 2600, 700); _rajada(b, 0.55, 0.07, 3800, 1800, 0.02, 0.07); _estalinhos(b, 7, 0.1, 0.5, 2200, 4200, 0.035), 2)
+
 ## Como _faz, mas acerta o volume pelo ouvido: tira o grave (o celular não toca), mede o trecho de 50 ms mais forte e leva ele a 'nivel' dB,
 ## sem deixar o pico passar do estrondo de um totem caindo.
 func _faz_em(nome: String, nivel: float, f: Callable, variacoes := 1) -> void:
@@ -460,7 +469,7 @@ func _monta_musica(rapida: bool) -> AudioStreamWAV:
 const ESPERA := {"golpe": 70, "golpe_grande": 70, "morte": 60, "estalo": 60, "forte": 90, "tiro_totem": 90, "cura": 160, "tiro": 60,
 	"bate_fogo": 85, "bate_agua": 85, "bate_planta": 85, "bate_eletrico": 85, "bate_pedra": 85, "bate_cristal": 110, "pancada": 110, "pedrinhas": 140,
 	"tiro_fogo": 90, "tiro_agua": 90, "tiro_planta": 90, "tiro_eletrico": 90, "tiro_pedra": 90, "estouro_fogo": 110, "estouro_planta": 110, "choque": 120,
-	"morre_fogo": 90, "morre_agua": 90, "morre_planta": 90, "morre_eletrico": 90, "morre_pedra": 90, "pousinho": 80, "baque": 120, "vento": 150, "ergue": 200}
+	"morre_fogo": 90, "morre_agua": 90, "morre_planta": 90, "morre_eletrico": 90, "morre_pedra": 90, "pousinho": 80, "baque": 120, "vento": 150, "ergue": 200, "crepita": 850, "rojao": 120}
 var ult_toque := {}          # nome -> quando tocou pela última vez
 func toca(nome: String, el := "") -> void:
 	if audio == 0:
