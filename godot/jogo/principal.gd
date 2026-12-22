@@ -88,6 +88,9 @@ func _ready() -> void:
 	rival_ver = rival_i
 	som = Som.new()
 	add_child(som)
+	var luzes = preload("res://jogo/brilho.gd").new()      # luz somada por cima do vale (feitiços, tiros, fogo, cristais)
+	luzes.j = self
+	add_child(luzes)
 	som.audio = perfil.audio
 	perfil.missoes_do_dia()
 	copia_save()
