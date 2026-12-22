@@ -1,6 +1,6 @@
 ## Wee Beasts · dados: medidas do vale, elementos, cartas, dificuldades e rivais.
-## Passado do protótipo do navegador (prototipo/js/dados.js); números e ordem das cartas precisam ficar iguais
-## aos de lá enquanto as duas versões existirem, para a partida a dois e os testes de comparação baterem.
+## Começou como cópia do protótipo do navegador (prototipo/js/dados.js). Desde 21/12 o Godot é a referência e os
+## números daqui valem; o protótipo ficou congelado. A ordem das cartas ainda importa: os sorteios dependem dela.
 extends RefCounted
 
 const W := 18.0
