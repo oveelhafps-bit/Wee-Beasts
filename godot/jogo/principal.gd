@@ -94,6 +94,13 @@ func _ready() -> void:
 	var luzes = preload("res://jogo/brilho.gd").new()      # luz somada por cima do vale (feitiços, tiros, fogo, cristais)
 	luzes.j = self
 	add_child(luzes)
+	# a luz somada só desenha depois do «Vai!»: no navegador, que não guarda programa pronto, o dela seria montado ali, com a partida
+	# já valendo. Um ponto que não se vê, com o mesmo material, monta esse programa agora, atrás da arte de abertura.
+	var ponto := Node2D.new()
+	ponto.material = luzes.material
+	ponto.draw.connect(func(): ponto.draw_texture_rect(_disco_tx, Rect2(0, 0, 2, 2), false, Color(0, 0, 0, 0)))
+	add_child(ponto)
+	get_tree().create_timer(1.0).timeout.connect(ponto.queue_free)
 	som.audio = perfil.audio
 	perfil.missoes_do_dia()
 	copia_save()
@@ -264,6 +271,7 @@ func prepara_imagens() -> void:
 	poses.clear()
 	for k: String in tex.keys():      # o que é só do lobby (palco, logotipo, feras grandes, cartas de fora) sai da memória da placa
 		if not k in l and not k in ["ui/disco", "ui/botao", "arena/cristal_mare"]: tex.erase(k)
+	queue_redraw()      # o desenho guardado ainda aponta para as imagens soltas: refaz neste quadro, mesmo com o _process parado por um teste
 	_fim_quente = false
 	aquecer = l.filter(func(q): return not tex.has(q))
 	aquecer.reverse()
@@ -299,8 +307,23 @@ func acerta_pagina(delta: float) -> void:
 		if _ritmo < 0.0095 and (OS.has_feature("web_android") or OS.has_feature("web_ios")): Engine.max_fps = 60
 		_quadros = -1
 
+## No navegador, a página troca o jogo por uma versão nova quando ele está no lobby, sem nada aberto por cima, e o jogador longe
+## (atualiza() em web/casca.html). Ela precisa saber quando é isso: o aviso vai a cada mudança, não a cada quadro.
+var _na_pagina := OS.has_feature("web")
+var _pagina_calma := false
+func _avisa_pagina() -> void:
+	var calma := tela == "menu" and not ajustes and not fenda_fecha and revela.is_empty()
+	if calma == _pagina_calma: return
+	_pagina_calma = calma
+	JavaScriptBridge.eval("window.vale_tela && window.vale_tela('%s')" % ("menu" if calma else "ocupado"), true)
+
+var _p_medida = null      # a partida que a qualidade automática está medindo
 func _process(delta: float) -> void:
+	if p != _p_medida:
+		_p_medida = p
+		if p != null: leveza.nova_partida()      # devolve um degrau do que a partida passada cortou
 	if tela == "partida" and p != null and p.fim == null and not pausa and contagem <= 0: leveza.mede(delta)
+	if _na_pagina: _avisa_pagina()
 	delta = minf(delta, 0.1)
 	tv += delta
 	if _quadros >= 0: acerta_pagina(delta)
@@ -4147,14 +4170,18 @@ func batalha() -> void:
 
 ## Solta da memória da placa a arte das cartas que não estão no seu baralho (a grade e as ligas já guardam cada carta pronta numa
 ## imagem pequena), as feras grandes que nem o seu time nem o rival do palco usam e o vale da partida que acabou. Se fizerem falta, voltam.
+## Sem partida no meio é só uma troca de aba do lobby: o totem, o Coração e a fera de costas que o Guia mostra (1 MB) ficam, em vez de
+## voltarem do disco a cada visita.
 func solta_imagens() -> void:
 	var fica: Array = perfil.baralho + [D.RIVAIS[rival_ver].baralho.filter(func(k): return not D.carta(k).feitico)[0]]
+	var da_partida := p != null
 	for k: String in tex.keys():
 		if (k.begins_with("cartas/") or k.begins_with("feras/g/")) and not fica.has(k.get_file()): tex.erase(k)
-		elif k.begins_with("feras/anim/") or k.begins_with("fundos/") or k.begins_with("estruturas/"): tex.erase(k)
+		elif k.begins_with("feras/anim/") or k.begins_with("fundos/") or (da_partida and k.begins_with("estruturas/")): tex.erase(k)
 	poses.clear()      # elas seguram as folhas de animação
 	for k: String in tex.keys():
-		if k.begins_with("ui/bau") or k.begins_with("efeitos/") or k.ends_with("_costas"): tex.erase(k)
+		if k.begins_with("ui/bau") or k.begins_with("efeitos/") or (da_partida and k.ends_with("_costas")): tex.erase(k)
+	queue_redraw()      # o desenho guardado ainda aponta para as imagens soltas (veja prepara_imagens)
 	if p != null and fenda_q > 0.5 and com_linhas:      # voltando para o lobby: as imagens dele abrem juntas, em vez de uma depois da outra
 		_pede("palcos/" + D.RIVAIS[premio.get("liberou_i", -1) if premio.get("liberou_i", -1) >= 0 else rival_ver].tema); _pede("marca/logo")
 		for k: String in fica:

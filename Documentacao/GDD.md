@@ -33,8 +33,9 @@ As criaturas, como grupo, se chamam **feras**. Quem joga é um **guardião**.
 - A arena é um vale em pé. O seu lado fica embaixo e o do rival em cima. No meio há uma fenda com duas pontes de pedra.
 - Cada lado tem dois **totens** e um **Coração**. Todos atiram em quem chega perto.
 - Você tem 4 cartas na mão e vê qual é a próxima. O baralho tem 8 cartas e gira sem parar.
-- Cada carta gasta **essência**. Ela começa em 5, enche 1 ponto a cada 2,8 segundos e para em 10.
-- Feras entram só no seu lado. Feitiços caem em qualquer lugar.
+- Cada carta gasta **essência**. Ela começa em 5, enche 1 ponto a cada 2,5 segundos e para em 10.
+- Feras entram só no seu lado; soltar a carta no campo do rival faz a fera nascer no ponto permitido mais perto dali. Feitiços caem em qualquer lugar.
+- Do próprio lado da fenda a fera defende a casa: vê um invasor a até 9 casas (no ataque são 5,2), e quem só ataca totens e Coração também defende se o invasor chega a 6,5.
 - Derrubar um totem do rival libera aquele flanco para você chamar feras mais à frente.
 - A partida dura 3 minutos. Derrubar o Coração vence na hora. No fim do tempo, vence quem derrubou mais.
 - Empate no tempo leva ao **último fôlego**: 1 minuto em que a primeira queda decide.
@@ -214,3 +215,12 @@ O visual pretendido é estilizado, de desenho animado 3D caprichado. Roda liso n
 - 21/12, marca: logo "Wee Beasts" (Grenze Gotisch dourada com contorno escuro, Javabrasa, Cogumago, Zunivolt e Coralina espiando, faixa "Arena de feras e cartas") no menu e no README; ícone do app com a Javabrasa sobre o vale verde e a fenda, moldura dourada; ícone adaptativo do Android e ícones do site.
 - 21/12, lobby: o menu virou lobby. Barra do alto com escudo da liga, troféus rumo à próxima liga, moedas e som; logo; palco com o rival do outro lado da fenda (setas trocam de rival, os trancados aparecem em sombra) e as feras do seu baralho passeando; botão "Batalhar!" pulsando; missões do dia em três cartões; abas embaixo: Baralho, Lobby, Ligas (caminho de Bronze a Lenda com as feras que cada liga libera) e Como jogar (roda dos elementos e regras). Na partida: a carta brilha quando a essência dela fica pronta e o celular vibra de leve ao jogar.
 - 21/12, arte nova das feras: todas as feras passaram a usar os monstros 3D do pacote Ultimate Monsters (Quaternius, CC0), renderizados no Blender com as cores de cada elemento, contorno escuro e piscada. Logo e ícone refeitos com elas. Entraram 3 feras novas (Cogulinhos, planta, Liga Prata; Dentuço, pedra, Liga Ouro; Nevasco, água, Liga Lenda), somando 20 feras. Outras 25 já têm nome, elemento, ideia de papel e imagem pronta em `reserva/` (lista em `reserva/elenco.json`).
+
+## Atualização de 22/12/2026: regras, efeitos e navegador (versão Godot)
+
+O jogo de verdade é a versão Godot (`godot/`); as seções 1 a 9 acima são o registro do protótipo, e os números das cartas valem os de `godot/regras/dados.gd`.
+
+- **Regras** (seção 3 já corrigida): essência a cada 2,5 s (era 2,8); a fera defende a própria casa (`DEFESA` 9,0 e `DEFESA_PERTO` 6,5 em `dados.gd`, teste `testes/defesa.gd`); a carta solta no campo do rival nasce no ponto mais perto (`partida.lugar_perto`).
+- **Efeitos:** camada de luz somada (`jogo/brilho.gd`), efeitos quadro a quadro feitos no Blender (`arte/efeitos/folhas.png`), onda de choque que entorta o chão (`jogo/onda.gd`), efeito próprio de cada fera, rastro dos tiros, totem ferido soltando fumaça e pegando fogo, fogos na vitória (`jogo/aura.gd`). Guia em `Documentacao/RODADA_EFEITOS.md`.
+- **Qualidade automática** (`jogo/leveza.gd`): compara a briga com o ritmo que o próprio aparelho tem com o vale calmo. Só corta enfeites (dois degraus) se a briga fica abaixo de 45 quadros por segundo e 20% mais lenta que esse ritmo; tela travada em 30 ou em 60 não corta nada; o que foi cortado volta um degrau no começo da partida seguinte.
+- **Navegador:** uma versão nova chega sem fechar a página. Ela é baixada inteira e conferida por trás e entra quando o jogador não perde nada com isso (ao abrir, ou com o jogo parado no lobby); nunca no meio da partida. Sem internet o jogo instalado abre do mesmo jeito. Detalhes em `godot/LEIAME.md`.

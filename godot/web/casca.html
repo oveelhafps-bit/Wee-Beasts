@@ -70,7 +70,8 @@ const status_ = document.getElementById('status');
 const canvas = document.getElementById('canvas');
 let comecou = false;      // o motor já roda
 let mexeu = false;        // o jogador já tocou em alguma coisa: nada de trocar de versão no meio de uma partida
-for (const e of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(e, () => { if (comecou) mexeu = true; }, { capture: true, passive: true });
+let quieto = Date.now();  // o último toque ou tecla
+for (const e of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(e, () => { quieto = Date.now(); if (comecou) mexeu = true; }, { capture: true, passive: true });
 let pronto = false;       // o lobby já está desenhado
 let falhou = false;
 const GUARDADOS = '$GODOT_PROJECT_NAME-sw-cache-';      // como o service worker chama os arquivos guardados, um grupo por versão
@@ -92,12 +93,16 @@ function falha(erro, frase, detalhe = true) {
 	aviso.appendChild(b);
 }
 
-// Recomeça do zero: joga fora os arquivos guardados (um deles pode ter vindo pela metade); o progresso do jogador fica noutro lugar.
+// Recomeça do zero: joga fora os arquivos guardados e quem toma conta deles (o service worker), para a página seguinte vir inteira da rede;
+// o progresso do jogador fica noutro lugar. Sem internet não joga nada fora: o que está guardado é o único jogo que este aparelho tem.
 function denovo() {
 	const vai = () => location.reload();
+	if (navigator.onLine === false) { vai(); return; }
 	setTimeout(vai, 1500);
-	if (window.caches) caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(GUARDADOS)).map((k) => caches.delete(k)))).then(vai, vai);
-	else vai();
+	const limpa = [];
+	if (window.caches) limpa.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(GUARDADOS)).map((k) => caches.delete(k)))));
+	if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) limpa.push(navigator.serviceWorker.getRegistration().then((r) => r && r.unregister()));
+	Promise.all(limpa).then(vai, vai);
 }
 
 // A internet do celular caiu no meio do caminho: tenta sozinho até três vezes antes de perguntar.
@@ -151,24 +156,84 @@ canvas.addEventListener('webglcontextlost', (ev) => {
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 
-// Uma versão nova publicada entra sozinha: se já está baixada, ou se chega antes do primeiro toque no jogo, troca na hora.
-// Depois disso ela espera a próxima vez. Responde se a página já vai recarregar.
+// Uma versão nova publicada chega sozinha. O service worker baixa ela inteira e conferida em segundo plano, com a versão daqui ainda no
+// ar (veja servico_extra.js); com tudo guardado, trocar é só recarregar a página, o que leva um instante e funciona até sem internet.
+// A troca acontece quando o jogador não perde nada com ela: antes de o jogo abrir, antes do primeiro toque, com o jogo no lobby e
+// parado há um minuto, ou com a página escondida há alguns segundos. No meio de uma partida, nunca. E a página que fica aberta por
+// dias (o jogo instalado) pergunta ela mesma, de tempos em tempos, se há versão nova.
+let tela = '';                 // 'menu' = lobby sem nada aberto por cima; o jogo avisa a cada mudança (_avisa_pagina em jogo/principal.gd)
+let sumiu = 0;                 // desde quando a página está escondida (0 = à vista)
+let registro = null;           // o registro do service worker
+let pediu = false;             // a troca está sendo pedida à versão que espera
+let assumiu = false;           // a versão nova já assumiu, e esta página ainda é a antiga: recarrega quando o jogador não perder nada
+let olhou = Date.now();        // a última vez que perguntou por versão nova
+window.vale_tela = function (t) { tela = String(t); quieto = Date.now(); };      // o lobby acabou de aparecer: o minuto parado conta daqui
+
+function calmo() {             // dá para recarregar agora sem o jogador perder nada?
+	if (!comecou || !mexeu) return true;
+	if (tela !== 'menu') return false;      // partida, painel do fim, baralho, ajustes, carta nova na tela: espera o lobby
+	const agora = Date.now();
+	if (sumiu === 0) return agora - quieto > 60000;
+	// escondida: só se o último toque foi bem antes de esconder. O jogo atende o toque e grava o progresso nos quadros seguintes, e com
+	// a página escondida não há quadro seguinte.
+	return agora - sumiu > 10000 && sumiu - quieto > 2000;
+}
+
+// Chamada de tempos em tempos e quando algo muda. Responde se a troca está a caminho.
+function confere_troca() {
+	if (assumiu) { if (calmo()) location.reload(); return true; }
+	if (!registro) return false;
+	const w = registro.waiting;
+	if (pediu || !w || !calmo()) return pediu;
+	pediu = true;
+	const insiste = (vezes) => {      // o recado às vezes se perde enquanto a versão antiga ainda entrega arquivos
+		// acabou: ela assumiu (a página recarrega em controllerchange), foi trocada por outra mais nova, ou não foi desta vez e a
+		// próxima hora calma tenta de novo
+		if (registro.waiting !== w || vezes === 0) { pediu = false; return; }
+		w.postMessage(vezes > 4 ? 'troca' : 'update');      // 'update': o recado que um service worker de antes desta versão entende
+		setTimeout(insiste, 500, vezes - 1);
+	};
+	insiste(8);
+	return true;
+}
+
+// Responde se a página já vai recarregar.
 const trocando = (function atualiza() {
 	if (!('serviceWorker' in navigator)) return Promise.resolve(false);
-	if (!navigator.serviceWorker.controller) return Promise.resolve(false);      // primeira visita: já é a versão mais nova
-	navigator.serviceWorker.addEventListener('controllerchange', () => { if (!mexeu) location.reload(); });
-	const troca = (w, vezes = 8) => {      // o pedido às vezes se perde enquanto a versão antiga ainda entrega arquivos: insiste
-		if (mexeu || vezes === 0 || w.state !== 'installed') return false;
-		w.postMessage('update');
-		setTimeout(troca, 500, w, vezes - 1);
-		return true;
-	};
-	const vigia = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') troca(w); }); };
-	return navigator.serviceWorker.getRegistration().then((reg) => {
-		if (!reg) return false;
-		if (reg.waiting) return troca(reg.waiting);
+	const sw = navigator.serviceWorker;
+	let tinha = !!sw.controller;
+	sw.addEventListener('controllerchange', () => {
+		if (!tinha) { tinha = true; return; }      // primeira visita: o service worker só passou a responder pela página que já estava aberta
+		assumiu = true;      // outra versão responde por esta página (pedida daqui ou de outra aba): os arquivos dela já são os novos
+		confere_troca();
+	});
+	const liga = (reg) => {
+		if (!reg || registro) return;
+		registro = reg;
+		const vigia = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') confere_troca(); }); };
 		vigia(reg.installing);      // o navegador pode ter começado a baixar antes de nós olharmos
 		reg.addEventListener('updatefound', () => vigia(reg.installing));
+	};
+	const pergunta = (folga) => {
+		const agora = Date.now();
+		if (!registro || navigator.onLine === false || agora - olhou < folga) return;
+		olhou = agora;
+		registro.update().catch(() => {});
+	};
+	setInterval(() => { confere_troca(); if (!document.hidden) pergunta(1800000); }, 5000);
+	document.addEventListener('visibilitychange', () => {
+		if (document.hidden) { sumiu = Date.now(); return; }
+		confere_troca();      // voltou: se ficou fora o bastante com o jogo no lobby, a versão nova entra agora
+		sumiu = 0;
+		quieto = Date.now();      // e, se não entrou, só com mais um minuto sem toque: nada de recarregar debaixo do dedo de quem acabou de voltar
+		pergunta(600000);
+	});
+	sw.ready.then(liga).catch(() => {});      // na primeira visita o registro só aparece depois de o motor instalar o service worker
+	if (!sw.controller) return Promise.resolve(false);      // primeira visita: já é a versão mais nova
+	return sw.getRegistration().then((reg) => {
+		if (!reg) return false;
+		liga(reg);
+		if (confere_troca()) return true;      // uma versão inteira já esperava: entra antes de o jogo abrir
 		reg.update().catch(() => {});
 		return false;
 	}).catch(() => false);
@@ -217,19 +282,10 @@ window.vale_pronto = function () {
 	guarda();
 };
 
-// Na primeira visita quem baixa os arquivos ainda não é o service worker, e a segunda baixaria tudo de novo (uns 20 MB). Guarda os dois
-// grandes já no lugar dele: vêm da memória do navegador, sem gastar internet. E pede para o progresso não ser apagado por falta de espaço.
+// Pede para o progresso não ser apagado por falta de espaço. (Guardar os arquivos do jogo para a visita seguinte, que era feito aqui,
+// agora é do service worker: ele guarda a versão inteira ao se instalar, tirando da memória do navegador o que a página acabou de baixar.)
 function guarda() {
 	if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(() => {});      // o Firefox faria uma pergunta
-	if (!('serviceWorker' in navigator) || !window.caches || navigator.serviceWorker.controller || (navigator.connection && navigator.connection.saveData)) return;
-	navigator.serviceWorker.ready.then(async () => {
-		for (const nome of await caches.keys()) {
-			if (!nome.startsWith(GUARDADOS)) continue;
-			const c = await caches.open(nome);
-			for (const f of [GODOT_CONFIG.executable + '.wasm', GODOT_CONFIG.executable + '.pck'])
-				if (!await c.match(f)) await c.add(new Request(f, { cache: 'force-cache' }));
-		}
-	}).catch(() => {});
 }
 
 function carrega() {
@@ -263,7 +319,12 @@ function carrega() {
 		},
 	}).then(() => {
 		comecou = true;
-		setTimeout(window.vale_pronto, 8000);      // se o jogo não avisar, a arte sai mesmo assim
+		// se o jogo não avisar, a arte sai mesmo assim, depois de 8 segundos à vista (escondido ele nem desenha: a arte fica até ele voltar)
+		let visto = 0;
+		const sai = setInterval(() => {
+			if (pronto || falhou) clearInterval(sai);
+			else if (!document.hidden && ++visto >= 8) { clearInterval(sai); window.vale_pronto(); }
+		}, 1000);
 	}, (erro) => (/fetch|network|loading file/i.test(String((erro && erro.message) || erro)) ? caiu : falha)(erro));
 }
 trocando.then((sim) => {

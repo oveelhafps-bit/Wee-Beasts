@@ -1,6 +1,9 @@
 ## Resistência: minutos de toques, arrastos, teclas, voltas, pausas, trocas de janela e quadros lentos sorteados em todas as telas e contra os
 ## quatro rivais, com saves velhos e estragados no começo. Falha se aparecer um erro de script, se uma tela travar (sem botão, partida ou
 ## fenda parada, painel do fim que não abre) ou se no fim não der para voltar ao lobby e jogar uma carta com toques de verdade.
+## Antes da bagunça, uma partida dirigida confere com toques de verdade o que entrou por último: carta solta no campo do rival e em cima
+## de um totem, defesa de casa, totem ferido, os degraus da qualidade, pausa com troca de janela, os fogos da vitória. Na bagunça, as
+## mesmas coisas saem sorteadas, e cada partida tem de começar com as listas da anterior vazias.
 ## Uso: Godot --path . -s res://testes/resistencia.gd -- pasta teste [segundos=80] [semente=1]     (sai com 1 se algo falhou)
 extends SceneTree
 const D := preload("res://regras/dados.gd")
@@ -43,6 +46,11 @@ var saida_t := 0.0
 var mais_lento := 0
 var tex_max := 0.0
 var antes := 0
+var niveis_vistos := {}          # em que degraus da qualidade as partidas rodaram
+var listas_max := {}             # o maior tamanho de cada lista de efeitos
+var listas_ruins := {}           # o que uma partida nova herdou da anterior
+var listas_det := ""             # a primeira vez que isso aconteceu, com o que havia nas listas
+var p_listas = null              # a partida que já teve as listas conferidas
 
 func _initialize() -> void:
 	for s in OS.get_cmdline_user_args():
@@ -66,6 +74,9 @@ func saves() -> void:
 		for v in [null, "texto", -5, 1e18, [], {}, [null, 3, "nada"], {"mossa": "sim", "fagulhas": "dez"}, true]:
 			var b := bom.duplicate(true); b[k] = v
 			casos["%s = %s" % [k, JSON.stringify(v)]] = JSON.stringify(b)
+	casos["só o que a primeira versão gravava"] = JSON.stringify({"rival": "mossa", "venceu": {}, "audio": 2, "v": 1, "d": 0, "e": 0})
+	casos["campos que esta versão não conhece"] = JSON.stringify(_com(_com(bom, "passe", {"nivel": 3}), "amigos", ["a", "b"]))
+	casos["baralho com carta que não existe mais"] = JSON.stringify(_com(_com(bom, "baralho", ["fagulhas", "sumiu", "coralina", 7, null]), "novas", ["sumiu"]))
 	casos["missão sem alvo"] = JSON.stringify(_com(bom, "missoes", {"dia": Perfil.hoje(), "lista": [{"k": "el", "el": null, "prog": "x", "ok": 0}, {"k": "rival"}, {"k": "vitoria"}]}))
 	casos["missão com números trocados"] = JSON.stringify(_com(bom, "missoes", {"dia": Perfil.hoje(), "lista": [{"k": "vitoria", "el": null, "prog": null, "ok": null}, {"k": "totens", "prog": "2"}, {"k": "cartas"}]}))
 	# o celular apagou no meio da gravação: volta a cópia do fim da última partida, com as moedas dela
@@ -74,6 +85,14 @@ func saves() -> void:
 	var salvo = Perfil.new()
 	salvo.ARQUIVO = ARQUIVO; salvo.carrega()
 	confere("save cortado no meio volta pela cópia (moedas %d de 777)" % salvo.moedas, salvo.moedas == 777)
+	limpa()
+	# o save e a cópia estragaram: o que sobrou fica guardado com outro nome e o jogo começa do zero, sem erro
+	_grava(ARQUIVO + ".copia", "{{{"); _grava(ARQUIVO, casos.cortado)
+	var ja0 := _erros()
+	Principal.confere_save(ARQUIVO)
+	salvo = Perfil.new()
+	salvo.ARQUIVO = ARQUIVO; salvo.carrega()
+	confere("save e cópia estragados: guarda o que sobrou e começa do zero", FileAccess.file_exists(ARQUIVO + ".estragado") and not FileAccess.file_exists(ARQUIVO) and salvo.trofeus == 0 and salvo.baralho.size() == 8 and _erros() == ja0)
 	limpa()
 	var ruins := []
 	for nome: String in casos:
@@ -136,13 +155,19 @@ func _process(dt: float) -> bool:
 	if n == 2: abre()
 	if n < 8: return false
 	if n == 8:
-		veste(0); fase = "solta"; inicio = agora; antes = agora
+		veste(2); fase = "dirigida"; antes = agora
+		Engine.time_scale = 3.0
 		print("telas: %s" % root.size)
 	if agora - antes > mais_lento: mais_lento = agora - antes
 	antes = agora
 	telas[j.tela] = telas.get(j.tela, 0) + 1
 	if n % 50 == 0: tex_max = maxf(tex_max, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0)
 	vigia(dt)
+	mede_listas()
+	if fase == "dirigida":
+		if dirigida(dt):
+			veste(0); j.vai_menu(); j.leveza.desiste = false; fase = "solta"; inicio = agora; Engine.time_scale = 1.0
+		return false
 	var seg := (agora - inicio) / 1000.0
 	if fase == "solta":
 		if seg > float(a.segundos):
@@ -167,6 +192,7 @@ func sorteia(seg: float) -> void:
 		fim_visto = j.p; partidas += 1
 		if partidas % 2 == 0: j.p.resta = rng.randf_range(4.0, 40.0)
 	if j.tela == "menu" and rng.randf() < 0.002: j.rival_i = partidas % 4; j.rival_ver = j.rival_i
+	if j.tela == "partida" and j.p != null and j.p.fim == null and j.contagem <= 0.0 and rng.randf() < 0.012: novidade()
 	if rng.randf() > 0.12: return
 	var vs: Vector2 = root.get_visible_rect().size
 	var x := rng.randf()
@@ -205,6 +231,241 @@ func sorteia(seg: float) -> void:
 	elif j.p != null and j.p.fim == null and rng.randf() < 0.25: j.p.encerra(rng.randi() % 3 - 1, ["coracao", "tempo", "folego", "vida"][rng.randi() % 4]); soma("fim de repente")
 
 func soma(q: String) -> void: conta[q] = conta.get(q, 0) + 1
+
+## O que entrou por último no jogo, sorteado no meio da partida: totem em chamas, invasor em casa, carta solta onde não pode,
+## a qualidade mudando de degrau, a aba do navegador escondida.
+func novidade() -> void:
+	var p = j.p
+	match rng.randi() % 6:
+		0:
+			for s in p.estr:
+				if s.vivo and rng.randf() < 0.6: s.hp = maxf(1.0, s.hpMax * rng.randf_range(0.08, 0.55))
+			soma("totem ferido")
+		1:
+			for lado in 2:      # um invasor perto de cada Coração: quem está em casa defende
+				for s in p.estr:
+					if s.lado == lado and s.tipo == "coracao" and s.vivo and p.unid.size() < 40:
+						var u: Dictionary = p.cria_unid(["cascudo", "fagulhas", "zunivolt", "pedregao"][rng.randi() % 4], 1 - lado, s.x + rng.randf_range(-4.0, 4.0), s.y + (-2.4 if lado == 0 else 2.4))
+						u.nasce = 0.0; p.unid.append(u)
+			soma("invasor em casa")
+		2:      # em cima de um totem ou do Coração, de qualquer lado; no meio da fenda; nos cantos; fora do vale
+			var s: Dictionary = p.estr[rng.randi() % p.estr.size()]
+			var onde: Vector2 = [Vector2(s.x, s.y), Vector2(9.0, 16.0), Vector2(0.0, 0.0), Vector2(18.0, 32.0), Vector2(-6.0, 40.0), Vector2(9.0, 3.0)][rng.randi() % 6]
+			p.ess[0] = 10.0
+			toque(j.mao_r[rng.randi() % 4].get_center()); toque(j.w2s(onde.x, onde.y)); soma("carta onde não pode")
+		3: j.leveza.nivel = rng.randi() % 3; soma("qualidade de degrau trocado")
+		4:      # quadros lentos de verdade: a qualidade corta sozinha (e a partida seguinte devolve um degrau)
+			for i in 260: j.leveza.mede(0.045)
+			soma("quadros lentos")
+		5:      # a aba do navegador escondida e de volta, com um quadro comprido no retorno
+			j.propagate_notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+			j.leveza.mede(0.133); j._process(0.133)
+			j.propagate_notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_IN)
+			soma("aba escondida")
+
+## Os tamanhos das listas de efeitos: o maior de cada uma, e o que uma partida nova herdou da anterior (tem de começar vazia).
+func mede_listas() -> void:
+	var l := {"partículas": j.parts.size(), "efeitos": j.fx.size(), "textos": j.textos.size(), "cartas voando": j.voos.size(), "recuos": j.recuo.size(), "fortes": j.forte_cd.size(),
+		"danos": j.dano_acum.size() + j.dano_cd.size(), "golpes": j.golpes.size() + j.congela.size(), "avisos de totem": j.alerta_totem.size() + j.ult_apanhou.size(), "poses": j.poses.size(),
+		"ondas": j.choque.ondas.size()}
+	for k: String in l: listas_max[k] = maxi(listas_max.get(k, 0), l[k])
+	if j.tela == "partida" and j.p != null and j.p.fim == null: niveis_vistos[j.leveza.nivel] = true
+	# cada texto leva a marca da partida em que foi visto pela primeira vez: um toque na contagem já escreve «Espere o Vai!», e esse
+	# é da partida nova, não herdado
+	var de: int = j.p.get_instance_id() if j.p != null else 0
+	var velhos := 0
+	for q: Dictionary in j.textos:
+		if not q.has("_de"): q["_de"] = de
+		elif q["_de"] != de: velhos += 1
+	# com a contagem recém-aberta ainda não nasceu mais nada: o que houver nas outras listas veio da partida passada
+	if j.p == null or j.p == p_listas or j.tela != "partida" or j.contagem <= 0.0 or j.contagem > 2.9: return
+	p_listas = j.p
+	l["textos"] = velhos
+	for k: String in l:
+		if l[k] > (2 if k in ["efeitos", "partículas"] else 0):
+			listas_ruins[k] = maxi(listas_ruins.get(k, 0), l[k])
+			if listas_det == "": listas_det = " (contagem %.2f, pausa %s, quadro %d; textos %s; efeitos %s)" % [j.contagem, j.pausa, n, j.textos.map(func(q): return q.get("s", "?")), j.fx.map(func(q): return q.get("tipo", "?"))]
+
+# ---------- a partida dirigida ----------
+## Um passo por vez, cada um com o tempo do jogo que precisar. O que entrou por último, conferido com toques de verdade.
+const DIRIGIDA := ["d_entra", "d_campo_rival", "d_confere_campo_rival", "d_totem", "d_confere_totem", "d_defesa", "d_confere_defesa", "d_fere", "d_confere_fere",
+	"d_qualidade", "d_pausa", "d_confere_pausa", "d_confere_volta", "d_fogos", "d_confere_fogos", "d_revanche", "d_confere_degrau"]
+var dir_i := 0
+var dir_t := 0.0                 # tempo do jogo neste passo
+var dir := {}                    # o que um passo deixa para o seguinte
+func dirigida(dt: float) -> bool:
+	if dir_i >= DIRIGIDA.size(): return true
+	dir_t += minf(dt, 0.1)
+	if call(DIRIGIDA[dir_i]):
+		dir_i += 1; dir_t = 0.0
+	elif dir_t > 15.0:
+		confere("a partida dirigida parou em %s (tela %s, pausa %s)" % [DIRIGIDA[dir_i], j.tela, j.pausa], false)
+		dir_i = DIRIGIDA.size()
+	return dir_i >= DIRIGIDA.size()
+
+## Uma fera da mão (nem feitiço nem construção), de preferência das que brigam com qualquer um. -1 se a mão não tem nenhuma.
+func _fera_da_mao() -> int:
+	var melhor := -1
+	for i in 4:
+		var k: String = j.p.maos[0].mao[i]
+		var c := D.carta(k)
+		if c.feitico or c.predio: continue
+		if not k in ["javabrasa", "pedregao"]: return i
+		melhor = i
+	return melhor
+
+func _joga(i: int, x: float, y: float) -> void:
+	j.p.ess[0] = 10.0
+	dir.cartas = j.p.stats.cartas[0]; dir.ids = {}
+	for u in j.p.unid: dir.ids[u.id] = true
+	toque(j.mao_r[i].get_center()); toque(j.w2s(x, y))
+
+func _novas() -> Array:
+	return j.p.unid.filter(func(u): return u.lado == 0 and not dir.ids.has(u.id))
+
+func d_entra() -> bool:
+	if not dir.has("entrou"):
+		dir.entrou = true; dir.janela = root.size
+		j.rival_i = 0; j.rival_ver = 0
+		j.batalha()
+	if j.tela != "partida" or j.p == null or j.contagem > 0.0 or j.fenda_q > 0.0: return false
+	for ia in j.p.ias:
+		if ia != null: ia.t = 1e9      # o rival fica quieto: a cena é só nossa
+	return true
+
+func d_campo_rival() -> bool:
+	var i := _fera_da_mao()
+	if i < 0: dir.sem_fera = true
+	else: _joga(i, 9.0, 6.0)
+	return true
+
+func d_confere_campo_rival() -> bool:
+	if dir_t < 0.3: return false
+	var novas := _novas()
+	confere("carta solta no campo do rival nasce no ponto permitido mais perto (y %s)" % [novas.map(func(u): return snappedf(u.y, 0.1))],
+		dir.has("sem_fera") or (j.p.stats.cartas[0] == dir.cartas + 1 and not novas.is_empty() and novas.all(func(u): return u.y > D.FY1 - 0.2 and u.y < D.FY1 + 3.5)))
+	return true
+
+func d_totem() -> bool:
+	var i := _fera_da_mao()
+	for s in j.p.estr:
+		if s.lado == 0 and s.tipo == "totem" and s.vivo: dir.totem = s
+	if i < 0 or not dir.has("totem"): dir.sem_fera = true
+	else: _joga(i, dir.totem.x, dir.totem.y)
+	return true
+
+func d_confere_totem() -> bool:
+	if dir_t < 0.3: return false
+	var novas := _novas()
+	var meio := Vector2.ZERO
+	for u in novas: meio += Vector2(u.x, u.y) / novas.size()
+	confere("carta solta em cima do totem nasce no espaço livre ao lado",
+		dir.has("sem_fera") or (j.p.stats.cartas[0] == dir.cartas + 1 and not novas.is_empty() and meio.distance_to(Vector2(dir.totem.x, dir.totem.y)) > dir.totem.r * 0.8))
+	return true
+
+func d_defesa() -> bool:
+	var i := _fera_da_mao()
+	if i < 0:
+		dir.sem_fera = true; return true
+	var p = j.p
+	for s in p.estr:
+		if s.lado == 0 and s.tipo == "coracao":
+			var ini: Dictionary = p.cria_unid("cascudo", 1, s.x, s.y - 2.2)
+			ini.hp = 1e6; ini.nasce = 0.0; p.unid.append(ini); dir.invasor = ini.id
+	_joga(i, 4.5, 28.0)
+	return true
+
+func d_confere_defesa() -> bool:
+	var viu: bool = _novas().any(func(u): return u.alvo != null and u.alvo.get("id", -1) == dir.get("invasor", -2))
+	if not viu and dir_t < 5.0 and not dir.has("sem_fera"): return false
+	confere("fera solta em casa vai no invasor que bate no Coração", viu or dir.has("sem_fera"))
+	for u in j.p.unid:
+		if u.id == dir.get("invasor", -2): u.hp = 1.0      # e o invasor sai de cena
+	return true
+
+func d_fere() -> bool:
+	for s in j.p.estr:
+		if s.vivo: s.hp = s.hpMax * 0.25
+	return true
+
+func d_confere_fere() -> bool:
+	var fumaca: bool = j.fx.any(func(q): return q.tipo == "peca" and q.get("folha", "") in ["fumaca", "fogo"])
+	var chama: bool = j.parts.any(func(q): return q.f in ["chama", "brasa"])
+	if not (fumaca and chama) and dir_t < 4.0: return false
+	confere("totem ferido solta fumaça e pega fogo", fumaca and chama)
+	return true
+
+func d_qualidade() -> bool:
+	var l = j.leveza
+	l.desiste = true      # travada no degrau que a cena escolhe: fogo, fumaça e feras desenhados em cada um
+	l.nivel = 1 if dir_t < 0.5 else 2
+	if dir_t < 1.0: return false
+	# solta de novo: o vale calmo a 60 e depois quadros lentos de verdade. Corta os dois degraus sozinha.
+	l.desiste = false; l.nivel = 0; l.nova_partida(); l.piso = 0.0; l.inutil = 0.0
+	for i in 120: l.mede(1.0 / 60.0)
+	for i in 200: l.mede(0.04)
+	confere("dentro do jogo, quadros lentos de verdade cortam os dois degraus", l.nivel == 2)
+	l.desiste = true      # e a cena segue no degrau mais leve
+	return true
+
+func d_pausa() -> bool:
+	for q in [Node.NOTIFICATION_APPLICATION_FOCUS_OUT, Node.NOTIFICATION_APPLICATION_PAUSED]: j.propagate_notification(q)
+	j.pausa = true      # nos testes a pausa sozinha fica desligada: liga à mão
+	root.size = Vector2i(700, 700) if dir.janela != Vector2i(700, 700) else Vector2i(432, 960)
+	dir.t_partida = j.p.t
+	return true
+
+func d_confere_pausa() -> bool:
+	if dir_t < 0.8: return false
+	dir.parou = j.pausa and j.p.t == dir.t_partida
+	for q in [Node.NOTIFICATION_APPLICATION_RESUMED, Node.NOTIFICATION_APPLICATION_FOCUS_IN]: j.propagate_notification(q)
+	root.size = dir.janela
+	return true
+
+func d_confere_volta() -> bool:
+	if dir_t < 0.3: return false      # a janela de volta já foi desenhada: os botões estão no lugar
+	if j.pausa and dir_t - dir.get("toque_t", -9.0) > 0.7:
+		dir.toque_t = dir_t; aperta("alterna_pausa", j.alterna_pausa)
+	if (j.pausa or j.p.t <= dir.t_partida) and dir_t < 4.0: return false
+	confere("pausa ao sair do aplicativo, janela de outro tamanho, volta e continua de onde parou", dir.parou and not j.pausa and j.p.t > dir.t_partida and root.size == dir.janela)
+	dir.erase("toque_t")
+	return true
+
+func d_fogos() -> bool:
+	if not dir.has("golpe"):      # o Coração do rival por um fio e uma fera nossa ao lado: a partida acaba pelo caminho de verdade
+		dir.golpe = true
+		for s in j.p.estr:
+			if s.lado == 1 and s.tipo == "coracao":
+				s.hp = 1.0
+				var u: Dictionary = j.p.cria_unid("fagulhas", 0, s.x, s.y + 1.8)
+				u.nasce = 0.0; j.p.unid.append(u)
+	return j.p.fim != null
+
+func d_confere_fogos() -> bool:
+	var nomes := {}
+	for q in j.fx:
+		if q.tipo == "peca" and q.get("folha", "") != "": nomes[q.folha] = true
+	var viu: bool = ["fogo", "agua", "eletrico", "planta"].all(func(k): return nomes.has(k))
+	if not viu and dir_t < 1.0: return false
+	confere("a vitória solta os fogos (vencedor %s)" % [j.p.fim.vencedor], viu and j.p.fim.vencedor == 0)
+	return true
+
+func d_revanche() -> bool:
+	if dir.has("acabada") and j.p != dir.acabada: return true
+	if j.tela != "fim": return false
+	if not dir.has("acabada"):      # a qualidade sai cortada desta partida: a seguinte tem de devolver um degrau
+		dir.acabada = j.p
+		var l = j.leveza
+		l.desiste = false; l.nivel = 2; l.faltam = 0; l.tentou = false
+	if dir_t - dir.get("toque_t", -9.0) > 0.7:
+		dir.toque_t = dir_t; aperta("proxima_partida", j.proxima_partida)
+	return false
+
+func d_confere_degrau() -> bool:
+	if j.tela != "partida" or j.p == dir.acabada or j.contagem <= 0.0 or j.contagem > 2.9: return false
+	confere("a partida seguinte devolve um degrau da qualidade cortada", j.leveza.nivel == 1 and j.leveza.tentou)
+	j.leveza.nivel = 0; j.leveza.tentou = false; j.leveza.falhas = 0; j.leveza.faltam = 0
+	return true
 
 # ---------- travou? ----------
 ## Cada coisa que tem de andar, há quanto tempo do jogo está parada.
@@ -295,6 +556,9 @@ func fim() -> bool:
 	if passo == 0 or j.tela != "partida" or j.p.stats.cartas[0] == 0:
 		confere("sair da bagunça (parou em: tela %s, pausa %s, fenda %.1f, contagem %.1f)" % [j.tela, j.pausa, j.fenda_q, j.contagem], false)
 	confere("nenhuma tela travou", not parado.values().any(func(v): return v < -1e8))
+	confere("cada partida começa com as listas da anterior vazias%s" % ("" if listas_ruins.is_empty() else ": sobrou %s%s" % [listas_ruins, listas_det]), listas_ruins.is_empty())
+	confere("as listas de efeitos têm teto: %s" % [listas_max], listas_max.get("partículas", 0) <= 700 and listas_max.get("efeitos", 0) <= 400 and listas_max.get("textos", 0) <= 120 and listas_max.get("poses", 0) <= 90)
+	confere("partidas nos três degraus da qualidade: %s" % [niveis_vistos.keys()], niveis_vistos.size() == 3)
 	confere("passou por todas as telas: %s" % [telas], ["menu", "partida", "fim", "baralho", "ligas", "guia"].all(func(t): return telas.has(t)))
 	confere("%d partidas, %d até o fim" % [partidas, acabadas], partidas >= mini(3, int(float(a.segundos) / 25.0)) and acabadas >= 1)
 	var ks: Array = escuta.erros.keys()
