@@ -471,6 +471,9 @@ func s2w(v: Vector2) -> Vector2:
 	return (v - ori) / esc
 
 # ---------- o que a partida conta, virando imagem ----------
+var fase_t := 0.0                    # a maré acabou de virar (maré alta ou último fôlego): a borda do vale acende na cor da fase
+var fase_cor := Color.WHITE
+const FASE_DUR := 1.5
 var alarme_t := 0.0                  # o seu Coração acabou de apanhar: a borda do vale acende em vermelho
 var cristal := Vector2(9, 16)        # onde está o cristal da maré no vale (desliza para o lado quando a ponte sobe)
 var imp_golpe := {}                  # o "corte" que acabou de sair: os danos seguintes são dele, até o do alvo principal, que a partida manda por último
@@ -499,7 +502,7 @@ func clarao(id: int, dura := IMP_LUZ) -> float:
 var imp_partida := 0                 # de que partida são as listas guardadas por id (os números das feras recomeçam a cada uma)
 func le_eventos() -> void:
 	if p.get_instance_id() != imp_partida:
-		imp_partida = p.get_instance_id(); imp_fim_t = -9.0; forte_em = -9.0
+		imp_partida = p.get_instance_id(); imp_fim_t = -9.0; forte_em = -9.0; fase_t = 0.0
 		for l: Dictionary in [imp_luzes, imp_num, imp_vida, imp_tranco, imp_leva, forte_ja, transp]: l.clear()
 	imp_golpe = {}; imp_feitico = {}; imp_ult = {}; imp_elos = 0; imp_elo_de = {}; imp_por = -1
 	for e in p.eventos:
@@ -615,6 +618,17 @@ func le_eventos() -> void:
 				var sit := "Você está na frente: segure!" if pt[0] > pt[1] else ("O rival está na frente: ataque!" if pt[1] > pt[0] else "Empate: derrube um totem!")
 				if e.fase == "alta": avisa("Maré alta", "Essência em dobro, ponte nova · " + sit, 3.4)
 				else: avisa("Último fôlego", "Derrube um totem primeiro: eles estão enfraquecidos", 3.4)
+				# a virada se vê no vale, e não só na faixa: a borda acende, o chão treme de leve e a luz corre de onde a fase nasce
+				fase_t = FASE_DUR; fase_cor = Color("#8fdcff") if e.fase == "alta" else Color("#ffb74d")
+				treme(0.32, 0.45)
+				if e.fase == "alta":      # a água sobe: a onda sai do cristal e a fenda inteira respinga
+					anel(cristal.x, cristal.y, 0.4, 9.5, fase_cor, 1.1)
+					anel(cristal.x, cristal.y, 0.3, 5.5, Color(1, 1, 1, 0.7), 0.8)
+					if leveza.nivel < 2:
+						for i in 7: faisca(1.5 + i * 2.5, 16.0, fase_cor, 5, 2.6)
+				else:      # os totens que sobraram enfraquecem: um anel em cada um, e nos Corações
+					for s in p.estr:
+						if s.hp > 0: anel(s.x, s.y, 0.4, 2.7 if s.tipo == "totem" else 3.3, fase_cor, 0.9)
 			"jogou":
 				imp_chegada(e)
 				if e.lado == 1:
@@ -921,7 +935,9 @@ func imp_magia(e: Dictionary) -> void:
 				g.t += 0.1 * i
 			imp_solta("gota", e.x, e.y - 0.5, e.y + r * 0.5, 16, 4.6, Vector2(0, -s), Color.WHITE, 1.25)
 			if resto:      # o chão fica molhado por onde a onda passou, e as poças secam cada uma no seu tempo
-				var mo := imp_marca("brilho", e.x, e.y, r * 2.2, r * 2.45, 5.2, Color(0.07, 0.2, 0.42, 0.36), 0.45)
+				# no chão escuro do vulcão o molhado precisa ser mais claro para aparecer; na neve, mais carregado
+				var molhado: Color = {"vulcao": Color(0.2, 0.46, 0.78, 0.4), "neve": Color(0.05, 0.24, 0.52, 0.46)}.get(p.rival.tema if p.rival != null else "vale", Color(0.07, 0.2, 0.42, 0.36))
+				var mo := imp_marca("brilho", e.x, e.y, r * 2.2, r * 2.45, 5.2, molhado, 0.45)
 				mo.ach = 0.66; mo.t += 0.3
 				for i in (5 if leveza.nivel == 0 else 3):
 					var v: float = [0.3, 0.1, -0.22, -0.42, -0.36][i]
@@ -1382,6 +1398,7 @@ func efeitos(dt: float) -> void:
 		feed.t -= dt
 		if feed.t <= 0: feed = {}
 	alarme_t = maxf(0.0, alarme_t - dt)
+	fase_t = maxf(0.0, fase_t - dt)
 	trauma = maxf(0.0, trauma - dt * 1.6)
 
 ## Construção brotando: terra e poeira saem do pé dela enquanto ela sobe, e o chão racha em volta.
@@ -1894,9 +1911,14 @@ func fantasma(chave: String, alvo: Vector2, cor: Color, a: float) -> void:
 		alcance(alvo, (cs.alc + cs.r) * esc, Color(cor, 0.85))
 	var tx := _t("feras/" + chave + "_costas")
 	var ef: float = escala_fera(chave, cs.r, cs.predio)
+	var casa := casa_de(alvo)
 	for d: Vector2 in ([Vector2(0, -0.5), Vector2(-0.55, 0.4), Vector2(0.55, 0.4)] if cs.qtd == 3 else ([Vector2(-0.42, 0), Vector2(0.42, 0)] if cs.qtd == 2 else [Vector2.ZERO])):
-		elipse(alvo + d * esc, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
-		draw_set_transform(alvo + (d + Vector2(0, -cs.r * 0.28)) * esc, 0, Vector2(ef, ef))
+		# cada fera aparece onde a partida vai pôr: presa na borda do vale e fora da água da fenda (as mesmas contas de joga_carta)
+		var uy := clampf(casa.y + d.y, 0.5, D.H - 0.5)
+		if not cs.voa and uy > D.FY0 and uy < D.FY1: uy = D.FY1 + 0.01 if casa.y >= D.FY1 else D.FY0 - 0.01
+		var pe := w2s(clampf(casa.x + d.x, 0.5, D.W - 0.5), uy) if cs.qtd > 1 else alvo
+		elipse(pe, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
+		draw_set_transform(pe + Vector2(0, -cs.r * 0.28) * esc, 0, Vector2(ef, ef))
 		draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, a))
 	draw_set_transform(Vector2.ZERO)
 
@@ -2409,7 +2431,8 @@ func carta_pronta(lugar: String, chave: String, r: Rect2, pode: bool, escolhida:
 	var muda: bool = q.is_empty() or q.d != d
 	if muda and (tela in ["baralho", "ligas", "guia"] or contagem > 0) and not _cabe_mais(chave):
 		if q.is_empty() or (contagem > 0 and q.d[0] != chave):
-			draw_colored_polygon(oct(r, r.size.x * 0.07), Color("#121318")); return
+			if r.size.x > 4.0 and r.size.y > 4.0: draw_colored_polygon(oct(r, r.size.x * 0.07), Color("#121318"))      # carta ainda crescendo do nada: polígono sem área dá erro
+			return
 		muda = false      # mostra o que já estava neste lugar até chegar a vez da carta nova
 	if q.is_empty():
 		var vp := SubViewport.new()
@@ -2664,6 +2687,11 @@ func desenha_vale() -> void:
 	# a maré tinge as bordas do vale; embaixo das barras, dos números e da mira, para não mudar a cor deles
 	var vs := get_viewport_rect().size
 	luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.6 * esc, Color(cor_mare, 0.24 + 0.05 * sin(tv * 1.6)))
+	if p.fim == null and (fase_t > 0.0 or p.fase == "folego"):
+		# a fase virou: a borda acende forte e apaga devagar; no último fôlego fica um pulso lento, como um coração
+		var kf := fase_t / FASE_DUR
+		var af := 0.62 * kf * kf + (0.07 + 0.07 * pow(maxf(0.0, sin(tv * 3.6)), 4.0) if p.fase == "folego" else 0.0)
+		luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 3.0 * esc, Color(fase_cor if fase_t > 0.0 else Color("#ffb74d"), af))
 	if alarme_t > 0.0 and p.fim == null:      # o seu Coração apanhou: as bordas acendem em vermelho
 		luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.2 * esc, Color(1, 0.16, 0.14, 0.5 * alarme_t / 0.7))
 	# as barras de vida das feras por cima de todos os corpos: um totem ou uma fera grande não esconde a barra de quem está atrás

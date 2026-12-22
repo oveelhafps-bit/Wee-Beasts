@@ -179,6 +179,7 @@ O visual pretendido é estilizado, de desenho animado 3D caprichado. Roda liso n
 - **Feras novas, liberadas por liga:** Faiscol (Prata; elétrico, custo 4, atiradora cujo choque pula para até 2 inimigos com 50% do dano), Fornalha (Ouro; fogo, custo 4, construção de 30 s que cospe brasas em área no chão), Maremoto (Cristal; água, feitiço custo 4, dano 260 e empurra feras de chão 2,4 para trás). Trancadas aparecem cinzas com o nome da liga; o fim da partida avisa quando uma é liberada.
 - A primeira Faiscol lembrava demais um personagem famoso (amarela, orelha de ponta preta, bochecha vermelha, rabo de raio) e foi redesenhada: azul-ardósia, antenas com lâmpadas, rabo de mola.
 - **Equilíbrio** (400 partidas do computador contra ele mesmo): Bolhuda hp 640 dano 64; Cascudo hp 820; Colmeia solta Zangão a cada 4 s; Trovoada dano 125 raio 2,0; Fagulhas hp 110; Espinheiro hp 820 dano 66; Zunivolt hp 275. Todas as 20 cartas ficaram entre 41% e 58% de vitória.
+- **Equilíbrio de 22/12** (1.500 partidas, baralhos sorteados): Fagulhas hp 122; Enraizar dano 145 e prisão de 3,0 s; Trovoada dano 138 e atordoa 1,4 s; Seiva cura 360; Fornalha hp 880, dano 78, área 1,0 e 34 s; Cascudo hp 700; Cogumago dano 84; Coralina hp 295; Zunivolt hp 262. As 23 cartas ficaram entre 45% e 57%; a medida oscila uns 2 pontos de uma rodada para outra. A escada de rivais não mudou de forma que se meça (80 partidas por rival).
 
 
 ## Atualização de 21/12/2026: versão 1.4, revisão da tela
