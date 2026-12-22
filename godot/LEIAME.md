@@ -13,7 +13,8 @@ Porte do protótipo do navegador (`../prototipo`) para o Godot 4.8 (grátis, lic
 - `web/` — tela de carregamento do navegador (`casca.html`, usada pela exportação Web) e a arte dela e da prévia do link; a pasta tem `.gdignore`, o Godot não importa nada dali. A arte vem de `testes/monta_abertura.gd`, que também gera a abertura do app (`arte/marca/abertura.png`).
 - `som/` — sons e músicas gravados por `testes/grava_sons.gd` com o sintetizador de `jogo/som.gd` (fazer as notas na abertura travava o celular). Mexeu numa nota ou criou um som, rode o gravador e importe.
 - `jogo/medidas.gd` — parte visível de cada imagem de fera, gerada por `testes/medidas.gd`; mudou a imagem de uma fera, rode de novo (sem isso a fera sai do tamanho errado).
-- `testes/` — `compara.gd` (200 partidas do computador contra ele mesmo; a referência é `compara_referencia.txt`), `foto.gd` e `telas.gd` (fotos), `cliques.gd` e `arrasta.gd` (jogadas pelo mouse e pelo dedo), `polimento.gd` (contagem, balões, partículas e guia). Rode com `-- teste` no fim para não mexer no progresso salvo.
+- `jogo/quadros.gd` e `arte/feras/anim/` — animação das feras, geradas por `ferramentas/animacoes.py`; fera nova sem folha aparece com a imagem parada.
+- `testes/` — `compara.gd` (200 partidas do computador contra ele mesmo; a referência é `compara_referencia.txt`), `foto.gd` e `telas.gd` (fotos), `cliques.gd` e `arrasta.gd` (jogadas pelo mouse e pelo dedo), `polimento.gd` (contagem, balões, partículas e guia). `toque.gd` (dedos e fila de cartas), `progresso.gd` (missões, níveis, baú e saves antigos), `impacto.gd` (golpes, mortes e números), `economia.gd` (quanto tempo leva para melhorar o baralho). Rode com `-- teste` no fim para não mexer no progresso salvo.
 
 ## Regra de ouro (atualizada em 21/12)
 O Godot é a versão de referência. O protótipo do navegador (`../prototipo`) ficou congelado como registro:

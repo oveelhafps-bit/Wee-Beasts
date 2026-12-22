@@ -154,6 +154,7 @@ func prepara_imagens() -> void:
 	poses.clear()
 	for k: String in tex.keys():      # e só as folhas de animação das feras desta partida
 		if k.begins_with("feras/anim/") and not k in l: tex.erase(k)
+		elif k.begins_with("feras/g/"): tex.erase(k)      # as grandes voltam no final, para a festa do painel
 	aquecer = l.filter(func(q): return not tex.has(q))
 	aquecer.reverse()
 
@@ -195,6 +196,8 @@ func _process(delta: float) -> void:
 				var dur := final_t - (0.325 if final_t > 1.1 else 0.0)    # a câmera lenta também segura o relógio da faixa
 				aviso = {"titulo": cab[0], "sub": cab[1], "t": dur, "max": dur + 0.2}
 				som.silencia(final_t + 2.8)
+				aquecer = festa_do_fim().map(func(k): return "feras/g/" + k)
+			if not aquecer.is_empty(): _t(aquecer.pop_back())
 			final_t -= delta
 			if final_t <= 0.0: abre_fim()
 		else:
@@ -2738,9 +2741,10 @@ func desenha_morte(q: Dictionary) -> void:
 	if e < 1:
 		var cor: Color = D.COR.luar if q.get("lado", 1) == 0 else D.COR.ocaso
 		var c := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - q.r * 2.4 - 1.2 * e)
-		bola(c, (0.26 + 0.12 * e) * esc, Color(cor, 0.3 * (1 - e)))
+		var tf := clampf(q.r / 0.5, 0.8, 1.6)
+		bola(c, (0.26 + 0.12 * e) * tf * esc, Color(cor, 0.3 * (1 - e)))
 		draw_set_transform(c, sin(tv * 9 + q.id) * 0.25, Vector2.ONE * (1.0 - 0.35 * e))
-		_gota(0.19 * esc, Color(cor, 0.95 * (1 - e)))
+		_gota(0.19 * tf * esc, Color(cor, 0.95 * (1 - e)))
 		draw_set_transform(Vector2.ZERO)
 
 ## Totem ou Coração que acabou de cair: a peça rachada afunda, tomba para um lado e some sobre o entulho.
@@ -3493,6 +3497,8 @@ func solta_imagens() -> void:
 	var fica: Array = perfil.baralho + [D.RIVAIS[rival_ver].baralho.filter(func(k): return not D.carta(k).feitico)[0]]
 	for k: String in tex.keys():
 		if (k.begins_with("cartas/") or k.begins_with("feras/g/")) and not fica.has(k.get_file()): tex.erase(k)
+		elif k.begins_with("feras/anim/"): tex.erase(k)
+	poses.clear()      # elas seguram as folhas de animação
 
 ## Joga fora a imagem pronta de um lugar que não vai mais aparecer (a carta grande das festas ocupa mais de 1 MB).
 func solta_lugar(lugar: String) -> void:
@@ -4062,7 +4068,7 @@ func desenha_regras(vs: Vector2) -> void:
 	var no_pc := not (toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"))
 	var secoes := [
 		["Objetivo", "Arraste ou toque uma carta e depois o seu lado do vale. Derrubar o Coração do rival vence na hora; cada totem derrubado vale um ponto."],
-		["Essência e mão", "Cada carta custa essência: o número no hexágono. A barra dourada enche 1 ponto a cada %s s, até %d (em dobro no último minuto). Você segura 4 cartas; a que você joga dá lugar à Próxima." % [str(D.ESS_TEMPO).replace(".", ","), int(D.ESS_MAX)]],
+		["Essência e mão", "Cada carta custa essência: o número no hexágono. A barra dourada enche 1 ponto a cada %s s, até %d (em dobro no último minuto). Você segura 4 cartas; a que você joga dá lugar à Próxima. Faltando até 2 de essência, toque no lugar mesmo assim: a carta espera na fila e cai sozinha." % [str(D.ESS_TEMPO).replace(".", ","), int(D.ESS_MAX)]],
 		["Elementos", "Cada elemento bate 50% mais forte no seguinte da roda. Fogo queima Planta, Planta prende Pedra, Pedra aterra o Elétrico, o Elétrico eletrifica a Água e a Água apaga o Fogo. Com uma carta escolhida, uma seta verde marca quem ela pega forte e uma vermelha quem resiste."],
 		["Maré", "A cada %d segundos o cristal do meio troca de elemento. As feras daquele elemento andam 25%% mais rápido e batem 20%% mais forte." % int(D.T_MARE)],
 		["Totem caído", "Derrubar um totem abre aquele flanco: você passa a chamar feras do outro lado da fenda."],
@@ -4431,6 +4437,14 @@ func desenha_guia(r: Rect2, k: String) -> void:
 var fim_tocou := 0            # linhas do painel do fim que já tocaram o seu som ao aparecer
 ## Painel do fim: entra subindo depois do final no vale, e as linhas (causa, placar, prêmios) aparecem uma a uma.
 ## Fica sempre acima da mão: se não couber, os botões vão lado a lado, as missões viram uma linha e o baú encolhe.
+## Quem aparece em cima do painel do fim: na vitória, as três feras que você mais chamou; na derrota, a do rival.
+func festa_do_fim() -> Array:
+	var v: int = p.fim.vencedor
+	if v < 0: return []
+	var l: Array = p.baralhos[v].filter(func(k): return not D.carta(k).feitico)
+	l.sort_custom(func(a, b): return p.stats.uso[v].get(a, 0) > p.stats.uso[v].get(b, 0))
+	return l.slice(0, 3 if v == 0 else 1)
+
 func desenha_fim(vs: Vector2) -> void:
 	botoes.clear()     # só valem os botões do painel: as cartas da mão e o II ficam por baixo do escuro
 	var tf := tv - fim_t0                                          # tempo desde que o painel abriu
@@ -4483,11 +4497,7 @@ func desenha_fim(vs: Vector2) -> void:
 	var y := top + 20             # altura do título
 	if v == 0: raios_menu(Vector2(cx, y), vs.x * 0.72, Color(1, 0.85, 0.4, 0.2 * ent), tv * 0.4)
 	# quem venceu aparece em cima da faixa: na vitória, as três feras que você mais chamou, pulando; na derrota, a do rival
-	var festa: Array = []
-	if v >= 0:
-		festa = p.baralhos[v].filter(func(k): return not D.carta(k).feitico)
-		festa.sort_custom(func(a1, b1): return p.stats.uso[v].get(a1, 0) > p.stats.uso[v].get(b1, 0))
-		festa = festa.slice(0, 3 if v == 0 else 1)
+	var festa := festa_do_fim()
 	var livre_f := 1.0 if premio.get("subiu", "") == "" else clampf((tf - 3.75) * 3.0, 0.0, 1.0)      # espera o escudo da liga pousar
 	for i in range(festa.size() - 1, -1, -1):
 		var ef := clampf((tf - 0.25 - i * 0.12) * 4.0, 0.0, 1.0) * livre_f
