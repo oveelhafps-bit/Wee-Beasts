@@ -3431,6 +3431,18 @@ func imp_feitico_fx(q: Dictionary, k: float) -> void:
 var ponto_ant: Array = [0, 0]      # pontos do quadro anterior e quando cada lado marcou, para o número pular
 var ponto_t: Array = [-9.0, -9.0]
 var reacao_t := -9.0              # quando a fileira de reações abriu
+## O rosto de cada lado no placar: a primeira fera do baralho. Guardado por partida.
+var _retratos := {}
+func retrato_de(lado: int) -> String:
+	var quem: int = p.get_instance_id()
+	if _retratos.get("de", 0) != quem:
+		_retratos = {"de": quem}
+		for l in 2:
+			var b: Array = perfil.baralho if l == 0 else (p.rival.baralho if p.rival != null else [])
+			var fs := b.filter(func(k): return not D.carta(k).feitico and not D.carta(k).predio)
+			_retratos[l] = fs[0] if not fs.is_empty() else "cascudo"
+	return _retratos[lado]
+
 func desenha_placar(vs: Vector2) -> void:
 	# fundo com degradê e fio de luz embaixo
 	draw_rect(Rect2(0, 0, vs.x, TOPO), Color(0.04, 0.06, 0.07, 0.94))
@@ -3449,22 +3461,23 @@ func desenha_placar(vs: Vector2) -> void:
 		caixa_lisa(r, cor.darkened(0.5), 22)      # caixa_lisa, e não caixa: o placar é desenhado a partida inteira
 		caixa_lisa(r.grow(-2), cor.darkened(0.8), 20)
 		caixa_lisa(Rect2(r.position + Vector2(12, 4), Vector2(pw - 24, 14)), Color(1, 1, 1, 0.07), 7)
-		var bola := Vector2(r.position.x + 22, r.get_center().y) if lado == 0 else Vector2(r.end.x - 22, r.get_center().y)
 		if pt[lado] != ponto_ant[lado]:
 			if pt[lado] > ponto_ant[lado]: ponto_t[lado] = tv
 			ponto_ant[lado] = pt[lado]
 		var pp := clampf(1.0 - (tv - ponto_t[lado]) / 0.6, 0.0, 1.0)      # marcou: o número pula com um clarão
-		if pp > 0.0:
-			bola(bola, 17 + 26 * (1.0 - pp), Color(cor, 0.5 * pp))
-			var sp := 1.0 + 0.7 * pp * absf(sin(pp * PI * 1.5))
-			draw_set_transform(bola * (1.0 - sp), 0.0, Vector2(sp, sp))
-		bola(bola, 17, cor.darkened(0.35))
-		draw_arc(bola, 17, 0, TAU, 24, cor, 2.0, true)
-		escreve(str(pt[lado]), bola + Vector2(0, -1), 24, Color.WHITE, true, true)
-		draw_set_transform(Vector2.ZERO)
-		var txt: String = "Você" if lado == 0 else nome
-		var tx := r.position.x + 44 + (pw - 52) / 2 if lado == 0 else r.position.x + 8 + (pw - 52) / 2
-		escreve(txt, Vector2(tx, r.get_center().y - 1), 18, cor.lightened(0.3), false)
+		var cx := r.get_center().x + (20.0 if lado == 0 else -20.0)      # o retrato fica na ponta de fora
+		var cr := Vector2(r.position.x + 23 if lado == 0 else r.end.x - 23, r.get_center().y)
+		bola(cr, 24, Color(0.03, 0.04, 0.06)); bola(cr, 22, cor); bola(cr, 19.5, cor.darkened(0.72))
+		rosto_fera(retrato_de(lado), cr, 34)
+		escreve("Você" if lado == 0 else nome, Vector2(cx, r.position.y + 12), 17, cor.lightened(0.35), false)
+		# três cristais: cada totem derrubado acende um, o Coração acende todos
+		for i in 3:
+			var ordem := i if lado == 0 else 2 - i      # os dois lados enchem de fora para dentro
+			var cc := Vector2(cx + (i - 1) * 24.0, r.position.y + 30)
+			var tem: bool = ordem < pt[lado]
+			var novo: float = pp if tem and ordem == pt[lado] - 1 else 0.0
+			if novo > 0.0: bola(cc, 8 + 26 * (1.0 - novo), Color(cor, 0.55 * novo))
+			icone("luar" if lado == 0 else "ocaso", cc, 27.0 * (1.0 + 0.8 * novo * absf(sin(novo * PI * 1.5))), Color.WHITE if tem else Color(0.42, 0.42, 0.52, 0.95))
 	# relógio numa cápsula; a borda mostra a fase: azul na maré alta, laranja no último fôlego, vermelha nos 10 s finais
 	var s := maxi(0, ceili(p.resta))
 	var rel := "%d:%02d" % [s / 60, s % 60]
@@ -3503,10 +3516,7 @@ func desenha_placar(vs: Vector2) -> void:
 		som.toca("clique")
 	var br := Rect2(vs.x - 52, TOPO + 8, 44, 44)      # reações: um balãozinho de fala
 	botao(br, "", abre_reacoes, Color("#3a3520") if not menu_reacao else Color("#6a5a20"))
-	var bf := Rect2(br.get_center() + Vector2(-13, -14), Vector2(26, 18))
-	draw_colored_polygon(PackedVector2Array([bf.position + Vector2(5, 15), bf.position + Vector2(14, 15), bf.position + Vector2(5, 24)]), Color("#fbf1cf"))
-	caixa_lisa(bf, Color("#fbf1cf"), 7)
-	for i in 3: bola(bf.get_center() + Vector2((i - 1) * 7, 0), 2.2, Color("#3a3520"))
+	icone("fala", br.get_center() + Vector2(0, -1), 38.0)
 	botoes.append({"r": Rect2(vs.x - 76, TOPO + 4, 76, 76), "f": abre_reacoes})
 
 ## A mão em movimento, só na imagem: a área de toque de cada carta continua parada no lugar dela. A escolhida sobe e assenta como
@@ -3667,10 +3677,7 @@ func desenha_mao(vs: Vector2) -> void:
 	var gc := Vector2(vs.x - pad - 21, by + 11)
 	var gp: float = clampf(1.0 - (tv - gomo_t[clampi(floori(ess) - 1, 0, 9)]) / 0.24, 0.0, 1.0)      # pula junto com o gomo
 	if gp > 0.0: draw_set_transform(gc * -0.12 * sin(gp * PI), 0.0, Vector2.ONE * (1.0 + 0.12 * sin(gp * PI)))
-	draw_colored_polygon(hexa(gc + Vector2(0, 2), 25), Color(0, 0, 0, 0.5))
-	draw_colored_polygon(hexa(gc, 24), Color("#8a5f1c")); draw_colored_polygon(hexa(gc, 19), Color("#e0a83a"))
-	var hg := hexa(gc, 24); hg.append(hg[0])
-	draw_polyline(hg, Color("#fff1c4"), 2.0, true)
+	icone("essencia", gc, 70.0)
 	escreve(str(floori(ess)), gc + Vector2(0, 1), 26, Color.WHITE)
 	draw_set_transform(Vector2.ZERO)
 	if dobro:   # selo "x2" na ponta da barra, embaixo da Próxima
@@ -3796,18 +3803,18 @@ func raios_menu(c: Vector2, r: float, cor: Color, giro: float) -> void:
 		_formas["raios_menu"] = malha(v, PackedInt32Array(range(v.size())), cs)
 	draw_mesh(_formas["raios_menu"], null, Transform2D(giro, Vector2(r, r), 0.0, c), cor)
 
+## Ícones em 3D feitos no Blender (ferramentas/icones.py): placa de 4 colunas, 96 pontos cada, com o contorno escuro das feras.
+const ICONES := preload("res://arte/ui/icones.png")
+const ICONE := {"baralho": 0, "menu": 1, "guia": 2, "engrenagem": 3, "moeda": 4, "trofeu": 5, "cadeado": 6, "essencia": 7, "fala": 8,
+	"liga0": 9, "liga1": 10, "liga2": 11, "liga3": 12, "liga4": 13, "luar": 14, "ocaso": 15}
+func icone(qual: String, c: Vector2, lado: float, cor := Color.WHITE, achata := 1.0) -> void:
+	var n: int = ICONE[qual]
+	draw_texture_rect_region(ICONES, Rect2(c - Vector2(lado * achata, lado) / 2.0, Vector2(lado * achata, lado)), Rect2((n % 4) * 96, floori(n / 4.0) * 96, 96, 96), cor)
+
 ## Moeda do jogo (o losango dourado) com contorno e facetas; gira: largura de 0 a 1, para ela rodar no ar.
 func moeda_menu(c: Vector2, t: float, a := 1.0, gira := 1.0) -> void:
-	if not _formas.has("moeda_menu"):
-		var v := PackedVector2Array([Vector2(0, -1.24), Vector2(1.13, 0), Vector2(0, 1.24), Vector2(-1.13, 0)])
-		var cs := PackedColorArray([Color("#2a1c05"), Color("#2a1c05"), Color("#2a1c05"), Color("#2a1c05")])
-		var ix := PackedInt32Array([0, 1, 2, 0, 2, 3])
-		var p4 := [Vector2(0, -1), Vector2(0.9, 0), Vector2(0, 1), Vector2(-0.9, 0)]
-		for q in [[0, 1, "#ffe27a"], [1, 2, "#efae26"], [2, 3, "#ffc93c"], [3, 0, "#fff3b8"]]:
-			var n := v.size()
-			v.append_array([p4[q[0]], p4[q[1]], Vector2(-0.08, 0.06)]); cs.append_array([Color(q[2]), Color(q[2]), Color(q[2])]); ix.append_array([n, n + 1, n + 2])
-		_formas["moeda_menu"] = malha(v, ix, cs)
-	draw_mesh(_formas["moeda_menu"], null, Transform2D(0.0, Vector2(maxf(absf(gira), 0.12) * t, t), 0.0, c), Color(1, 1, 1, a))
+	icone("moeda", c, 3.3 * t, Color(1, 1, 1, a), maxf(absf(gira), 0.12))
+
 
 ## Estouro de faíscas na tela dos menus, com a forma do elemento ("" = pontos de luz). Nada fica guardado além da hora:
 ## a posição de cada faísca sai da conta do voo.
@@ -4061,8 +4068,7 @@ func desenha_menu(vs: Vector2) -> void:
 		caixa(bl, Color("#2a2533"), Color(1, 1, 1, 0.15), 2, 22)
 		var tw := fonte_titulo.get_string_size("Trancado", HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		var cad := bl.get_center() + Vector2(-(tw + 34) / 2 + 11, -4)
-		draw_rect(Rect2(cad + Vector2(-11, -2), Vector2(22, 17)), Color(1, 1, 1, 0.5))
-		draw_arc(cad + Vector2(0, -3), 7, PI, TAU, 12, Color(1, 1, 1, 0.5), 3)
+		icone("cadeado", cad + Vector2(0, 1), 30.8, Color(1, 1, 1, 0.8))
 		escreve("Trancado", bl.get_center() + Vector2(17, 0), 28, Color(1, 1, 1, 0.45), true, true)
 		botoes.append({"r": bb, "f": nega_rival})
 	# ---- missões do dia: texto legível, progresso em números e o prêmio já pago marcado
@@ -4106,6 +4112,8 @@ func solta_lugar(lugar: String) -> void:
 		_lugares.erase(lugar)
 
 ## Missão do dia: nome, o que fazer, a barra que enche até onde a última partida levou e o selo quando está paga.
+const MISSAO_ICONE := {"vitoria": "trofeu", "seguidas": "trofeu", "partidas": "trofeu", "intacto": "liga1", "totens": "ocaso", "dano": "ocaso", "coracao": "ocaso", "forte": "luar",
+	"avalanche": "baralho", "cartas": "baralho", "todas": "baralho", "caras": "essencia", "feiticos": "essencia"}
 func cartao_missao(r: Rect2, m: Dictionary, i: int) -> void:
 	var meta: int = perfil.MISSOES[m.k]
 	var nome: String = "missao " + m.k
@@ -4123,6 +4131,8 @@ func cartao_missao(r: Rect2, m: Dictionary, i: int) -> void:
 		var c := Vector2(r.end.x - 21, r.position.y + 19)
 		bola(c, 16, Color("#2a1a44"))
 		rosto_fera(D.rival_de(m.rv).baralho.filter(func(k): return not D.carta(k).feitico)[0], c, 25)
+	elif m.k == "voa": rosto_fera("zunivolt", Vector2(r.end.x - 20, r.position.y + 20), 27)
+	elif MISSAO_ICONE.has(m.k): icone(MISSAO_ICONE[m.k], Vector2(r.end.x - 20, r.position.y + 19), 32.0)
 	var txt: String = perfil.texto_missao(m)
 	var area := Vector2(r.size.x - 18, r.size.y - 64)
 	var tam := letra_que_cabe(fonte_texto, txt, area, 22 if alto else 19, 15)
@@ -4323,19 +4333,13 @@ func arrasta_palco(ev: InputEvent) -> void:
 func liga_cor() -> Color:
 	return Color(perfil.LIGAS[perfil.liga_de(perfil.trofeus)][2])
 
-## Escudo da liga, com a inicial no meio. base: o tamanho normal dele quando t está crescendo numa animação; a letra acompanha pela
+## Escudo da liga, com a pata no meio; a letra só diz qual é. base: o tamanho normal dele quando t está crescendo numa animação; a letra acompanha pela
 ## transformação (um tamanho de letra novo por quadro guardava 60 MB de folhas de letras na subida de liga).
 func escudo(c: Vector2, t: float, cor: Color, letra: String, base := 0.0) -> void:
-	var pts := PackedVector2Array([c + Vector2(-t, -t * 1.1), c + Vector2(t, -t * 1.1), c + Vector2(t, t * 0.2), c + Vector2(0, t * 1.2), c + Vector2(-t, t * 0.2)])
-	var borda := PackedVector2Array()
-	for q in pts: borda.append(c + (q - c) * 1.18)
-	draw_colored_polygon(borda, Color("#0b1412"))
-	draw_colored_polygon(pts, cor.darkened(0.25))
-	var topo := PackedVector2Array([pts[0], pts[1], c + Vector2(t, -t * 0.3), c + Vector2(-t, -t * 0.3)])
-	draw_colored_polygon(topo, Color(cor.lightened(0.25), 0.8))
-	if letra == "": return
-	if base > 0.0: escreve_em(letra, c + Vector2(0, -2) * t / base, int(base * 1.15), Color(1, 1, 1, cor.a), t / base)
-	else: escreve(letra, c + Vector2(0, -2), int(t * 1.15), Color.WHITE)
+	var i: int = "BPOCL".find(letra) if letra != "" else perfil.liga_de(perfil.trofeus)
+	var apagado := cor.s < 0.12 and cor.v < 0.45      # liga que ainda falta: o escudo dela em sombra
+	icone("liga%d" % maxi(i, 0), c, 3.6 * t, Color(0.36, 0.4, 0.42, cor.a) if apagado else Color(1, 1, 1, cor.a))
+
 
 ## Barra do alto do lobby: escudo da liga, troféus rumo à próxima liga, moedas e a engrenagem dos ajustes (som, vibração, placar).
 ## Tocar na liga abre o caminho das ligas; tocar nas moedas abre a melhoria de cartas.
@@ -4394,18 +4398,10 @@ func desenha_topo(vs: Vector2) -> void:
 		caixa(pr, Color(0.03, 0.06, 0.06, 0.95 * a), Color(1, 1, 1, 0.22 * a), 1, 17, false)
 		escreve(nome_audio(), pr.get_center(), 18, Color(1, 1, 1, a), false)
 
-## Engrenagem dos ajustes: oito dentes em volta de um furo.
+## Engrenagem dos ajustes.
 func engrenagem(c: Vector2, t: float, cor: Color) -> void:
-	if not _formas.has("engrenagem"):
-		var v := PackedVector2Array(); var ix := PackedInt32Array()
-		for i in 32:      # para cada dente: base, ponta, ponta, base; e o mesmo ângulo na beirada do furo
-			var a: float = (i / 4 + [-0.27, -0.15, 0.15, 0.27][i % 4]) * TAU / 8.0
-			v.append(Vector2.from_angle(a) * (1.0 if i % 4 in [1, 2] else 0.74))
-			v.append(Vector2.from_angle(a) * 0.36)
-			var q := (i + 1) % 32
-			ix.append_array([i * 2, q * 2, i * 2 + 1, q * 2, q * 2 + 1, i * 2 + 1])
-		_formas["engrenagem"] = malha(v, ix)
-	draw_mesh(_formas["engrenagem"], null, Transform2D(0.0, Vector2(t, t), 0.0, c), cor)
+	icone("engrenagem", c, 3.0 * t, cor)
+
 
 # ---------- ajustes ----------
 ## Painel dos ajustes, por cima do lobby, das Ligas e do Como jogar: som, vibração (só no celular), o seu placar e a versão.
@@ -4480,26 +4476,8 @@ func quanto_mudou(q: Dictionary, c: Vector2, cor: Color) -> void:
 
 ## Taça dos troféus: bojo, haste, base e duas alças (sem coroa); s = 1 dá uma taça de 23 × 19.
 func taca(c: Vector2, s: float, cor: Color) -> void:
-	var bojo := PackedVector2Array()
-	for v: Vector2 in [Vector2(-8, -9.5), Vector2(8, -9.5), Vector2(7.6, -6), Vector2(6.4, -2.8), Vector2(4.4, 0.2), Vector2(1.6, 2.5),
-			Vector2(-1.6, 2.5), Vector2(-4.4, 0.2), Vector2(-6.4, -2.8), Vector2(-7.6, -6)]:
-		bojo.append(c + v * s)
-	var haste := Rect2(c + Vector2(-1.5, 2.4) * s, Vector2(3, 4.2) * s)
-	var base := Rect2(c + Vector2(-6, 6.5) * s, Vector2(12, 3) * s)
-	var alca := maxf(1.2, 2.0 * s)
-	# primeiro um contorno escuro (como o dos textos), para a taça ler sobre a barra clara da liga
-	var escura := Color(0.05, 0.07, 0.07, 0.85 * cor.a)
-	var borda := bojo.duplicate(); borda.append(bojo[0])
-	draw_polyline(borda, escura, 3.0, true)
-	draw_rect(haste.grow(1.2), escura)
-	draw_rect(base.grow(1.2), escura)
-	for lado in [-1, 1]:
-		draw_arc(c + Vector2(7.4 * lado, -5.5) * s, 3.5 * s, -PI / 2 * lado, -PI / 2 * lado + PI, 10, escura, alca + 2.4, true)
-	draw_colored_polygon(bojo, cor)
-	draw_rect(haste, cor)
-	draw_rect(base, cor)
-	for lado in [-1, 1]:
-		draw_arc(c + Vector2(7.4 * lado, -5.5) * s, 3.5 * s, -PI / 2 * lado, -PI / 2 * lado + PI, 10, cor, alca, true)
+	icone("trofeu", c, 31.0 * s, Color(1, 1, 1, cor.a))
+
 
 ## A pílula das moedas leva direto para a melhoria de cartas.
 func abre_melhora() -> void:
@@ -4570,7 +4548,8 @@ func desenha_abas(vs: Vector2) -> void:
 		var c := Vector2(r.get_center().x, r.position.y + 30)
 		var dt := tv - (baralho_ganhou if i == 0 and not ativa else troca_t)
 		var salta := exp(-6.0 * dt) * sin(minf(dt * 16.0, TAU)) if (ativa or i == 0) and dt < 0.8 else 0.0      # a aba que abriu (ou a Baralho, quando ganha carta) dá um pulinho
-		icone_aba(abas[i][1], c - Vector2(0, 9.0 * maxf(0.0, salta)), cor, (1.15 if ativa else 1.0) * mola_menu(cel) * (1.0 + 0.16 * salta))
+		if ativa: brilho_menu(c - Vector2(0, 6), 44, Color(1.0, 0.9, 0.55, 0.3))
+		icone_aba(abas[i][1], c - Vector2(0, 9.0 * maxf(0.0, salta) + (7.0 if ativa else 0.0)), Color.WHITE if ativa else Color(0.8, 0.84, 0.86, 0.92), (1.22 if ativa else 1.0) * mola_menu(cel) * (1.0 + 0.16 * salta))
 		escreve(abas[i][0], Vector2(c.x, r.end.y - 18), 18, cor, false)
 		if i == 0: selo_melhoria(c + Vector2(24, -14))
 		var dest: String = abas[i][1]
@@ -4612,19 +4591,8 @@ func vai_aba(dest: String) -> void:
 		_: tela = dest; som.toca("clique")
 
 func icone_aba(qual: String, c: Vector2, cor: Color, s: float) -> void:
-	match qual:
-		"baralho":
-			for k in 2:
-				var r := Rect2(c + Vector2(-14 + k * 10, -16 + k * 4) * s, Vector2(18, 26) * s)
-				caixa(r, Color("#6a3fb0") if k == 1 else Color("#3a2f4a"), cor, 2, 4, false)
-		"menu":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -18) * s, c + Vector2(18, 0) * s, c + Vector2(12, 0) * s, c + Vector2(12, 14) * s, c + Vector2(-12, 14) * s, c + Vector2(-12, 0) * s, c + Vector2(-18, 0) * s]), cor)
-			draw_rect(Rect2(c + Vector2(-4, 4) * s, Vector2(8, 10) * s), Color("#203432"))
-		"ligas":
-			escudo(c + Vector2(0, -2), 13 * s, liga_cor(), "")
-		"guia":      # ajuda: um "?" num círculo
-			draw_arc(c, 14 * s, 0, TAU, 32, cor, 2.5, true)
-			escreve_em("?", c + Vector2(0, -1) * s, 22, cor, s, true, false)
+	icone("liga%d" % perfil.liga_de(perfil.trofeus) if qual == "ligas" else qual, c, 54.0 * s, cor)
+
 
 ## Ligas: o caminho de Bronze a Lenda, com o que cada uma libera.
 func desenha_ligas(vs: Vector2) -> void:
@@ -4661,8 +4629,7 @@ func desenha_ligas(vs: Vector2) -> void:
 			if i > li:
 				draw_colored_polygon(oct(cr, cr.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.45))
 				var cad := cr.get_center() + Vector2(0, -8)
-				draw_rect(Rect2(cad + Vector2(-13, -2), Vector2(26, 20)), Color("#ffd54f"))
-				draw_arc(cad + Vector2(0, -3), 8.5, PI, TAU, 14, Color("#ffd54f"), 4)
+				icone("cadeado", cad + Vector2(0, 1), 37.4)
 		# o nome e, embaixo, uma informação por linha: os troféus, quanto falta e as moedas que ela paga
 		var x := r.position.x + 100
 		var linhas := []              # [desenho, texto, cor]
@@ -5006,8 +4973,7 @@ func desenha_baralho(vs: Vector2) -> void:
 		if not livre:
 			draw_colored_polygon(oct(rm, r.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.55))
 			var cad := r.get_center() + Vector2(0, -10)
-			draw_rect(Rect2(cad + Vector2(-11, -2), Vector2(22, 17)), Color("#ffd54f"))
-			draw_arc(cad + Vector2(0, -3), 7, PI, TAU, 12, Color("#ffd54f"), 3)
+			icone("cadeado", cad + Vector2(0, 1), 30.8)
 			escreve("Liga " + perfil.LIGAS[int(c.liga)][1], cad + Vector2(0, 32), 15 if w < 120 else 17, Color("#ffd54f"))
 		elif modo_melhora: etiqueta_preco(r.get_center() + Vector2(0, 8), perfil.custo_nivel(k))
 		if r.has_point(mouse): foco_k = k

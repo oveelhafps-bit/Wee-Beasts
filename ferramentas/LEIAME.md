@@ -42,3 +42,12 @@ blender -b --factory-startup -P folhas.py -- criaturas.py extras.py <pasta dos q
 ```
 
 Com nomes no fim, refaz só esses e reaproveita os quadros que já estão na pasta.
+
+## Ícones
+`icones.py` modela os ícones do menu e da luta (baralho, casa, livro, engrenagem, moeda, troféu, cadeado, essência, balão, escudos das ligas e cristais do placar) e junta tudo em `godot/arte/ui/icones.png`, 4 colunas de 96 pontos:
+
+```
+blender -b --factory-startup -P icones.py -- criaturas.py extras.py <pasta> <placa.png> [nome1,nome2]
+```
+
+No jogo, `icone(nome, centro, lado)` em `principal.gd` desenha um deles; a ordem está na tabela `ICONE`.
