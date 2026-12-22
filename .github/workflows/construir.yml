@@ -101,17 +101,24 @@ jobs:
           test -f build/web/index.html && test -f build/android/WeeBeasts.apk
           cp godot/web/abertura.webp godot/web/compartilhar.jpg build/web/      # arte da tela de carregamento e da prévia do link
           cp godot/web/sem_internet.html build/web/index.offline.html      # a do Godot é em inglês
-          # service worker: versão nova sem pacote velho, resposta com erro nunca guardada e o motor herdado da versão anterior
+          # service worker: cada versão só entra inteira e conferida, e troca sem fechar a página (godot/web/servico_extra.js e casca.html).
+          # Vem depois de os arquivos da lista dele estarem como vão ser publicados: as somas gravadas são deles. Primeiro os testes rodam
+          # com o arquivo que este Godot gerou; se ele mudou a ponto de os testes não passarem, vai o do Godot puro (o jogo abre e atualiza
+          # ao reabrir, como antes) e fica o aviso.
           sw=build/web/index.service.worker.js
-          sed -i "s/cache.addAll(CACHED_FILES)/cache.addAll(CACHED_FILES.map((f) => new Request(f, { cache: 'no-cache' })))/" $sw
-          sed "s/^const MOTOR_BYTES = 0;/const MOTOR_BYTES = $(stat -c %s build/web/index.wasm);/" godot/web/servico_extra.js >> $sw
+          node godot/testes/web/casca.test.mjs build/web/index.html || echo "::warning::a página do jogo não passou nos testes: rever godot/web/casca.html"
+          if node godot/testes/web/servico.test.mjs build/web; then
+            node godot/web/monta_servico.mjs build/web
+          else
+            echo "::warning::o service worker do jogo não passou nos testes com o arquivo deste Godot: publicado com o do Godot puro. Rever godot/web/servico_extra.js"
+          fi
           node --check $sw
-          grep -q "^const CACHE_NAME = " $sw && grep -q "self.fetch(event.request)" $sw || echo "::warning::o service worker do Godot mudou: rever godot/web/servico_extra.js"
           # aplicativo instalado pelo navegador: nome curto, idioma e o ícone inteiro, que o Android recorta no formato do aparelho
           cp godot/arte/marca/android_fundo.png build/web/icone_inteiro.png
           node -e 'const fs=require("fs"),f="build/web/index.manifest.json",m=JSON.parse(fs.readFileSync(f));Object.assign(m,{lang:"pt-BR",short_name:"Wee Beasts",theme_color:"#0e1714"});m.icons.push({src:"icone_inteiro.png",sizes:"432x432",type:"image/png",purpose:"maskable"});fs.writeFileSync(f,JSON.stringify(m))'
           cp -r prototipo build/web/prototipo
           touch build/web/.nojekyll
+          node godot/web/monta_servico.mjs build/web --confere      # nada acima pode mexer num arquivo depois de a soma dele ser gravada
           ls -la build/web build/android
 
       - name: APK na página de versões
