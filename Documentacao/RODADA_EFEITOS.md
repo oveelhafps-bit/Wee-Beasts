@@ -7,12 +7,15 @@ Este guia serve para qualquer pessoa ou assistente continuar sem estragar o que 
 - `godot/jogo/brilho.gd` — camada de luz somada (mistura aditiva) por cima do vale: halos, aros, colunas e pontos de luz.
 - `godot/jogo/principal.gd` — `le_eventos` (o que a partida conta), `efeitos` (partículas), `desenha_fx`, `desenha_tiros`,
   `desenha_parte`, `faisca`, `anel`, `treme`. Posições na tela: `w2s(x, y)`; feras e tiros sempre por `vis(o)`.
+- `godot/jogo/onda.gd` — onda de choque que entorta o chão (no celular, só em Trovoada, totem e Coração).
+- `imp_folha(nome, x, y, largura, duração, cor, embaixo)` em `principal.gd` — toca um efeito quadro a quadro do Blender
+  (`fogo`, `agua`, `planta`, `eletrico`, `poeira`, `fumaca`), feito por `ferramentas/folhas.py`.
 - `godot/arte/efeitos/` — peças prontas; `ferramentas/efeitos.py` e `godot/testes/faz_impacto.gd` geram.
 - Não mexer em `godot/regras/` (as regras da partida) para fazer efeito.
 
 ## O que falta (em ordem)
-1. Fumaça, fogo e água de verdade: partículas em quadros (folha de 8 a 16 quadros feita no Blender), no lugar das bolinhas.
-2. Onda de choque que distorce o chão nos golpes pesados e na Trovoada (shader de tela com `hint_screen_texture`, só na arena).
+1. (feito em 22/12) Explosão, água, folhas, choque, poeira e fumaça quadro a quadro, do Blender.
+2. (feito em 22/12) Onda de choque que distorce o chão.
 3. Cor própria para cada fera especial: Fornalha cuspindo brasa, Zunivolt estalando, Orvalha pingando luz, Cogumago com esporos.
 4. Feitiços com começo, meio e fim: aviso no chão → impacto → resto que some (chão molhado, queimado, raízes secando).
 5. Queda do totem e do Coração com luz, poeira e estilhaços de melhor qualidade.

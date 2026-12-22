@@ -33,3 +33,12 @@ Tudo sai dos MESMOS modelos em Blender 5.3 (grátis, sem serviço de imagem). `<
 6. **Ponte de raízes, cristal, baú e feitiços** — `extras.py` e `efeitos.py` (o uso está na segunda linha de cada um); botão de nove pedaços em `godot/testes/faz_botao.gd`.
 
 Depois de trocar imagens de feras, rodar `testes/medidas.gd`. No `.import`: mipmaps ligados em `arte/feras`, `arte/estruturas`, `arte/cartas`, `arte/efeitos`, `arte/arena`, `arte/marca/logo` e `arte/ui/bau*` (as peças pequenas serrilham sem isso) e desligados em `arte/fundos` e `arte/palcos` (carregam mais rápido); compressão com perdas em `arte/cartas` e `arte/feras/g` (0,9) e em `arte/fundos` e `arte/palcos` (0,85).
+
+## Efeitos quadro a quadro
+`folhas.py` faz a explosão, o respingo, as folhas, o choque, a poeira e a fumaça (12 quadros cada) e junta tudo em `godot/arte/efeitos/folhas.png`:
+
+```
+blender -b --factory-startup -P folhas.py -- criaturas.py extras.py <pasta dos quadros> <placa.png> [nome1,nome2]
+```
+
+Com nomes no fim, refaz só esses e reaproveita os quadros que já estão na pasta.

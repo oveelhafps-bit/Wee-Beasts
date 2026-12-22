@@ -105,6 +105,7 @@ func _draw() -> void:
 
 func _efeito(q: Dictionary, e: float) -> void:
 	var k: float = 1.0 - q.t / q.max
+	if k < 0.0: return      # ainda não chegou a vez dele
 	var some := (1.0 - k) * (1.0 - k)
 	match q.tipo:
 		"feitico":
@@ -131,6 +132,9 @@ func _efeito(q: Dictionary, e: float) -> void:
 					_luz(c, r * 1.6, Color(0.7, 1.0, 0.6), 0.55 * (1.0 - k))
 					_aro(c, r * (0.3 + 0.8 * minf(1.0, k * 2.0)), Color(0.85, 1.0, 0.7), 0.7 * some)
 					_faiscas(c, r, Color(0.8, 1.0, 0.6), k, 10, q.x)
+		"peca":      # dos efeitos quadro a quadro, a explosão e o choque são luz
+			var fo: String = q.get("folha", "")
+			if fo == "fogo" or fo == "eletrico": _luz(_onde(q.x, q.y), q.w0 * 0.8 * e, QUENTE if fo == "eletrico" else Color(1.0, 0.6, 0.2), 0.7 * some)
 		"morte":      # um lampejo na cor do elemento de quem caiu
 			_luz(_onde(q.x, q.y - 0.5 - (0.7 if q.voa else 0.0)), (1.2 + q.r * 1.6) * e, D.COR[q.el], 0.6 * some)
 		"invoca":      # a chegada: coluna de luz que desce e um aro que abre no chão

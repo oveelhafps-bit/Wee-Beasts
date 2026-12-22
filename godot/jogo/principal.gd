@@ -88,6 +88,9 @@ func _ready() -> void:
 	rival_ver = rival_i
 	som = Som.new()
 	add_child(som)
+	choque = preload("res://jogo/onda.gd").new()      # onda de choque que entorta o chão, por baixo da luz
+	choque.j = self
+	add_child(choque)
 	var luzes = preload("res://jogo/brilho.gd").new()      # luz somada por cima do vale (feitiços, tiros, fogo, cristais)
 	luzes.j = self
 	add_child(luzes)
@@ -520,10 +523,12 @@ func le_eventos() -> void:
 				var cor: Color = D.COR.luar if a.lado == 0 else D.COR.ocaso
 				var pedra := imp_terra(1)
 				imp_marca("rachadura1", a.x, a.y + 0.5, 3.6, 4.6, 3.0, Color.WHITE, 0.5)
-				imp_poeira(a.x, a.y + 0.4, 1.0, 2.4, 14, 1.7)
+				imp_folha("poeira", a.x, a.y + 0.4, 6.6, 0.9, imp_terra(0), true)
 				imp_solta("lasca", a.x, a.y - 0.8, a.y + 1.0, 18, 6.0, Vector2.ZERO, pedra, 1.9)
 				imp_solta("lasca", a.x, a.y - 1.8, a.y + 0.8, 12, 5.5, Vector2.ZERO, cor, 1.2)      # o cristal dele também se parte
-				imp_espalha("fumo", a.x, a.y - 0.5, 0.9, 9, 3.4, imp_terra(0), 1.7)
+				for i in 4:      # quatro estouros de pó, um atrás do outro, do pé até o alto
+					var po := imp_folha("fumaca", a.x + [0.0, -0.95, 0.95, 0.1][i], a.y + [-0.6, -0.1, 0.0, -1.7][i], [3.4, 2.5, 2.7, 2.6][i], 0.75, imp_terra(0))
+					po.t += 0.07 * i
 				anel(a.x, a.y, 0.5, 4.2, cor, 0.7); treme(0.9)
 				anel(a.x, a.y, 0.4, 6.0, Color(1, 1, 1, 0.6), 0.8)
 				# a peça rachada desaba no lugar (afunda, tomba e some sobre o entulho) em vez de sumir de um quadro para o outro;
@@ -533,6 +538,7 @@ func le_eventos() -> void:
 				if a.tipo == "coracao":
 					# o Coração se parte: estilhaços de cristal, anel branco, tremor forte e um clarão no vale
 					faisca(a.x, a.y - 1.2, cor, 40, 6.0, "lasca")
+					imp_folha("fumaca", a.x, a.y - 1.3, 5.2, 0.9, cor.lightened(0.45))
 					anel(a.x, a.y, 0.5, 7.5, Color.WHITE, 1.0)
 					treme(1.0)
 					fx.append({"tipo": "clarao", "t": 0.35, "max": 0.35})
@@ -668,8 +674,10 @@ func imp_na_pedra(e: Dictionary) -> void:
 	if e.valor >= 60: imp_espalha("fumo", a.x + d.x * a.r * 0.7, a.y + d.y * a.r * 0.5 - 0.7, 0.3, 4, 3.4, imp_terra(0), 0.55)
 
 ## O golpe corpo a corpo: meia-lua na direção dele e o estilhaço do elemento; o pesado racha o chão, levanta poeira e treme.
+var choque                  # a camada de onda de choque (jogo/onda.gd)
 func imp_pancada(u: Dictionary, a: Dictionary) -> void:
 	var peso := imp_peso(u)
+	if peso >= 2: choque.solta(a.x, a.y + (0.7 if a.estr else a.r * 0.45), 8.0, 2.6)
 	var cor: Color = D.COR[u.el]
 	var d := Vector2(a.x - u.x, a.y - u.y).normalized()
 	var chao: float = a.y + (0.7 if a.estr else a.r * 0.45)
@@ -689,7 +697,7 @@ func imp_pancada(u: Dictionary, a: Dictionary) -> void:
 		imp_fx("estrela", x, y, 1.2, 2.3, 0.13, Color.WHITE, randf() * TAU)
 		anel(cx, cy, 0.4, l * 0.5 + 0.7, Color(1, 1, 1, 0.8), 0.3)      # o tranco corre pelo chão
 		imp_marca("rachadura1" if randf() < 0.5 else "rachadura2", cx, cy, l * 0.95, l * 1.15 + 1.1, 1.5)
-		imp_poeira(cx, cy, l * 0.32, l * 0.3 + 0.5, 8, 1.0)
+		imp_folha("poeira", cx, cy, l * 1.4 + 1.2, 0.55, imp_terra(0), true)
 		imp_solta("lasca", x, cy - 0.4, cy + 0.15, 6, 5.5, d, imp_terra(1), 1.35)
 		if volta > 0: anel(a.x, a.y, volta * 0.4, volta, cor.lightened(0.3), 0.32)
 		imp_para(u.id, 0.05)      # num totem também: a pose para no instante da pancada
@@ -701,21 +709,26 @@ func imp_pancada(u: Dictionary, a: Dictionary) -> void:
 func imp_elemento(el: String, x: float, y: float, chao: float, peso: int, d: Vector2, a: Dictionary, cor := Color.WHITE) -> void:
 	match el:
 		"fogo":
+			if peso > 0: imp_folha("fogo", x, y - 0.1, 1.35 + 0.65 * peso, 0.42)
 			imp_solta("chama", x, y, INF, 2 + peso, 7.0, d)
 			imp_solta("brasa", x, y, INF, 2 + peso * 2, 6.5 + peso, d)
 			if not a.get("voa", false):
 				var l: float = imp_larg(a) * 0.55 + 0.4 if a.has("id") else 1.0
 				imp_marca("queimado", x, chao + 0.05, l * 0.8, l * (1.0 + 0.15 * peso), 1.0 + 0.3 * peso)
 		"agua":
-			imp_fx("respingo", x, y + 0.05, 0.45 + 0.2 * peso, 1.0 + 0.35 * peso, 0.24, Color.WHITE)
+			if peso > 0: imp_folha("agua", x, chao, 1.45 + 0.6 * peso, 0.46)
+			else: imp_fx("respingo", x, y + 0.05, 0.45, 1.0, 0.24, Color.WHITE)
 			imp_solta("gota", x, y, chao, 3 + peso * 2, 3.8 + 0.8 * peso, d)
-		"planta": imp_solta("folha", x, y, chao, 3 + peso * 2, 9.0 + 2.0 * peso, d)
+		"planta":
+			if peso > 0: imp_folha("planta", x, y, 1.45 + 0.6 * peso, 0.5)
+			imp_solta("folha", x, y, chao, 3 + peso, 9.0 + 2.0 * peso, d)
 		"eletrico":
-			fx.append({"tipo": "estalo", "x": x, "y": y, "r": 0.95 + 0.3 * peso, "n": 3 + peso, "sem": randi() % 1000, "t": 0.2, "max": 0.2})
+			if peso > 0: imp_folha("eletrico", x, y, 1.4 + 0.6 * peso, 0.36)
+			else: fx.append({"tipo": "estalo", "x": x, "y": y, "r": 0.95, "n": 3, "sem": randi() % 1000, "t": 0.2, "max": 0.2})
 			imp_solta("raio", x, y, INF, 2 + peso, 12.0, d)
 		"pedra":
 			imp_solta("lasca", x, y, chao, 3 + peso * 2, 3.8 + 0.8 * peso, d, D.COR.pedra)
-			if not a.get("estr", false) and peso > 0: imp_poeira(x, chao, 0.5, 0.5, 4, 0.6)
+			if not a.get("estr", false) and peso > 0: imp_folha("poeira", x, chao, 1.5 + 0.6 * peso, 0.5, imp_terra(0), true)
 		_: imp_solta("lasca", x, y, chao, 3, 3.6, d, cor, 0.85)      # o cristal dos totens se quebra
 
 ## Quem atira: clarão na boca na direção do alvo e um coice pequeno para trás.
@@ -748,12 +761,11 @@ func imp_estouro(e: Dictionary) -> void:
 	match e.el:
 		"fogo":
 			imp_marca("queimado", e.x, e.y + 0.1, r * 1.4, r * 1.9, 1.5)
-			imp_espalha("chama", e.x, e.y - 0.15, r * 0.35, 6, r * 4.5, Color.WHITE, 1.25)
+			imp_folha("fogo", e.x, e.y - 0.25, r * 2.5, 0.5)
 			imp_solta("brasa", e.x, e.y - 0.3, INF, 5, 8.0)
-			imp_espalha("fumo", e.x, e.y - 0.3, r * 0.3, 3, 2.2, Color(0.36, 0.31, 0.3, 0.75), 1.1)
 		"planta":
 			imp_espalha("fumo", e.x, e.y - 0.1, r * 0.45, 7, r * 2.6, Color(0.7, 0.92, 0.45, 0.78), 0.95)      # a nuvem de esporos
-			imp_solta("folha", e.x, e.y - 0.3, e.y + 0.4, 5, 8.0)
+			imp_folha("planta", e.x, e.y - 0.15, r * 2.4, 0.5)
 		_:
 			imp_elemento(e.el, e.x, e.y - 0.3, e.y + 0.4, 1, Vector2.ZERO, {}, cor)
 
@@ -775,27 +787,28 @@ func imp_morte(a: Dictionary) -> void:
 	imp_fx("estrela", a.x, y, 0.8 * g, 1.7 * g, 0.13, cor.lightened(0.55), randf() * TAU)
 	match a.el:
 		"fogo":      # some em fumaça, com brasas subindo
-			imp_espalha("fumo", a.x, y + 0.2 * g, a.r * 0.5, roundi(3 + 2 * g), 2.4 * g, Color(0.35, 0.3, 0.3, 0.85), 1.5 * g)
+			imp_folha("fogo", a.x, y, 2.3 * g, 0.55)
 			imp_solta("brasa", a.x, y, INF, roundi(6 * g), 6.5 * sqrt(g))
 			imp_solta("chama", a.x, y + 0.2, INF, roundi(2 * g), 4.5, Vector2.ZERO, Color.WHITE, 1.2)
 			if not a.voa: imp_marca("queimado", a.x, chao, 1.3 * g, 1.7 * g, 1.6)
 		"agua":      # estoura em água e deixa uma poça que seca
-			imp_fx("respingo", a.x, y + 0.3 * g, 0.9 * g, 2.1 * g, 0.34)
+			imp_folha("agua", a.x, y + 0.45 * g, 2.4 * g, 0.55)
 			imp_solta("gota", a.x, y, chao, roundi(7 * g), 4.4 * sqrt(g), Vector2.ZERO, Color.WHITE, 1.15)
 			var pc := imp_marca("poca", a.x, chao, 1.2 * g, 2.0 * g, 2.0, Color.WHITE, 0.7)
 			if not pc.is_empty(): pc.seca = true
 		"planta":
-			imp_solta("folha", a.x, y, chao, roundi(9 * g), 9.0 * sqrt(g), Vector2.ZERO, Color.WHITE, 1.1)
-			imp_espalha("fumo", a.x, y + 0.2, a.r * 0.4, 3, 2.0, Color(0.72, 0.88, 0.5, 0.8), 1.2 * g)
+			imp_folha("planta", a.x, y, 2.5 * g, 0.6)
+			imp_solta("folha", a.x, y, chao, roundi(5 * g), 9.0 * sqrt(g), Vector2.ZERO, Color.WHITE, 1.1)
 		"eletrico":
-			fx.append({"tipo": "estalo", "x": a.x, "y": y, "r": 1.25 * g, "n": roundi(4 + 2 * g), "sem": randi() % 1000, "t": 0.3, "max": 0.3})
+			imp_folha("eletrico", a.x, y, 2.4 * g, 0.42)
 			imp_solta("raio", a.x, y, INF, roundi(5 * g), 11.0, Vector2.ZERO, Color.WHITE, 1.1)
 		"pedra":     # vira entulho que quica, assenta e some
 			imp_solta("lasca", a.x, y, chao, roundi(6 * g), 4.2 * sqrt(g), Vector2.ZERO, imp_corpo(a.chave), 1.5 + 0.9 * g)
-			imp_poeira(a.x, chao, 0.5 * g, 0.75 * g, roundi(6 * sqrt(g)), 0.85 * g)
+			imp_folha("fumaca", a.x, y + 0.1, 2.2 * g, 0.55, imp_terra(0))
 	if a.predio:
 		imp_solta("lasca", a.x, y, chao, 6, 4.2, Vector2.ZERO, imp_terra(1), 1.8)
-		imp_poeira(a.x, chao, 0.8, 1.0, 8, 1.1)
+		imp_folha("poeira", a.x, chao, 3.4, 0.6, imp_terra(0), true)
+		imp_folha("fumaca", a.x, y, 2.6, 0.6, imp_terra(0))
 	if grande:
 		anel(a.x, chao, 0.3, 2.0, cor.lightened(0.2), 0.4); treme(0.3)
 
@@ -810,11 +823,11 @@ func imp_pouso(u: Dictionary) -> void:
 		var l := imp_larg(u)
 		imp_marca("rachadura2" if randf() < 0.5 else "rachadura1", u.x, chao, l * 0.95, l * 1.2 + 1.0, 1.7)
 		anel(u.x, chao, l * 0.3, l * 0.6 + 0.9, Color(1, 1, 1, 0.85), 0.36)
-		imp_poeira(u.x, chao, l * 0.36, l * 0.34 + 0.7, 11, 1.25)
+		imp_folha("poeira", u.x, chao, l * 1.3 + 1.6, 0.6, imp_terra(0), true)
 		for lado: float in [-0.36, 0.36]: imp_solta("lasca", u.x + lado * l, chao - 0.1, chao + 0.2, 4, 4.0, Vector2.ZERO, imp_terra(1), 1.5)
 		treme(0.45)
 	else:
-		imp_poeira(u.x, chao, imp_larg(u) * 0.3, imp_larg(u) * 0.16 + 0.22, 5 if u.r < 0.5 else 7, 0.35 + u.r * 0.7)
+		imp_folha("poeira", u.x, chao, imp_larg(u) * 0.85 + 0.6, 0.42, imp_terra(0), true)
 
 ## Carta jogada: a fera que voa chega num redemoinho de ar e a construção brota do chão (os pousos têm aviso próprio).
 func imp_chegada(e: Dictionary) -> void:
@@ -839,19 +852,23 @@ func imp_magia(e: Dictionary) -> void:
 		"geiser":
 			var pc := imp_marca("poca", e.x, e.y + 0.2, r * 1.1, r * 1.5, 1.6, Color(1, 1, 1, 0.8), 0.8)
 			if not pc.is_empty(): pc.seca = true
-			for i in 5:
-				var a := TAU * i / 5.0 + 0.5
-				var g := imp_fx("respingo", e.x + cos(a) * r * 0.62, e.y + sin(a) * r * 0.55, 0.5, 1.5, 0.34)
-				g.t += 0.03 * i
+			for i in 3:
+				var a := TAU * i / 3.0 + 0.5
+				var g := imp_folha("agua", e.x + cos(a) * r * 0.5, e.y + 0.3 + sin(a) * r * 0.45, r * 1.25, 0.55)
+				g.t += 0.06 * i
 			imp_solta("gota", e.x, e.y - 0.6, e.y + r * 0.6, 14, 6.5, Vector2.ZERO, Color.WHITE, 1.2)
 			treme(0.36)
 		"trovoada":
 			imp_marca("queimado", e.x, e.y, r * 1.5, r * 1.75, 1.5)
-			fx.append({"tipo": "estalo", "x": e.x, "y": e.y, "r": r * 0.95, "n": 6, "sem": randi() % 1000, "t": 0.34, "max": 0.34})
+			imp_folha("eletrico", e.x, e.y - 0.2, r * 2.5, 0.5)
+			var po := imp_folha("fumaca", e.x, e.y - 0.4, r * 1.6, 0.7, Color(0.45, 0.43, 0.5))      # o chão torrado solta fumaça
+			po.t += 0.2
 			imp_solta("raio", e.x, e.y - 0.3, INF, 7, 16.0, Vector2.ZERO, Color.WHITE, 1.2)
 			treme(0.42)
 		"enraizar":
 			imp_marca("rachadura2", e.x, e.y, r * 1.2, r * 1.7, 1.6)
+			imp_folha("poeira", e.x, e.y, r * 2.4, 0.6, Color("#d9b88c"), true)
+			imp_folha("planta", e.x, e.y - 0.2, r * 2.4, 0.7)
 			imp_solta("folha", e.x, e.y - 0.3, e.y + r * 0.5, 9, 13.0, Vector2.ZERO, Color.WHITE, 1.1)
 			imp_solta("lasca", e.x, e.y - 0.1, e.y + 0.6, 6, 5.0, Vector2.ZERO, Color("#8a6844"), 1.2)
 			treme(0.32)
@@ -859,13 +876,13 @@ func imp_magia(e: Dictionary) -> void:
 			var s := 1.0 if e.lado == 0 else -1.0
 			var pc := imp_marca("poca", e.x, e.y, r * 1.2, r * 1.55, 1.3, Color(1, 1, 1, 0.65), 0.9)
 			if not pc.is_empty(): pc.seca = true
-			for i in 4:
-				var g := imp_fx("respingo", e.x + (i - 1.5) * r * 0.45, e.y - s * r * 0.35, 0.6, 1.7, 0.36)
-				g.t += 0.09 * i
+			for i in 3:
+				var g := imp_folha("agua", e.x + (i - 1.0) * r * 0.62, e.y - s * r * 0.35, r * 1.2, 0.5)
+				g.t += 0.1 * i
 			imp_solta("gota", e.x, e.y - 0.5, e.y + r * 0.5, 16, 4.6, Vector2(0, -s), Color.WHITE, 1.25)
 			treme(0.4)
 		"seiva":
-			imp_solta("folha", e.x, e.y - 0.2, e.y + r * 0.5, 7, 10.0, Vector2.ZERO, Color.WHITE, 1.0)
+			imp_folha("planta", e.x, e.y - 0.1, r * 2.3, 0.8, Color(1.1, 1.15, 0.95))
 
 ## Quem cai por um feitiço leva mais tempo e cai do jeito dele (veja desenha_morte): no meio do jato ou da onda, uma queda comum não se via.
 const IMP_QUEDA := {"geiser": 0.95, "maremoto": 0.85, "trovoada": 0.8, "enraizar": 0.85}
@@ -1011,6 +1028,13 @@ func imp_espalha(f: String, x: float, y: float, r: float, n: int, forca: float, 
 func imp_fx(s: String, x: float, y: float, w0: float, w1: float, dur: float, cor := Color.WHITE, g := 0.0) -> Dictionary:
 	var q := {"tipo": "peca", "s": s, "x": x, "y": y, "w0": w0, "w1": w1, "g": g, "gi": 0.0, "ach": 1.0, "some": 0.6, "cor": cor, "t": dur, "max": dur}
 	fx.append(q)
+	return q
+
+## Efeito quadro a quadro com l casas de largura; embaixo: entra na fila das marcas do chão, por baixo das feras.
+func imp_folha(nome: String, x: float, y: float, l: float, dur := 0.45, cor := Color.WHITE, embaixo := false) -> Dictionary:
+	var q := {"tipo": "peca", "s": "", "folha": nome, "x": x, "y": y, "w0": l, "w1": l, "g": 0.0, "gi": 0.0, "ach": 1.0, "some": 0.6, "cor": cor, "vira": randf() < 0.5, "t": dur, "max": dur}
+	if embaixo: imp_marcas().append(q)
+	else: fx.append(q)
 	return q
 
 ## As marcas do chão moram numa peça só da lista de efeitos: do tipo "desaba" e com o y lá em cima, ela entra na fila de quem fica de pé
@@ -2615,6 +2639,11 @@ const IMP := {
 	"t_cristal": Rect2(404, 290, 64, 40)}
 const IMP_TX := preload("res://arte/efeitos/impacto.png")      # já entra na abertura do jogo: a primeira pancada da partida não espera por ela
 
+## Efeitos quadro a quadro feitos no Blender (ferramentas/folhas.py): uma linha por efeito, 12 quadros de 160 pontos. O segundo número é
+## quanto o meio da imagem fica acima do ponto pedido, em larguras: água e poeira nascem no chão, o resto estoura em volta do ponto.
+const FOLHA_TX := preload("res://arte/efeitos/folhas.png")
+const FOLHA := {"fogo": [0, 0.0], "agua": [1, 0.135], "planta": [2, 0.0], "eletrico": [3, 0.0], "poeira": [4, 0.045], "fumaca": [5, 0.0]}
+
 ## Um pedaço solto (chama, brasa, gota, folha, raio, lasca, fumo ou mais), tirado de impacto.png. Quem chama devolve a transformação no fim.
 func desenha_parte(q: Dictionary, al: float) -> void:
 	var k: float = 1.0 - q.t / q.max
@@ -2661,6 +2690,11 @@ func imp_incha(k: float) -> float:
 func imp_desenha(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
 	if k < 0.0: return      # ainda não chegou a vez dela
+	if q.has("folha"):
+		var l: float = q.w0 * esc * (0.95 + 0.1 * k)      # cresce um tico sem parar, para não se ver a troca dos quadros
+		draw_set_transform(w2s(q.x, q.y), 0.0, Vector2(-1.0 if q.vira else 1.0, 1.0))
+		draw_texture_rect_region(FOLHA_TX, Rect2(-l / 2.0, -l * (0.5 + FOLHA[q.folha][1]), l, l), Rect2(mini(int(k * 12.0), 11) * 160, FOLHA[q.folha][0] * 160, 160, 160), q.cor)
+		return
 	var o: Rect2 = IMP[q.s]
 	var e := 1.0 - pow(1.0 - (minf(1.0, k * 3.5) if q.has("depressa") else k), 3.0)
 	var w: float = lerpf(q.w0, q.w1, e) * esc
