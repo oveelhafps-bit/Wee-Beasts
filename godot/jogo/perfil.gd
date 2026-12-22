@@ -24,6 +24,7 @@ const FAMILIAS := [["vitoria", "intacto", "time", "rival", "seguidas"], ["totens
 var rival := "mossa"
 var venceu := {}
 var audio := 2
+var vibrar := true              # vibração do celular (Ajustes e pausa); save de antes de 22/12 não tem: fica ligada
 var v := 0
 var d := 0
 var e := 0
@@ -48,6 +49,7 @@ func carrega() -> void:
 	rival = str(s.get("rival", rival))
 	venceu = s.get("venceu", {}) if s.get("venceu") is Dictionary else {}
 	audio = clampi(int(s.get("audio", 2)), 0, 2)
+	vibrar = bool(s.get("vibrar", true))
 	v = int(s.get("v", 0)); d = int(s.get("d", 0)); e = int(s.get("e", 0)); seq = int(s.get("seq", 0))
 	moedas = maxi(0, int(s.get("moedas", 0)))
 	tutor = bool(s.get("tutor", false))
@@ -73,7 +75,7 @@ func carrega() -> void:
 
 func salva() -> void:
 	var f := FileAccess.open(ARQUIVO, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"rival": rival, "venceu": venceu, "audio": audio, "v": v, "d": d, "e": e, "seq": seq,
+	f.store_string(JSON.stringify({"rival": rival, "venceu": venceu, "audio": audio, "vibrar": vibrar, "v": v, "d": d, "e": e, "seq": seq,
 		"baralho": baralho, "moedas": moedas, "niveis": niveis, "missoes": missoes, "trofeus": trofeus, "ligaMax": liga_max, "tutor": tutor, "novas": novas}))
 
 # ---------- rivais, cartas e níveis ----------
@@ -136,6 +138,14 @@ func todos_niveis() -> Dictionary:
 	var n := {}
 	for k in D.todas(): n[k] = nivel(k)
 	return n
+
+## Número com ponto de milhar, como se escreve aqui: 12345 -> "12.345".
+static func milhar(n: int) -> String:
+	var t := str(absi(n))
+	var q := t.length() - 3
+	while q > 0:
+		t = t.insert(q, "."); q -= 3
+	return ("-" if n < 0 else "") + t
 
 # ---------- missões do dia ----------
 static func hoje() -> String:
@@ -214,9 +224,9 @@ static func texto_missao(m: Dictionary) -> String:
 		"time": return "Vença com 2 cartas de %s no baralho" % D.EL[m.el]
 		"rival": return "Vença um duelo com " + D.rival_de(m.rv).nome
 		"totens": return "Derrube %d totens ou Corações" % meta
-		"dano": return "Cause %d de dano em totens" % meta
+		"dano": return "Cause %s de dano em totens" % milhar(meta)
 		"coracao": return "Derrube o Coração do rival"
-		"avalanche": return "Cause %d de dano em totens numa só partida" % meta
+		"avalanche": return "Cause %s de dano em totens numa partida" % milhar(meta)
 		"cartas": return "Jogue %d cartas" % meta
 		"todas": return "Use as 8 cartas em %d partidas" % meta
 		"caras": return "Jogue %d cartas de custo 5 ou mais" % meta
