@@ -131,6 +131,8 @@ func comeca() -> void:
 
 const PECA_DE := {"geiser": "jato", "trovoada": "raio", "enraizar": "raiz", "maremoto": "onda"}      # imagem de cada feitiço
 var aquecer: Array = []        # imagens que esta partida vai usar: entram uma por quadro durante a contagem, em vez de travar a briga
+const Quadros := preload("res://jogo/quadros.gd")      # recortes da animação das feras, feitos por ferramentas/animacoes.py
+var poses := {}                # id da fera -> Pose (veja desenha_unid)
 func prepara_imagens() -> void:
 	var tema: String = p.rival.tema
 	for k: String in tex.keys():      # só a arena e o palco deste rival ficam na memória da placa
@@ -144,9 +146,13 @@ func prepara_imagens() -> void:
 			if PECA_DE.has(k): l.append("efeitos/" + PECA_DE[k])
 			if c.feitico: continue
 			for f: String in [k, c.divide, c.gera]:
-				if f != "": l.append_array(["feras/" + f + "_costas"] if lado == 0 else ["feras/" + f, "feras/" + f + "_pisca"])
+				if f != "": l.append(Quadros.folha(f + ("_costas" if lado == 0 else "")))      # a folha de animação vista deste lado
+			if lado == 0: l.append("feras/" + k + "_costas")      # a imagem parada é a da mira
 	for q in ["totem0_rachado_costas", "totem1_rachado", "totem0_caido", "totem1_caido", "coracao0_rachado", "coracao1_rachado", "coracao0_caido", "coracao1_caido"]:
 		l.append("estruturas/" + tema + "_" + q)
+	poses.clear()
+	for k: String in tex.keys():      # e só as folhas de animação das feras desta partida
+		if k.begins_with("feras/anim/") and not k in l: tex.erase(k)
 	aquecer = l.filter(func(q): return not tex.has(q))
 	aquecer.reverse()
 
@@ -1676,6 +1682,51 @@ func caixa_lisa(r: Rect2, cor: Color, raio: int, borda := 0) -> void:
 	sb.modulate_color = cor
 	draw_style_box(sb, r)
 
+const T_ARMA := 0.22           # a fera arma o bote este tempo antes de bater (ou 40% do tempo entre golpes, se for menos)
+const T_BATE := 0.10           # a pose do golpe fica isto depois de bater
+const T_ACABA := 0.28          # e até aqui ela termina o movimento (as gigantes levam mais: PESO)
+const PESO := 1.4              # quanto os três tempos crescem numa gigante
+## Como uma fera está desenhada agora. Fica guardado por id para a pose poder parar no tranco, virar sem piscar e a morte partir dela.
+class Pose:
+	var tx: Texture2D            # a folha deste lado (frente ou costas)
+	var qs: Array                # os quadros dela; daqui até "pisca" é a ficha da fera, explicada em jogo/quadros.gd
+	var n := 1
+	var passo := 0.0
+	var laco := 0.0
+	var salto := 0.0
+	var boia := 0.0
+	var mole := false
+	var solta := false
+	var pisca := false
+	var pe := 0.0                # altura do pé na imagem: em volta dele o corpo gira e estica
+	var q := 0                   # quadro de agora
+	var q0 := 0                  # o de antes, que some aos poucos quando a pose muda
+	var troca := -9.0            # quando mudou
+	var dura := 0.0              # quanto demora para o de antes sumir
+	var fase := 0.0              # voltas do ciclo (passos, batidas de asa)
+	var anda := 0.0              # casas andadas até o último desenho
+	var andava := false
+	var golpe := -9.0            # hora do último golpe
+	var fria := 0.0              # tempo parada no tranco desde esse golpe
+	var tv := 0.0                # hora do último desenho
+	var base := 1.0              # para onde a arte olha: 1 direita (de costas), -1 esquerda (de frente)
+	var lado := 1.0              # para onde a fera olha
+	var virou := -9.0
+	var vira := 1.0              # escala na horizontal, já com o lado e a virada
+	var pulo := 0.0              # altura do pulo, em casas
+	var salta := 0.0             # quanto o pulo adianta ou atrasa a fera no caminho, em casas
+	var sobe := 0.0              # tudo que tira a fera do chão (negativo sobe)
+	var bote := 0.0              # avanço do golpe, em casas, na direção (dx, dy)
+	var dx := 0.0
+	var dy := 0.0
+	var tam := 1.0               # o golpe cresce um instante
+	var cab := Vector2.ZERO      # onde a cabeça está desenhada, na imagem, contada do pé
+	var sobra := Vector2.ZERO    # o que falta para ela chegar à pose nova
+	var gira := 0.0              # tonta ou presa: o corpo todo balança
+	var folego := 0.0            # quanto ela respira (só parada)
+	var peito := 0.0             # fase da respiração, que apressa na hora da briga
+	var respira := 0.0
+
 func desenha_unid(u: Dictionary) -> void:
 	var k: float = 1.0 - u.nasce / D.T_NASCE if u.nasce > 0 else 1.0
 	var cai := 0.0
@@ -1692,11 +1743,13 @@ func desenha_unid(u: Dictionary) -> void:
 			var pp := (k - 0.55) / 0.45
 			var amp := 0.3 * sin(pp * PI) * (1 - pp)
 			sx = 1 + amp; sy = 1 - amp
+	var ps := pose_fera(u)
 	var cor_lado: Color = D.COR.luar if u.lado == 0 else D.COR.ocaso
 	var onde := vis(u)
 	var pe := w2s(onde.x, onde.y)
 	var ch: float = u.r * 0.62 if u.voa else maxf(u.r * 0.62, pe_fera(u.chave, u.r, u.predio) - u.r * 0.55)     # onde os pés do desenho tocam o chão
-	elipse(pe + Vector2(0.06, ch + u.r * 0.08) * esc, u.r * (0.9 if u.voa else 1.3) * esc, u.r * (0.36 if u.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * a))
+	var longe := 1.0 - 0.45 * ps.pulo      # no alto do pulo a sombra encolhe
+	elipse(pe + Vector2(0.06, ch + u.r * 0.08) * esc, u.r * (0.9 if u.voa else 1.3) * longe * esc, u.r * (0.36 if u.voa else 0.56) * longe * esc, Color(0.02, 0.05, 0.05, 0.34 * a))
 	# fera do elemento da maré (anda e bate mais): um anel pulsando da cor do elemento, por fora do pé
 	var na_mare: bool = u.el == p.mare.atual and k >= 1
 	# o anel é sempre do time (creme = seu, roxo = do rival) e tem a largura do corpo; a maré é só um brilho embaixo dele
@@ -1714,38 +1767,30 @@ func desenha_unid(u: Dictionary) -> void:
 		for i in 5:
 			var q: float = i * 1.257 + u.id
 			draw_line(pe + Vector2(cos(q) * u.r * 1.3, u.r * 0.6 + sin(q) * u.r * 0.5) * esc, pe + Vector2(cos(q + 0.8) * u.r * 0.4, -u.r * 0.5) * esc, Color("#4f9a3f"), 0.1 * esc)
-	var andando: bool = not u.voa and not u.predio and u.tMov >= 0 and p.t - u.tMov < 0.12
-	var pa := sin(u.anda * 5) if andando else 0.0
-	var sobe := -0.7 + sin(tv * 5 + u.id) * 0.1 if u.voa else -absf(pa) * 0.15
-	var gk := clampf(u.golpe / 0.18, 0, 1)
-	var bote := gk * (-0.1 if u.proj else 0.3)
 	var rc: Vector2 = recuo.get(u.id, Vector2.ZERO)
-	# monta a pose como no protótipo: desloca, respira, anda, apanha, golpeia, sempre a partir dos pés
-	var m := Transform2D(0, pe)
-	m = m * Transform2D(0, Vector2(u.dx * bote + rc.x, sobe + cai + u.dy * bote + rc.y) * esc)
-	var resp := sin(tv * 2.6 + u.id * 1.3) * 0.035
+	if tv < congela.get(u.id, 0.0): rc.x += sin(tv * 95.0 + u.id) * 0.035      # no tranco a pose para, mas treme
+	# os membros vêm do quadro; aqui só o que é do corpo inteiro, a partir dos pés: bote, pulo, respiração, virada, queda e pancada
 	var pes := Vector2(0, u.r * 0.8 * esc)
-	m = m * Transform2D(0, pes) * Transform2D(Vector2(sx * (1 - resp), 0), Vector2(0, sy * (1 + resp)), Vector2.ZERO) * Transform2D(0, -pes)
-	if andando:
-		m = m * Transform2D(0, pes) * Transform2D(pa * 0.1 + u.dx * 0.07, Vector2.ZERO) * Transform2D(Vector2(1 - absf(pa) * 0.05, 0), Vector2(0, 1 + absf(pa) * 0.08), Vector2.ZERO) * Transform2D(0, -pes)
-	elif u.voa:
-		m = m * Transform2D(sin(tv * 2.2 + u.id) * 0.07 + u.dx * 0.12, Vector2.ZERO)
+	var m := Transform2D(0, pe + Vector2(ps.dx * ps.bote + u.dx * ps.salta + rc.x, ps.sobe + cai + ps.dy * ps.bote + u.dy * ps.salta + rc.y) * esc + pes)
+	m = m * Transform2D(Vector2(sx * ps.tam * (1 - ps.respira) * ps.vira, 0), Vector2(0, sy * ps.tam * (1 + ps.respira)), Vector2.ZERO)
+	m = m * Transform2D(ps.gira, Vector2.ZERO) * Transform2D(0, -pes)
 	if u.flash > 0:
 		var q: float = u.flash / 0.12
 		m = m * Transform2D(Vector2(1 + 0.13 * q, 0), Vector2(0, 1 - 0.1 * q), Vector2.ZERO)
-	if gk > 0:
-		m = m * Transform2D(u.dx * 0.32 * gk * (-1 if u.proj else 1), Vector2.ZERO) * Transform2D(Vector2(1 + 0.16 * gk, 0), Vector2(0, 1 - 0.1 * gk), Vector2.ZERO)
 	var vis := 1.15 if u.predio else 1.38
 	var s: float = escala_fera(u.chave, u.r, u.predio)
 	m = m * Transform2D(0, Vector2(0, -u.r * (vis - 1) * 0.75 * esc)) * Transform2D(Vector2(s, 0), Vector2(0, s), Vector2.ZERO)
-	var pisca := fmod(tv * 0.31 + u.id * 0.618, 1.0) > 0.96
-	# as suas feras andam rumo ao rival: aparecem de costas; as do rival, de frente
-	var tx := _t("feras/" + u.chave + ("_costas" if u.lado == 0 else ("_pisca" if pisca else "")))
-	draw_set_transform_matrix(m)
 	if u.r >= 0.7 and not u.predio: a *= alfa_de(u, 1.7, 2.6)
-	draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, a))
+	var qd: Array = ps.qs[ps.q]
+	# a pose nova entra por cima da antiga e só então a antiga some, com as duas cabeças no mesmo lugar: só braços e pernas se misturam
+	var e := (tv - ps.troca) / ps.dura if ps.dura > 0.0 else 1.0
+	if e < 1.0:
+		draw_set_transform_matrix(m * encaixa(ps, ps.q0))
+		draw_texture_rect_region(ps.tx, ps.qs[ps.q0][1], ps.qs[ps.q0][0], Color(1, 1, 1, a * minf(1.0, 2.0 - 2.0 * e)))
+	draw_set_transform_matrix(m * encaixa(ps, ps.q))
+	draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(1, 1, 1, a * minf(1.0, 2.0 * e)))
 	if u.flash > 0:
-		draw_texture(tx, Vector2(-128, -160), Color(2, 2, 2, a * 0.6 * u.flash / 0.12))
+		draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(2, 2, 2, a * 0.6 * u.flash / 0.12))
 	draw_set_transform(Vector2.ZERO)
 	# a metade da frente do anel passa por cima dos pés: o corpo das feras largas tapava o anel todo
 	var tf := anel_tx(porte, true)
@@ -1757,7 +1802,159 @@ func desenha_unid(u: Dictionary) -> void:
 	if u.atord > 0:
 		for i in 3:
 			var q := tv * 7 + i * 2.094
-			bola(pe + Vector2(cos(q) * u.r * 0.9, -u.r * 1.9 + sin(q) * u.r * 0.25 + sobe) * esc, 0.09 * esc, D.COR.eletrico)
+			bola(pe + Vector2(cos(q) * u.r * 0.9, -u.r * 1.9 + sin(q) * u.r * 0.25 + ps.sobe) * esc, 0.09 * esc, D.COR.eletrico)
+
+## Escolhe a pose da fera agora: andando (o ciclo segue as casas andadas, para o pé não escorregar), armando o bote, batendo,
+## terminando ou parada, e para que lado ela olha. No tranco (congela) nada muda, e o golpe continua de onde parou.
+func pose_fera(u: Dictionary) -> Pose:
+	var ps: Pose = poses.get(u.id)
+	if ps == null:
+		ps = nova_pose(u.chave, u.lado, u.id)
+		ps.lado = 1.0 if u.x < D.W / 2 else -1.0      # até ter para onde ir, olha para o meio do vale
+		ps.fase = fposmod(u.id * 0.37, 1.0); ps.anda = u.anda      # o enxame não anda todo no mesmo passo
+	var dt := minf(tv - ps.tv, 0.1)
+	ps.tv = tv
+	var ja: float = u.anda      # casas andadas, também entre um passo e outro da partida
+	if p.t - u.tMov < D.PASSO * 1.5: ja -= (1.0 - quadro) * u.vel * D.PASSO
+	var bateu: float = golpes.get(u.id, -9.0)
+	if bateu != ps.golpe:
+		ps.golpe = bateu; ps.fria = 0.0
+	elif tv < congela.get(u.id, 0.0):
+		ps.fria += dt; ps.anda = maxf(ps.anda, ja)
+		return ps
+	var peso := PESO if u.r >= 0.7 and not u.predio else 1.0
+	var tg := (tv - bateu - ps.fria) / peso      # tempo desde o último golpe, sem contar o tranco
+	var cd: float = u.cd
+	var cad: float = u.cad
+	var al = u.alvo
+	var falta := 99.0                   # casas até o alvo entrar no alcance (a mesma conta da partida)
+	if al != null and u.dano > 0.0 and (al.vivo or tg < T_ACABA):
+		var d: float = maxf(0.01, Partida.dist(al.x, al.y, u.x, u.y))
+		falta = d - al.r - u.r - u.alc
+		ps.dx = (al.x - u.x) / d; ps.dy = (al.y - u.y) / d
+	elif u.dano <= 0.0:                 # a Colmeia não bate: "golpeia" quando solta um Zangão
+		cad = D.carta(u.chave).tGera; cd = u.tG if u.tG != null else cad
+		tg = cad - cd if u.tG != null else 9.0
+		falta = 0.0
+	var andando: bool = u.nasce <= 0.0 and not u.predio and u.tMov >= 0.0 and p.t - u.tMov < 0.12
+	var n := ps.n
+	var solto := ps.laco > 0.0
+	var ini := 0 if solto else 1        # onde começa o ciclo na folha
+	var arma := minf(T_ARMA * peso, cad * 0.4)
+	# arma o bote com o alvo no alcance, ou já no último passo antes dele; depois de armado, uma folga evita o vai e volta
+	var vai: bool = p.fim == null and u.nasce <= 0.0 and u.atord <= 0.0 and tg >= T_ACABA and cd < arma and (falta <= (0.35 if ps.q == ini + n else 0.0) or (andando and falta < u.vel * 0.15 and cd < 0.15))
+	var ritmo := ps.laco                # ciclos por segundo de agora
+	if andando and ps.passo > 0.0:
+		ritmo = u.vel / ps.passo
+		if not ps.andava and ps.salto > 0.0: ps.fase = 0.0      # o pulo começa do chão
+		ps.fase += maxf(0.0, ja - ps.anda) / ps.passo
+	else: ps.fase += ps.laco * dt
+	ps.anda = maxf(ps.anda, ja)
+	ps.andava = andando
+	var f := fposmod(ps.fase, 1.0)
+	var ciclo := ini + int(f * n + 0.5) % n
+	var q := 0
+	var dura := 0.0                     # a mudança de pose escorrega uns quadros; o golpe entra seco
+	if u.nasce > 0.0 and not u.voa and not u.predio and not solto:
+		var k: float = 1.0 - u.nasce / D.T_NASCE      # cai armada e pousa agachada
+		q = (ini + n if ps.salto == 0.0 else ini + n / 2) if k < 0.55 else (ini + n + 2 if k < 0.88 else 0)
+		dura = 0.08 if k >= 0.88 else 0.0
+	elif tg < T_BATE: q = ini + n + 1
+	elif tg < T_ACABA: q = ini + n + 2; dura = 0.035
+	elif vai: q = ini + n; dura = 0.05
+	elif u.atord > 0.0 and not solto: q = ini + n + 2; dura = 0.05      # tonta: fica largada e balança (mais abaixo)
+	elif andando or solto:
+		q = ciclo
+		dura = 0.07 if ps.q >= ini + n or ps.q < ini else (0.03 if n * ritmo < 10.0 else 0.0)      # ciclo lento: um quadro borra no outro, bem curto
+		if solto and q == 0 and ps.pisca and int(ps.fase + 0.5) % 7 == u.id % 7: q = ps.qs.size() - 1
+	else:
+		dura = 0.07
+		if ps.pisca and fmod(tv * 0.31 + u.id * 0.618, 1.0) > 0.96: q = ps.qs.size() - 1; dura = 0.0
+	var festa := 0.0
+	if p.fim != null and p.fim.vencedor >= 0 and not u.predio and u.nasce <= 0.0 and tg >= T_ACABA:      # acabou: quem venceu pula de alegria e quem perdeu fica largado
+		if p.fim.vencedor == u.lado:
+			festa = absf(sin(tv * 6.5 + u.id * 1.7))
+			q = ini + n if festa > 0.35 else (0 if not solto else ciclo)
+		elif not solto: q = ini + n + 2
+		dura = 0.05
+	# a cabeça: no ciclo corre lisa entre a deste quadro e a do vizinho; quando a pose muda, sai de onde estava e chega à nova macio.
+	# No golpe e no pouso ela vai seca, para a pancada não perder a força
+	var cab: Vector2 = ps.qs[q][2] - Vector2(0, ps.pe)
+	if q == ciclo and n > 1:
+		var i := ciclo - ini
+		var g := wrapf(f * n - i, -n / 2.0, n / 2.0)
+		cab = cab.lerp(ps.qs[ini + (i + (1 if g > 0.0 else n - 1)) % n][2] - Vector2(0, ps.pe), absf(g))
+	if q != ps.q:
+		var no_ciclo := q >= ini and q < ini + n and ps.q >= ini and ps.q < ini + n
+		if not no_ciclo: ps.sobra = ps.cab - cab if q != ini + n + 1 and u.nasce <= 0.0 else Vector2.ZERO
+		ps.q0 = ps.q; ps.q = q; ps.troca = tv; ps.dura = dura
+	ps.sobra *= exp(-dt * 17.0 / peso)
+	ps.cab = cab + ps.sobra
+	ps.gira = 0.0
+	if u.atord > 0.0: ps.gira = sin(tv * 7.0 + u.id) * 0.09
+	elif u.raiz > 0.0 and tg >= T_ACABA: ps.gira = sin(tv * 17.0 + u.id) * 0.035      # presa: se debate
+	# olha para o alvo quando está no alcance dele, ou para onde anda; no meio-termo fica como está, para não piscar de lado
+	var olha: float = ps.dx if falta < 0.3 or tg < T_ACABA else u.dx
+	var quer: float = signf(olha) if absf(olha) > 0.3 and u.dano > 0.0 else ps.lado
+	if quer != ps.lado:
+		if tg < T_BATE: ps.lado = quer; ps.virou = -9.0      # bateu: já sai virada para o alvo
+		elif tv - ps.virou > 0.3: ps.lado = quer; ps.virou = tv
+	var v := (tv - ps.virou) / 0.12
+	ps.vira = ps.base * ps.lado if v >= 1.0 else ps.base * ps.lado * (1.0 if v >= 0.5 else -1.0) * (1.0 - 0.5 * sin(PI * v))
+	# quem anda aos pulos fica no chão enquanto encolhe e corre no ar; quem voa ou flutua sobe quando a asa desce
+	var ar := clampf((f - 0.12) / 0.76, 0.0, 1.0) if andando and not vai and tg >= T_ACABA else 0.0
+	ps.pulo = move_toward(ps.pulo, sin(PI * ar) * ps.salto, dt * 6.0)
+	ps.salta = move_toward(ps.salta, (ar - f) * ps.passo if ps.salto > 0.0 and andando and not vai else 0.0, dt * 4.0)
+	ps.sobe = ps.boia * cos(TAU * (f - 0.06)) - ps.pulo - festa * (0.2 if u.r >= 0.7 else 0.4)
+	if u.voa: ps.sobe += sin(tv * 1.9 + u.id) * 0.06 - 0.7
+	# o corpo vai junto no bote (quem atira leva um coice) e volta macio
+	if tg < T_ACABA:
+		ps.bote = (0.0 if u.predio else (-0.09 if u.proj else (0.24 if u.r >= 0.7 else 0.34))) * (1.0 - smoothstep(0.05, T_ACABA, tg))
+		ps.tam = 1.0 + 0.09 * (1.0 - smoothstep(0.0, 0.16, tg))
+	else:
+		var z := 1.0 - cd / arma if vai else 0.0
+		ps.bote = move_toward(ps.bote, 0.0 if u.predio else -(0.05 if u.proj else 0.11) * z * (2.0 - z), dt * 2.0)
+		ps.tam = 1.0
+	ps.folego = move_toward(ps.folego, 1.0 if q == 0 or u.predio else 0.0, dt * 5.0)
+	ps.peito += dt * (6.0 if falta < 0.3 and not u.predio else 2.6)      # na briga, respira ofegante
+	ps.respira = sin(ps.peito + u.id * 1.3) * (0.02 if solto else 0.035) * ps.folego
+	return ps
+
+func nova_pose(chave: String, lado: int, id: int) -> Pose:
+	var nome := chave + ("_costas" if lado == 0 else "")
+	var f := Quadros.ficha(chave)
+	var ps := Pose.new()
+	ps.n = f.n; ps.passo = f.passo; ps.laco = f.laco; ps.salto = f.salto; ps.boia = f.boia; ps.mole = f.mole; ps.solta = f.solta; ps.pisca = f.pisca and lado == 1
+	ps.qs = Quadros.quadros(nome); ps.tx = _t(Quadros.folha(nome)); ps.pe = Medidas.USADA[chave].end.y - 160.0
+	ps.cab = ps.qs[0][2] - Vector2(0, ps.pe)
+	ps.base = 1.0 if lado == 0 else -1.0; ps.lado = ps.base; ps.tv = tv
+	poses[id] = ps
+	return ps
+
+## Quadro da animação de uma fera para outras telas (lobby, vitória). anim: "parado", "anda", "golpe" (arma, bate e termina) ou
+## "pisca"; fase de 0 a 1 percorre a animação. Desenhe com draw_texture_rect_region(tx, em, de) na mesma transformação em que
+## draw_texture(imagem de 256, Vector2(-128, -160)) mostraria a fera parada: o tamanho e o pé são os mesmos.
+func quadro_fera(chave: String, costas: bool, anim: String, fase: float) -> Dictionary:
+	var nome := chave + ("_costas" if costas else "")
+	var f := Quadros.ficha(chave)
+	var qs := Quadros.quadros(nome)
+	var ini := 0 if f.laco > 0.0 else 1
+	var i := 0
+	match anim:
+		"anda": i = ini + int(fposmod(fase, 1.0) * f.n)
+		"golpe": i = ini + int(f.n) + clampi(int(fase * 3.0), 0, 2)
+		"pisca": i = qs.size() - 1 if f.pisca and not costas else 0
+	return {"tx": _t(Quadros.folha(nome)), "de": qs[i][0], "em": qs[i][1]}
+
+## Encaixa um quadro na cabeça de agora: gira e estica em volta do pé, ou só muda de lugar se a fera flutua ou rola. É isto que deixa o
+## corpo liso entre um quadro e outro e alinha o quadro que some com o que entra.
+func encaixa(ps: Pose, q: int) -> Transform2D:
+	var de: Vector2 = ps.qs[q][2] - Vector2(0, ps.pe)
+	if ps.solta: return Transform2D(0.0, ps.cab - de)
+	var k := clampf(ps.cab.length() / de.length(), 0.6, 1.6)
+	var pe := Vector2(0, ps.pe)
+	var m := Transform2D(clampf(de.angle_to(ps.cab), -0.7, 0.7), pe) * Transform2D(Vector2(1.0 / sqrt(k) if ps.mole else 1.0, 0), Vector2(0, k), Vector2.ZERO)
+	return m * Transform2D(0.0, -pe)
 
 ## Anel do pé das feras: uma malha por tamanho, feita uma vez e só pintada depois (tipo 0 inteiro, 1 tracejado, 2 a metade da frente).
 var _aros := {}
@@ -1791,16 +1988,45 @@ func malha(v: PackedVector2Array, ix: PackedInt32Array, cs := PackedColorArray()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
 
+## A fera cai a partir da pose em que estava: é jogada para longe de quem bateu, girando, e some no alto do tombo.
+## As grandes só tombam para o lado e as construções desabam no lugar.
 func desenha_morte(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
 	# a sombra some junto com a fera
 	elipse(w2s(q.x, q.y) + Vector2(0.06, q.r * 0.7) * esc, q.r * (0.9 if q.voa else 1.3) * esc, q.r * (0.36 if q.voa else 0.56) * esc, Color(0.02, 0.05, 0.05, 0.34 * (1 - k)))
-	var s: float = escala_fera(q.chave, q.r, q.predio) * (1 - k * 0.5)
+	var ps: Pose = poses.get(q.id)
+	if ps == null:      # caiu sem nunca ter sido desenhada
+		ps = nova_pose(q.chave, q.get("lado", 1), q.id); ps.sobe = -0.7 if q.voa else 0.0
+	if not q.has("vai"):      # de onde veio a pancada
+		var rc: Vector2 = recuo.get(q.id, Vector2.ZERO)
+		q.vai = rc.normalized() if rc.length() > 0.02 else Vector2(0, 1.0 if q.get("lado", 1) == 0 else -1.0)
+	var foi := 1.0 - (1.0 - k) * (1.0 - k)
+	var gira: float = (signf(q.vai.x) if absf(q.vai.x) > 0.15 else (1.0 if int(q.id) % 2 == 0 else -1.0)) * k
+	var x: float = q.vai.x
+	var y: float = q.vai.y
+	var sobe: float = ps.sobe
+	var sx := 1.0
+	var sy := 1.0
+	if q.predio:
+		x = sin(tv * 70.0) * 0.05 * (1.0 - k); y = 0.0; gira *= 0.12
+		sx = 1.0 + 0.22 * k; sy = 1.0 - 0.72 * k * k
+	elif q.r >= 0.7:
+		x *= 0.35 * foi; y *= 0.35 * foi; gira *= 0.55 * k; sx = 1.0 + 0.1 * k; sy = 1.0 - 0.35 * k * k
+	else:
+		x *= 0.85 * foi; y *= 0.6 * foi; gira *= 1.9
+		sobe = lerpf(sobe, 0.0, k * k) - 0.8 * sin(PI * minf(1.0, k * 1.15))
+		sx = 1.0 - 0.45 * k * k; sy = sx
 	# mesma altura da fera viva: desenha_unid ergue a imagem r·(vis − 1)·0,75; sem isso ela caía uns pixels no 1º quadro
 	var vis := 1.15 if q.predio else 1.38
-	var pe := w2s(q.x, q.y - (0.7 if q.voa else 0.0) - k * 0.6) + Vector2(0, -q.r * (vis - 1) * 0.75 * esc)
-	draw_set_transform(pe, k * 0.6, Vector2(s * (1 + k * 0.3), s * (1 - k * 0.4)))
-	draw_texture(_t("feras/" + q.chave + ("_costas" if q.get("lado", 1) == 0 else "")), Vector2(-128, -160), Color(1.4, 1.4, 1.4, 1 - k))
+	var s: float = escala_fera(q.chave, q.r, q.predio)
+	var uso: Rect2 = Medidas.USADA[q.chave]
+	# as pequenas giram em volta do meio do corpo; as grandes e as construções, em volta do pé
+	var eixo := Vector2(0, uso.end.y - 160 if q.predio or q.r >= 0.7 else uso.get_center().y - 160) * s
+	var onde := w2s(q.x + x, q.y + y + sobe) + Vector2(0, -q.r * (vis - 1) * 0.75 * esc) + eixo
+	draw_set_transform_matrix(Transform2D(gira, onde) * Transform2D(Vector2(sx * s * ps.vira, 0), Vector2(0, sy * s), -Vector2(eixo.x * sx, eixo.y * sy)) * encaixa(ps, ps.q))
+	var luz := 1.0 + 1.1 * maxf(0.0, 1.0 - k * 4.0)
+	var qd: Array = ps.qs[ps.q]
+	draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(luz, luz, luz, 1.0 - smoothstep(0.5, 1.0, k)))
 	draw_set_transform(Vector2.ZERO)
 	# fiapo na cor do lado saindo da cabeça e subindo 1,2 casa em meio segundo: mostra de quem era a fera que caiu
 	var e := clampf((q.max - q.t) / 0.5, 0, 1)
