@@ -23,7 +23,7 @@ export function monta(pasta, extra_arq = path.join(path.dirname(fileURLToPath(im
 		if (!m) throw new Error(`não achei a lista ${nome}: o service worker do Godot mudou, rever godot/web/servico_extra.js`);
 		return JSON.parse(m[1]);
 	};
-	const arquivos = [...lista(sw, 'CACHED_FILES'), ...lista(sw, 'CACHABLE_FILES'), ...lista(extra, 'A_MAIS')];
+	const arquivos = [...lista(sw, 'CACHED_FILES'), ...lista(sw, 'CACHE?ABLE_FILES'), ...lista(extra, 'A_MAIS')];
 	const somas = {};
 	for (const f of arquivos) {
 		const onde = path.join(pasta, f);
