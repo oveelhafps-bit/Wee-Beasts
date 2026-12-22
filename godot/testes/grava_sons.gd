@@ -11,6 +11,7 @@ func _init() -> void:
 	s._monta_sons_impacto()      # depois das músicas: o sorteio delas não muda e os sons antigos saem iguais
 	s._monta_sons_combate()
 	s._monta_sons_efeitos()
+	s._monta_sons_telas()
 	# nomes no fim (-- pega_fogo crepita): grava só esses; sem nomes refaz todos, e os antigos saem um pouco diferentes do que está no ar
 	var so := OS.get_cmdline_user_args()
 	for nome in s.sons:

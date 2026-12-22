@@ -1170,7 +1170,7 @@ func dica(chave: String, a := "", b := "") -> void:
 	if chave == "inicio" and sel >= 0: chave = "escolheu"   # já escolheu a carta na contagem: pula para o lugar
 	if perfil.tutor or dicas.has(chave): return
 	dicas[chave] = true
-	var v := "Toque" if toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else "Clique"
+	var v := verbo()
 	match chave:
 		"inicio": avisa("Escolha uma carta", "Toque numa carta da sua mão" if v == "Toque" else "Clique nela ou aperte de 1 a 4", 7)
 		"escolheu":
@@ -1431,14 +1431,19 @@ func desenha_baloes() -> void:
 		var b: Dictionary = baloes[k]
 		if b.is_empty(): continue
 		var ent := clampf((2.4 - b.t) / 0.16, 0, 1)
-		var sc := (0.5 + 0.5 * ent + 0.12 * sin(ent * PI)) * 1.45
-		var c := w2s(13.6, 29.4 if k == 0 else 2.6)
+		var larg := maxf(3.0, b.txt.length() * 0.34 + 1.1)      # largura em casas, antes de crescer
+		var cabe := minf(1.0, 7.0 / (larg * 1.45))               # fala comprida: letra menor, para o balão não passar de 7 casas nem sair da tela
+		var sc := (0.5 + 0.5 * ent + 0.12 * sin(ent * PI)) * 1.45 * cabe
+		# o seu sai do seu Coração, à direita. O do rival fica à esquerda do Coração dele, com o bico para a direita: do outro lado
+		# ele tapava a carta que o rival acabou de jogar e a vida do totem
+		var c := w2s(13.6, 29.4) if k == 0 else w2s(7.2 - larg * 1.45 * cabe / 2, 1.6)
 		var a := clampf(b.t / 0.3, 0, 1)
-		var w := maxf(3.0, b.txt.length() * 0.34 + 1.1) * esc * sc
+		var w := larg * esc * sc
 		var h := 1.3 * esc * sc
 		var fundo := Color("#fbf1cf", a) if k == 0 else Color("#e4d2ff", a)
 		var r := Rect2(c - Vector2(w, h) / 2, Vector2(w, h))
-		draw_colored_polygon(PackedVector2Array([r.position + Vector2(2, h * 0.28), r.position + Vector2(-0.6 * esc * sc, h * 0.62), r.position + Vector2(2, h * 0.78)]), fundo)
+		if k == 0: draw_colored_polygon(PackedVector2Array([r.position + Vector2(2, h * 0.28), r.position + Vector2(-0.6 * esc * sc, h * 0.62), r.position + Vector2(2, h * 0.78)]), fundo)
+		else: draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - 2, r.position.y + h * 0.28), Vector2(r.end.x + 0.6 * esc * sc, r.position.y + h * 0.62), Vector2(r.end.x - 2, r.position.y + h * 0.78)]), fundo)
 		caixa(r, fundo, Color(0, 0, 0, 0), 0, int(0.45 * esc * sc))
 		draw_set_transform(c, 0.0, Vector2.ONE * sc / 1.45)      # um tamanho de letra só (veja a contagem)
 		escreve(b.txt, Vector2(0, 1), int(0.62 * esc * 1.45), Color(0.11, 0.1, 0.05, a), false)
@@ -1675,7 +1680,7 @@ func onda_cartas() -> void:
 func abre_bau_clique() -> void:
 	if tela != "fim" or bau.is_empty(): return
 	match bau.fase:
-		"fechado": bau.fase = "treme"; bau.t0 = tv; som.toca("chacoalha")
+		"fechado": bau.fase = "treme"; bau.t0 = tv; som.toca("chacoalha"); vibra("carta")
 		"treme": bau.fase = "aberto"; bau.t0 = tv
 		"aberto": bau.t0 = minf(bau.t0, tv - 2.0)
 
@@ -1756,32 +1761,11 @@ func acima(chave: String, y: float) -> float:
 	var c := D.carta(chave)
 	return maxf(0.8, y if c.feitico else y - c.r * 0.28 - c.r * (3.7 if c.predio else 4.4) * pow(c.r / 0.5, 0.3) * 0.8 - 0.35)
 
-## Por que a carta não pode cair ali: as mesmas contas de Partida.pode_colocar, olhando primeiro o lado do vale.
-func motivo_recusa(chave: String, x: float, y: float) -> String:
-	var c := D.carta(chave)
-	if x < 0.4 or x > D.W - 0.4 or y < 0.4 or y > D.H - 0.4:
-		return "Muito na beirada"
-	if c.feitico:
-		return "Aqui não"
-	if y < D.FY1 + 0.4:
-		var aberto := false
-		for s in p.estr:
-			if s.lado == 1 and s.tipo == "totem" and (s.x < D.W / 2) == (x < D.W / 2):
-				aberto = not s.vivo
-		if y > D.FY0 - 0.4:
-			return "Na fenda não"
-		if not aberto:
-			return "Só no seu lado"
-		if y < 9.0:
-			return "Longe demais"
-	for s in p.estr:
-		if s.vivo and Partida.dist(s.x, s.y, x, y) < s.r + c.r * 0.6 + 0.2:
-			return "Perto demais do totem" if s.tipo == "totem" else "Perto demais do Coração"
-	if c.predio:
-		for u in p.unid:
-			if u.predio and u.vivo and Partida.dist(u.x, u.y, x, y) < u.r + c.r:
-				return "Já tem construção aqui"
-	return "Aqui não"
+## Por que a carta não entrou. Desde que a carta solta no lugar errado cai no ponto permitido mais perto (Partida.lugar_perto), o lugar
+## quase nunca recusa nada: "Só no seu lado", "Na fenda não", "Longe demais" e "Perto demais do totem" deixaram de acontecer. Sobra não
+## haver espaço livre em volta (o seu lado tomado de construções, por exemplo).
+func motivo_recusa(chave: String, _x: float, _y: float) -> String:
+	return "Sem espaço para construir" if D.carta(chave).predio else "Sem espaço por perto"
 
 ## Mira da carta escolhida, por cima de feras e totens: a fera fantasma (ou o círculo do feitiço), o alcance de quem
 ## atira, um X onde ela não pode cair e setas nas feras do rival: verde para cima em quem ela vence, vermelha para baixo em quem resiste.
@@ -1802,7 +1786,12 @@ func desenha_mira() -> void:
 		var perto: Dictionary = p.lugar_perto(0, chave, w.x, w.y)      # a fera fantasma aparece onde a carta vai nascer de verdade
 		w = Vector2(perto.x, perto.y)
 		alvo = w2s(w.x, w.y)
-		if dedo.distance_to(w) > 0.8: draw_line(w2s(dedo.x, dedo.y), alvo, Color(1, 1, 1, 0.35), 0.08 * esc, true)
+		if dedo.distance_to(w) > 0.8:
+			# o ponteiro está onde a carta não pode nascer: um anel marca o lugar pedido e os traços correm dele até onde ela vai nascer
+			var de := w2s(dedo.x, dedo.y)
+			var rumo := (alvo - de).normalized()
+			draw_arc(de, 0.3 * esc, 0, TAU, 20, Color(1, 1, 1, 0.55), 0.07 * esc, true)
+			draw_dashed_line(de + rumo * (0.34 + fposmod(tv * 1.6, 0.56)) * esc, alvo, Color(1, 1, 1, 0.7), 0.09 * esc, 0.28 * esc, false, true)
 		var falta: float = cs.custo - p.ess[0]
 		var cabe: bool = p.pode_colocar(0, chave, w.x, w.y) and falta <= D.FILA_FALTA
 		var espera: bool = cabe and falta > 0.0 and contagem <= 0      # falta pouca essência: soltar aqui põe na fila
@@ -2035,9 +2024,11 @@ func _draw() -> void:
 	desenha_vale()
 	ori = ori0
 	abalo_px = Vector2.ZERO
-	desenha_placar(vs)
-	desenha_mao(vs)
-	desenha_voos()
+	# com o painel do fim aberto, o placar e a mão saem de cena: meio apagados em volta dele, só disputavam com o painel
+	if tela != "fim" or tv - fim_t0 < FIM_ENTRA + 0.05:
+		desenha_placar(vs)
+		desenha_mao(vs)
+		desenha_voos()
 	if not aviso.is_empty() and tela == "partida" and contagem <= 0 and vai <= 0:
 		var a := clampf(minf(aviso.t, aviso.max - aviso.t) * 4, 0, 1)
 		var y := ori.y + D.H * esc * 0.42
@@ -2078,8 +2069,8 @@ func desenha_pausa(vs: Vector2) -> void:
 	if sair_conf:
 		# confirmação: o "Sim" fica longe de onde estava o Desistir, para um toque duplo não sair sem querer
 		escreve("Desistir?", Vector2(vs.x / 2, y + 64), 56, Color("#fff1d0"), true, true)
-		escreve("A partida conta como derrota", Vector2(vs.x / 2, y + 124), 23, Color(0.89, 0.94, 0.9))
 		var perde: int = mini(20, perfil.trofeus)
+		escreve("A partida conta como derrota", Vector2(vs.x / 2, y + (124 if perde > 0 else 140)), 23, Color(0.89, 0.94, 0.9))
 		if perde > 0: escreve("-%d troféus" % perde, Vector2(vs.x / 2, y + 160), 23, Color("#ff8a80"))
 		botao_vivo(Rect2(bx, y + 206, 380, 76), "Sim, desistir", desiste, Color("#a83232"), 26)
 		botao_vivo(Rect2(bx, y + 304, 380, 76), "Voltar", func(): sair_conf = false; som.toca("clique"), Color("#2f8a5a"), 26)
@@ -3473,11 +3464,16 @@ func desenha_placar(vs: Vector2) -> void:
 		# três cristais: cada totem derrubado acende um, o Coração acende todos
 		for i in 3:
 			var ordem := i if lado == 0 else 2 - i      # os dois lados enchem de fora para dentro
-			var cc := Vector2(cx + (i - 1) * 24.0, r.position.y + 30)
+			var cc := Vector2(cx + (i - 1) * 24.0, r.position.y + 31)
 			var tem: bool = ordem < pt[lado]
 			var novo: float = pp if tem and ordem == pt[lado] - 1 else 0.0
 			if novo > 0.0: bola(cc, 8 + 26 * (1.0 - novo), Color(cor, 0.55 * novo))
-			icone("luar" if lado == 0 else "ocaso", cc, 27.0 * (1.0 + 0.8 * novo * absf(sin(novo * PI * 1.5))), Color.WHITE if tem else Color(0.42, 0.42, 0.52, 0.95))
+			# de relance, o placar é quantos brilham: o aceso é maior e tem um halo da cor do lado; o apagado é só o encaixe escuro
+			# (o mesmo cristal acinzentado se confundia com o aceso, ainda mais no roxo do rival)
+			if tem:
+				if leveza.nivel < 2: brilho_menu(cc, 17.0, Color(cor.lightened(0.35), 0.55))      # o halo é enfeite: aparelho no limite fica só com o cristal aceso
+				icone("luar" if lado == 0 else "ocaso", cc, 28.0 * (1.0 + 0.8 * novo * absf(sin(novo * PI * 1.5))))
+			else: icone("luar" if lado == 0 else "ocaso", cc, 21.0, Color(0.27, 0.28, 0.37, 0.95))
 	# relógio numa cápsula; a borda mostra a fase: azul na maré alta, laranja no último fôlego, vermelha nos 10 s finais
 	var s := maxi(0, ceili(p.resta))
 	var rel := "%d:%02d" % [s / 60, s % 60]
@@ -3553,7 +3549,7 @@ func desenha_mao(vs: Vector2) -> void:
 		var pv := pr if kp >= 1.0 else Rect2(pr.get_center() - pr.size * passa_e_volta(kp) / 2, pr.size * passa_e_volta(kp))
 		carta_pronta("prox", p.maos[0].prox, pv, true, false, false, 0, pr.size)
 		caixa_lisa(pv, Color(0.02, 0.03, 0.05, 0.28), 8)
-	var sem_tecla := toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")   # no celular os números 1-4 não servem
+	var sem_tecla := toque or celular()   # no celular os números 1-4 não servem
 	# as quatro da mão; a que está entrando e a escolhida passam por cima das vizinhas
 	mao_sob = -1
 	for vez in 2:
@@ -3680,11 +3676,12 @@ func desenha_mao(vs: Vector2) -> void:
 	icone("essencia", gc, 70.0)
 	escreve(str(floori(ess)), gc + Vector2(0, 1), 26, Color.WHITE)
 	draw_set_transform(Vector2.ZERO)
-	if dobro:   # selo "x2" na ponta da barra, embaixo da Próxima
-		var xr := Rect2(pad + (prox_w - 48) / 2, by - 3, 48, 28)
-		caixa_lisa(xr, Color("#8fdcff"), 14)
-		caixa_lisa(xr.grow(-2), Color("#0d2630"), 12)
-		escreve("×2", xr.get_center() + Vector2(0, -1), 19, Color("#8fdcff"), false)
+	if dobro:   # selo "×2" na ponta da barra, embaixo da Próxima: nas cores da gema, para ser lido como essência em dobro (era um fio azul apagado)
+		var xr := Rect2(pad + (prox_w - 52) / 2, by - 4, 52, 30)
+		caixa_lisa(xr, Color("#08090c"), 15)
+		caixa_lisa(xr.grow(-2), Color("#e6861a"), 13)
+		caixa_lisa(Rect2(xr.position + Vector2(5, 4), Vector2(xr.size.x - 10, 10)), Color(1, 0.84, 0.45, 0.75 + 0.25 * sin(tv * 6.0)), 5)
+		escreve("×2", xr.get_center() + Vector2(0, -1), 20, Color.WHITE)
 	# carta levada pelo ponteiro enquanto ainda está fora do vale
 	if arrasta and sel >= 0 and tela == "partida" and not dentro_do_vale(mira()):
 		var lw := minf(larg, 120.0) * 0.8
@@ -3695,7 +3692,7 @@ func desenha_mao(vs: Vector2) -> void:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if toque and arrasta and sel >= 0 and dentro_do_vale(mira()):
 		draw_dashed_line(mouse, mira(), Color(1, 1, 1, 0.5), 2.0, 6.0)
-	if not feed.is_empty():      # a última carta do rival em miniatura, embaixo da placa dele
+	if not feed.is_empty() and not menu_reacao:      # a última carta do rival em miniatura, embaixo da placa dele (a fileira de reações aberta fica no lugar dela)
 		var ent := 1.0 - pow(1.0 - clampf((4.0 - feed.t) / 0.2, 0.0, 1.0), 3)
 		var rf := Rect2(vs.x - 122, TOPO + 8 - 90.0 * (1.0 - ent) * 0.4 - 20.0 * (1.0 - clampf(feed.t / 0.3, 0.0, 1.0)), 60, 82)
 		caixa_lisa(rf.grow(3), Color(D.COR.ocaso, 0.9 * minf(ent, clampf(feed.t / 0.3, 0.0, 1.0))), 8)
@@ -4126,7 +4123,10 @@ func cartao_missao(r: Rect2, m: Dictionary, i: int) -> void:
 	caixa(r, Color(0.04, 0.08, 0.07, 0.85).lerp(Color(0.2, 0.42, 0.28, 0.95), pop), verde if feita else Color(1, 1, 1, 0.12), 2 if feita else 1, 12)
 	var alto := r.size.y > 125.0      # celular comprido: letra maior
 	linha_txt(fonte, r.position + Vector2(10, 25), perfil.nome_missao(m), 22 if alto else 20, verde if feita else Color("#ffd54f"), r.size.x - 38)
-	if m.get("el") != null: glifo(m.el, Vector2(r.end.x - 17, r.position.y + 18), 19, D.COR[m.el])
+	if m.get("el") != null:      # o elemento da missão num medalhão, como nas cartas: o desenho chapado ficava solto ao lado dos ícones das outras
+		var ce := Vector2(r.end.x - 20, r.position.y + 19)
+		bola(ce, 15, Color("#08090c")); bola(ce, 13, D.COR[m.el].darkened(0.5))
+		glifo(m.el, ce, 19, D.COR[m.el].lightened(0.3))
 	elif m.has("rv"):      # o rosto do rival da missão
 		var c := Vector2(r.end.x - 21, r.position.y + 19)
 		bola(c, 16, Color("#2a1a44"))
@@ -4472,7 +4472,7 @@ func quanto_mudou(q: Dictionary, c: Vector2, cor: Color) -> void:
 	var muda := roundi(q.ate - q.de)
 	if muda == 0 or d < 0.0 or d > 2.0: return
 	var a := clampf(minf(d * 7.0, (2.0 - d) * 3.0), 0, 1)
-	escreve("%+d" % muda, c + Vector2(0, 6.0 * exp(-7.0 * d)), 17, Color(cor if muda > 0 else Color("#ff8a80"), a))
+	escreve(("+" if muda > 0 else "-") + Perfil.milhar(absi(muda)), c + Vector2(0, 6.0 * exp(-7.0 * d)), 17, Color(cor if muda > 0 else Color("#ff8a80"), a))
 
 ## Taça dos troféus: bojo, haste, base e duas alças (sem coroa); s = 1 dá uma taça de 23 × 19.
 func taca(c: Vector2, s: float, cor: Color) -> void:
@@ -5299,8 +5299,42 @@ func botoes_ficha(r: Rect2, k: String, livre: bool) -> void:
 	escreve(t2, Vector2(xb + w1 + 28 + w2 / 2, yb), 20, Color("#fff3c4") if paga else Color("#ff9a90"))
 
 var fim_tocou := 0            # linhas do painel do fim que já tocaram o seu som ao aparecer
-## Painel do fim: entra subindo depois do final no vale, e as linhas (causa, placar, prêmios) aparecem uma a uma.
-## Fica sempre acima da mão: se não couber, os botões vão lado a lado, as missões viram uma linha e o baú encolhe.
+var fim_dur := 2.0            # quando a última peça do painel acaba de chegar, contado da abertura: até lá, tocar fora dos botões mostra tudo
+var fim_liga_t := -1.0        # quando o escudo da liga nova bate no meio do painel (-1: não subiu de liga)
+var fim_liga_passo := 0       # 1: a barra encheu (o som da expectativa); 2: o escudo bateu (a fanfarra); 3: pousou na linha "Nova liga"
+var fim_soma: Array = []      # prêmios com linha própria: entram na conta das moedas quando a linha aparece ([hora, quanto])
+const FIM_ENTRA := 0.35       # entrada do painel
+const FIM_LIGA_FICA := 1.75   # o escudo grande no meio do painel
+const FIM_LIGA_VOO := 0.45    # e o voo dele até a linha
+
+## A hora de cada linha do painel do fim, contada da abertura, e por último a do baú. O que aconteceu na partida passa depressa; cada prêmio
+## tem a sua vez; e a subida de liga segura as linhas seguintes enquanto o escudo grande está no meio do painel.
+func horas_do_fim(linhas: Array) -> PackedFloat32Array:
+	var h := PackedFloat32Array()
+	var t := 0.25
+	fim_liga_t = -1.0
+	fim_soma.clear()
+	for l in linhas:
+		match l[0]:
+			"causa", "placar", "numeros": h.append(t); t += 0.12
+			"moedas": t += 0.04; h.append(t); t += 0.3
+			"trofeus": h.append(t); t += 0.3
+			"liga":
+				fim_liga_t = t + 0.5          # antes, a barra dos troféus enche até a ponta
+				t = fim_liga_t + FIM_LIGA_FICA + FIM_LIGA_VOO
+				h.append(t - 0.3)             # a linha já está no lugar quando o escudo pousa nela
+				fim_soma.append([t, premio.get("liga_bonus", 0)])
+				t += 0.3
+			"rival": h.append(t); t += 0.35
+			"novas": h.append(t); t += 0.5
+			"missao": h.append(t); fim_soma.append([t, perfil.MISSAO_PREMIO]); t += 0.25
+			"missoes": h.append(t); fim_soma.append([t, perfil.MISSAO_PREMIO * premio.get("cumpridas", []).size()]); t += 0.25
+			_: h.append(t); t += 0.25
+	h.append(t + 0.1)
+	return h
+
+## Painel do fim: entra subindo depois do final no vale, e as linhas (causa, placar, prêmios) aparecem uma a uma. O placar e a mão saem de
+## cena e ele usa a tela inteira; se ainda assim não couber, os botões vão lado a lado, as missões viram uma linha e o baú encolhe.
 ## Quem aparece em cima do painel do fim: na vitória, as três feras que você mais chamou; na derrota, a do rival.
 func festa_do_fim() -> Array:
 	var v: int = p.fim.vencedor
@@ -5312,11 +5346,17 @@ func festa_do_fim() -> Array:
 func desenha_fim(vs: Vector2) -> void:
 	botoes.clear()     # só valem os botões do painel: as cartas da mão e o II ficam por baixo do escuro
 	var tf := tv - fim_t0                                          # tempo desde que o painel abriu
-	var falta_ver: bool = tf < (4.2 if premio.get("subiu", "") != "" else 2.0) or (not bau.is_empty() and bau.fase == "aberto" and tv - bau.t0 < 1.5)
+	var falta_ver: bool = tf < fim_dur or (not bau.is_empty() and bau.fase == "aberto" and tv - bau.t0 < 1.5)
 	if tf > 0.6 and falta_ver: botoes.append({"r": Rect2(Vector2.ZERO, vs), "f": adianta_fim})      # tocar fora dos botões mostra tudo de uma vez
-	var ent := 1.0 - pow(1.0 - clampf(tf / 0.35, 0.0, 1.0), 3)     # entrada do painel
+	var ent := 1.0 - pow(1.0 - clampf(tf / FIM_ENTRA, 0.0, 1.0), 3)     # entrada do painel
 	var pronto := tf > 0.6        # folga: os últimos toques da partida não apertam nada sem querer
-	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.62 * ent))
+	# o vale escurece, e o placar e a mão somem atrás de duas faixas que se desmancham nele: o painel fica sozinho na tela
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.01, 0.03, 0.66 * ent))
+	var noite := Color(0.025, 0.022, 0.05, ent)
+	draw_rect(Rect2(0, 0, vs.x, TOPO), noite)
+	degrade(Rect2(0, TOPO, vs.x, 140), noite, Color(noite, 0.0))
+	degrade(Rect2(0, vs.y - MAO - 220, vs.x, 220), Color(noite, 0.0), noite)
+	draw_rect(Rect2(0, vs.y - MAO, vs.x, MAO), noite)
 	var v: int = p.fim.vencedor
 	var titulo := "Vitória!" if v == 0 else ("Empate" if v < 0 else "Derrota")
 	var cor := Color("#ffd54f") if v == 0 else (Color.WHITE if v < 0 else Color("#b77cff"))
@@ -5328,8 +5368,8 @@ func desenha_fim(vs: Vector2) -> void:
 	var dh := fonte_texto.get_multiline_string_size(conselho, HORIZONTAL_ALIGNMENT_CENTER, pw - 48, 17).y if conselho != "" else 0.0
 	var cumpridas: Array = premio.get("cumpridas", [])
 	var novo: int = premio.get("liberou_i", -1)
-	var top := (140.0 if v == 0 else 100.0) + rec_c      # na vitória, lugar para as feras que comemoram e o escudo da liga nova
-	var lim := vs.y - MAO - 8           # o painel para acima da mão
+	var top := (156.0 if v == 0 else 100.0) + rec_c      # na vitória, lugar para as feras que comemoram
+	var lim := vs.y - rec_b - 16        # até onde o painel pode ir: a tela inteira, fora o recorte de baixo
 	var aperto := 0                     # 1: botões lado a lado; 2: missões numa linha só; 3: baú menor
 	var linhas: Array = []
 	var alt := 0.0
@@ -5350,6 +5390,8 @@ func desenha_fim(vs: Vector2) -> void:
 		for l in linhas: alt += l[1]
 		if top + alt <= lim or aperto >= 3: break
 		aperto += 1
+	var horas := horas_do_fim(linhas)
+	fim_dur = horas[linhas.size() if not bau.is_empty() else linhas.size() - 1] + 0.3
 	# onde sobra tela, o painel inteiro cresce (até 1,3): a letra fica do tamanho de se ler no celular. Daqui para baixo as medidas são as
 	# dele; quem põe na tela é a base_menu, e os botões são convertidos no fim
 	var amplia := clampf(minf((lim - top) / alt, (vs.x - 24) / pw), 1.0, 1.3)
@@ -5372,11 +5414,10 @@ func desenha_fim(vs: Vector2) -> void:
 	if v == 0: raios_menu(Vector2(cx, y), vs.x * 0.72, Color(1, 0.85, 0.4, 0.2 * ent), tv * 0.4)
 	# quem venceu aparece em cima da faixa: na vitória, as três feras que você mais chamou, pulando; na derrota, a do rival
 	var festa := festa_do_fim()
-	var livre_f := 1.0 if premio.get("subiu", "") == "" else clampf((tf - 3.75) * 3.0, 0.0, 1.0)      # espera o escudo da liga pousar
 	for i in range(festa.size() - 1, -1, -1):
-		var ef := clampf((tf - 0.25 - i * 0.12) * 4.0, 0.0, 1.0) * livre_f
+		var ef := clampf((tf - 0.25 - i * 0.12) * 4.0, 0.0, 1.0)
 		if ef <= 0.0: continue
-		var alt_f: float = minf([158.0, 122.0, 122.0][i], acima_t - 4.0)      # painel alto: encolhe para a cabeça não sair da tela
+		var alt_f: float = minf([158.0, 122.0, 122.0][i], acima_t - 14.0)      # painel alto: encolhe para a cabeça não sair da tela nem no pulo
 		# na vitória elas comemoram pulando, uma depois da outra; na derrota, a do rival só respira
 		var pq := pulo_lobby(fposmod(tv * 1.5 + i * 0.23, 1.0)) if v == 0 else Vector3(0, 1.0 - 0.012 * sin(tv * 2.3), 1.0 + 0.017 * sin(tv * 2.3))
 		var pf := Vector2(cx + [0.0, -140.0, 140.0][i], y - 8 + 40.0 * (1.0 - ef) - pq.x * 15.0)
@@ -5406,17 +5447,21 @@ func desenha_fim(vs: Vector2) -> void:
 	# ---- as linhas, cada uma na sua vez (com um clique, ou moedas nas que pagam)
 	var cy := top + 66.0
 	var liga_ic := Vector2(cx, cy)       # escudo da linha "Nova liga": o escudo grande da subida pousa nele
+	var livre_y := cy                    # onde começa o espaço ainda vazio quando o escudo grande aparece
 	for i in linhas.size():
 		var l: Array = linhas[i]
-		var t_l := 0.25 + 0.12 * i
+		var t_l: float = horas[i]
 		if tf >= t_l and fim_tocou <= i:
 			fim_tocou = i + 1
 			if l[0] in ["moedas", "missao", "missoes"]: som.toca("moeda")
+			elif l[0] == "novas": som.toca("vira")
 			elif l[0] != "liga": som.toca("clique")      # a subida de liga tem a fanfarra dela
 		var ra := clampf((tf - t_l) / 0.15, 0.0, 1.0)
 		var yy := cy + (1.0 - ra) * 10.0
 		var lr := Rect2(cx - lw / 2, yy, lw, 34)          # caixa das linhas de prêmio
-		if l[0] == "liga": liga_ic = Vector2(lr.position.x + 22, cy + 17)
+		if l[0] == "liga":
+			liga_ic = Vector2(lr.position.x + 22, cy + 17)
+			livre_y = cy
 		if ra > 0.0:
 			match l[0]:
 				"causa": escreve(txt, Vector2(cx, yy + 16), 18, Color(0.9, 0.94, 0.9, ra))
@@ -5455,39 +5500,48 @@ func desenha_fim(vs: Vector2) -> void:
 		cy += l[1]
 	cy += 4
 	# ---- baú da vitória (as moedas dele já entraram; abrir mostra quanto era)
+	var chama_bau: bool = not bau.is_empty() and bau.fase != "aberto"      # o baú por abrir é o que falta tocar: é ele quem chama, e não o botão
 	if not bau.is_empty():
 		var tam := 190.0 if aperto < 3 else 150.0
-		var t_b := 0.25 + 0.12 * linhas.size()
+		var t_b: float = horas[linhas.size()]
 		if tf >= t_b and fim_tocou <= linhas.size():
 			fim_tocou = linhas.size() + 1; som.toca("pouso")
 		var rb := clampf((tf - t_b) / 0.25, 0.0, 1.0)
 		if rb > 0.0:
-			var cb := Vector2(cx, cy + tam * 0.495 - (1.0 - rb) * 30.0)
+			# a imagem guarda em cima o lugar da tampa aberta: fechado, é ali que fica a chamada, apontando para ele
+			var cb := Vector2(cx, cy + tam * 0.53 - (1.0 - rb) * 30.0)
 			desenha_bau(cb, tam, rb)
-			if pronto: botoes.append({"r": Rect2(cx - tam * 0.47, cb.y - tam * 0.5, tam * 0.94, tam * 0.68), "f": abre_bau_clique})
-			if bau.fase == "fechado": escreve(verbo() + " no baú", Vector2(cx, cb.y + tam * 0.3), 15, Color(1, 1, 1, 0.75 * rb), false)
+			if pronto: botoes.append({"r": Rect2(cx - tam * 0.5, cb.y - tam * 0.5, tam, tam * 0.8), "f": abre_bau_clique})
+			if bau.fase == "fechado":
+				var yl := cb.y - tam * 0.4 + 3.0 * sin(tv * 5.0)
+				var chamada := verbo() + " no baú"
+				var wl := fonte.get_string_size(chamada, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 34
+				var ouro := Color("#ffd54f")
+				draw_colored_polygon(PackedVector2Array([Vector2(cx - 9, yl + 13), Vector2(cx + 9, yl + 13), Vector2(cx, yl + 24)]), Color(ouro, rb))
+				caixa_lisa(Rect2(cx - wl / 2, yl - 15, wl, 30), Color(ouro, rb), 15)
+				caixa_lisa(Rect2(cx - wl / 2 + 2, yl - 13, wl - 4, 26), Color(0.17, 0.12, 0.04, rb), 13)
+				escreve(chamada, Vector2(cx, yl - 1), 17, Color(Color("#fff1c4"), rb), false)
 		cy += 170.0 if aperto < 3 else 136.0
-	# ---- botões: a revanche (ou já o rival novo) e o lobby
+	# ---- botões: a revanche (ou já o rival novo) e o lobby. Com tudo mostrado e nada mais para abrir, o principal acende de leve
 	var principal: String = ("Enfrentar " + D.RIVAIS[novo].nome) if novo >= 0 else "Jogar de novo"
-	if aperto >= 1:
-		botao_fim(Rect2(cx - 246, cy + 10, 236, 56), principal, proxima_partida, Color("#6a3fb0"), pronto)
-		botao_fim(Rect2(cx + 10, cy + 10, 236, 56), "Lobby", sai_do_fim, Color("#2a5a4c"), pronto)
-	else:
-		botao_fim(Rect2(cx - 130, cy + 10, 260, 56), principal, proxima_partida, Color("#6a3fb0"), pronto)
-		botao_fim(Rect2(cx - 130, cy + 76, 260, 56), "Lobby", sai_do_fim, Color("#2a5a4c"), pronto)
+	var r1 := Rect2(cx - 246, cy + 10, 236, 56) if aperto >= 1 else Rect2(cx - 130, cy + 10, 260, 56)
+	var r2 := Rect2(cx + 10, cy + 10, 236, 56) if aperto >= 1 else Rect2(cx - 130, cy + 76, 260, 56)
+	if pronto and not falta_ver and not chama_bau:
+		var pisca := 0.5 + 0.5 * sin(tv * 3.2)
+		contorno(r1.grow(3.0 + 3.0 * pisca), Color(Color("#d9b8ff"), 0.55 * (1.0 - pisca)), 3, 16)
+	botao_fim(r1, principal, proxima_partida, Color("#6a3fb0"), pronto)
+	botao_fim(r2, "Lobby", sai_do_fim, Color("#2a5a4c"), pronto)
+	# ---- subida de liga: o escudo grande bate no meio do espaço que as linhas seguintes ainda não ocuparam
+	if fim_liga_t >= 0.0: desenha_subida(Vector2(cx, (livre_y + cy) / 2), liga_ic, tf, cy - livre_y)
 	if not bau.is_empty() and bau.fase == "aberto": moedas_do_bau_voando()
 	desenha_estouros_menu()
 	mouse = mouse_t
 	for b in botoes: b.r = base_menu * b.r
 	botoes = toca_tudo + botoes
-	liga_ic = base_menu * liga_ic
 	letra_x = 1.0
 	base_menu = Transform2D.IDENTITY
 	draw_set_transform_matrix(base_menu)
 	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass}]      # já está saindo: nada mais responde
-	# ---- subida de liga: escudo grande acima do título, com a fanfarra
-	if premio.get("subiu", "") != "":
-		desenha_subida(Vector2(cx, maxf(60.0 + rec_c, top - 14 * amplia - 56)), liga_ic, tf, amplia)
 
 ## Abre o painel do fim: a fanfarra pelo resultado e o baú da vitória.
 func abre_fim() -> void:
@@ -5495,6 +5549,9 @@ func abre_fim() -> void:
 	final_t = 0.0
 	fim_t0 = tv
 	fim_tocou = 0
+	fim_dur = 99.0      # o painel faz a conta no primeiro quadro
+	fim_liga_t = -1.0
+	fim_liga_passo = 0
 	if premio.bau > 0:
 		bau = {"fase": "fechado", "valor": premio.bau, "t0": 0.0}
 		_t("ui/bau"); _t("ui/bau_aberto")      # carregadas agora, e não no quadro em que ele estoura
@@ -5503,19 +5560,17 @@ func abre_fim() -> void:
 	if v == 0:
 		vibra("vitoria")
 		get_tree().create_timer(0.24).timeout.connect(vibra.bind("vitoria_fim"))
-	if premio.subiu != "": toca_no_fim("liga", 0.9)
 
-## Tocar fora dos botões: as linhas que faltam aparecem de uma vez e as moedas do baú chegam na hora.
+## Tocar fora dos botões: as linhas que faltam aparecem de uma vez e as moedas do baú chegam na hora. A fanfarra da liga nova não se perde:
+## se o escudo ainda não tinha aparecido, ela toca agora, com ele já pousado na linha.
 func adianta_fim() -> void:
-	if tv - fim_t0 < 4.5:
-		fim_t0 = tv - 4.5
+	if tv - fim_t0 < fim_dur:
+		fim_t0 = tv - fim_dur
 		fim_tocou = 99
+		if fim_liga_t >= 0.0 and fim_liga_passo < 2:
+			som.toca("liga"); vibra("nivel")
+		fim_liga_passo = 3
 	if not bau.is_empty() and bau.fase == "aberto": bau.t0 = minf(bau.t0, tv - 2.0)
-
-## Som marcado para daqui a pouco, que só toca se o mesmo painel do fim ainda estiver aberto.
-func toca_no_fim(nome: String, atraso: float) -> void:
-	var t0 := fim_t0
-	get_tree().create_timer(atraso).timeout.connect(func(): if tela == "fim" and fim_t0 == t0: som.toca(nome))
 
 ## Faixa do final, enquanto o vale ainda mostra o que aconteceu: o que decidiu, contado do lado de quem joga.
 func cabeca_final() -> Array:
@@ -5531,7 +5586,7 @@ func cabeca_final() -> Array:
 
 ## "Toque" no celular e na tela de toque, "Clique" com mouse.
 func verbo() -> String:
-	return "Toque" if toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") else "Clique"
+	return "Toque" if toque or celular() else "Clique"
 
 ## Botão do painel do fim: antes da folga fica meio apagado e ainda não responde; o texto encolhe se não couber.
 func botao_fim(r: Rect2, txt: String, f: Callable, cor: Color, pronto: bool) -> void:
@@ -5553,13 +5608,22 @@ func linha_moedas(lr: Rect2, a: float, t: float) -> void:
 	if not bau.is_empty() and bau.fase == "aberto" and caiu > 0:
 		var d: float = tv - bau.t0 - _bau_pousa(caiu - 1)      # desde que a última moeda pousou
 		pula = exp(-9.0 * d)
+	# a liga nova e as missões cumpridas têm linha própria: o que elas pagam entra na conta quando a linha aparece, e a caixa salta
+	var tf := tv - fim_t0
+	var a_parte := 0
+	var chegou := 0.0
+	for q in fim_soma:
+		a_parte += q[1]
+		if tf >= q[0]:
+			chegou += q[1] * minf(1.0, (tf - q[0]) / 0.25)
+			pula = maxf(pula, exp(-9.0 * (tf - q[0])))
 	caixa(lr, Color(1, 1, 1, 0.05 * a).lerp(Color(1, 0.84, 0.31, 0.3 * a), pula), Color(dourado, lerpf(0.25, 1.0, pula) * a), 1, 17, false)
 	moedas_ic = lr.position + Vector2(22, 17)
 	moeda_menu(moedas_ic, 10.0 * (1.0 + 0.4 * pula), a)
 	# o total da partida: vitória, totens, subida de liga, missões cumpridas e o que já caiu do baú
 	var do_bau: int = 0 if bau.is_empty() else roundi(float(bau.valor) * caiu / BAU_MOEDAS)
 	var ganho: int = premio.moedas + premio.get("cumpridas", []).size() * perfil.MISSAO_PREMIO
-	var contado := roundi(ganho * clampf((t - 0.05) / 0.5, 0.0, 1.0))
+	var contado := roundi((ganho - a_parte) * clampf((t - 0.05) / 0.5, 0.0, 1.0) + chegou)
 	var agora: int = perfil.moedas - (0 if bau.is_empty() else bau.valor - do_bau) - (ganho - contado)
 	var s1 := "+%d moedas" % (contado + do_bau) if ganho > 0 else "0 moedas"
 	escreve_em(s1, Vector2(lr.position.x + 44 + fonte.get_string_size(s1, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x / 2, lr.get_center().y), 20, Color(dourado, a), 1.0 + 0.1 * pula, false, false)
@@ -5597,7 +5661,12 @@ func linha_trofeus(lr: Rect2, a: float, t: float) -> void:
 	var antes: int = premio.get("trofeus_antes", agora_t - tr)
 	var q := 1.0 - pow(1.0 - clampf((t - 0.1) / 0.6, 0.0, 1.0), 2)
 	var conta := lerpf(antes, agora_t, q)
-	var li: int = perfil.liga_de(roundi(conta))       # quem sobe vê a barra da liga velha encher e virar a nova
+	var li: int = perfil.liga_de(roundi(conta))
+	# quem sobe de liga vê a barra da liga velha encher até a ponta e ficar acesa, esperando; ela só vira a da liga nova quando o escudo
+	# grande bate no painel
+	var tf := tv - fim_t0
+	var espera: bool = fim_liga_t >= 0.0 and tf < fim_liga_t
+	if espera: li = mini(li, perfil.liga_de(antes))
 	var lg: Array = perfil.LIGAS[li]
 	var bw := lr.size.x * 0.38
 	var br := Rect2(lr.end.x - 16 - bw, lr.get_center().y - 4, bw, 8)
@@ -5607,10 +5676,17 @@ func linha_trofeus(lr: Rect2, a: float, t: float) -> void:
 		var de: int = lg[0]
 		var ate: int = perfil.LIGAS[li + 1][0]
 		enche = clampf((conta - de) / (ate - de), 0.0, 1.0)
-		s2 = "%s/%s" % [Perfil.milhar(roundi(conta)), Perfil.milhar(ate)]
+		s2 = "%s/%s" % [Perfil.milhar(mini(roundi(conta), ate)), Perfil.milhar(ate)]
 	caixa(br, Color(0, 0, 0, 0.45 * a), Color(1, 1, 1, 0.2 * a), 1, 4, false)
 	if enche > 0.0:
-		caixa(Rect2(br.position, Vector2(maxf(8.0, br.size.x * enche), br.size.y)), Color(Color(lg[2]), a), Color(0, 0, 0, 0), 0, 4, false)
+		var cheia := Rect2(br.position, Vector2(maxf(8.0, br.size.x * enche), br.size.y))
+		caixa(cheia, Color(Color(lg[2]), a), Color(0, 0, 0, 0), 0, 4, false)
+		if espera and enche >= 1.0:
+			var acesa := 0.5 + 0.5 * sin(tv * 16.0)
+			caixa(cheia.grow(1.0 + acesa), Color(1, 1, 1, (0.35 + 0.4 * acesa) * a), Color(0, 0, 0, 0), 0, 5, false)
+			brilho_menu(Vector2(br.end.x, br.get_center().y), 20.0 + 8.0 * acesa, Color(1, 1, 1, 0.8 * a))
+		elif fim_liga_t >= 0.0 and tf < fim_liga_t + 0.5:      # virou a barra da liga nova: um clarão corre por ela
+			caixa(br.grow(2.0), Color(1, 1, 1, (1.0 - (tf - fim_liga_t) / 0.5) * 0.8 * a), Color(0, 0, 0, 0), 0, 5, false)
 	escreve(s2, Vector2(br.position.x - 8 - fonte.get_string_size(s2, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x / 2, lr.get_center().y), 14, Color(1, 1, 1, 0.65 * a), false)
 
 ## Linha da liga nova; o escudo grande da subida pousa no escudo dela.
@@ -5620,10 +5696,10 @@ func linha_liga(lr: Rect2, a: float, tf: float) -> void:
 	var nome: String = lg[1]
 	caixa(lr, Color(cl, 0.08 * a), Color(cl, 0.45 * a), 1, 17, false)
 	var ic := lr.position + Vector2(22, 17)
-	var pousa := clampf((tf - 3.75) / 0.4, 0.0, 1.0)      # anel que abre quando o escudo grande chega
-	if pousa > 0.0 and pousa < 1.0:
-		draw_arc(ic, 12 + 18 * pousa, 0, TAU, 28, Color(cl, (1.0 - pousa) * 0.8 * a), 3.0, true)
-	escudo(ic, 11, Color(cl, a), nome.left(1))
+	var dp := tf - (fim_liga_t + FIM_LIGA_FICA + FIM_LIGA_VOO)      # desde que o escudo grande pousou: abre um anel e o da linha assenta
+	if dp >= 0.0:
+		if dp < 0.4: draw_arc(ic, 12 + 45 * dp, 0, TAU, 28, Color(cl.lightened(0.3), (1.0 - dp / 0.4) * 0.9 * a), 3.0, true)
+		escudo(ic, 11 * (1.0 + 0.35 * exp(-8.0 * dp) * cos(18.0 * dp)), Color(cl, a), nome.left(1))
 	var s1 := "Nova liga: " + nome
 	escreve(s1, Vector2(lr.position.x + 44 + fonte.get_string_size(s1, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x / 2, lr.get_center().y), 20, Color(cl.lightened(0.2), a), false)
 	var s2 := "+%d moedas" % premio.get("liga_bonus", 0)
@@ -5651,35 +5727,54 @@ func rosto_fera(chave: String, c: Vector2, alt: float, mod := Color.WHITE) -> vo
 	var s := alt / maxf(1.0, u.size.y)
 	draw_texture_rect_region(tx, Rect2(c - u.size * s / 2, u.size * s), u, mod)
 
-## Subida de liga: escudo grande com raios acima do título, junto com a fanfarra; uns segundos depois ele voa
-## e pousa no escudo da linha "Nova liga", que fica no painel.
-func desenha_subida(c: Vector2, alvo: Vector2, tf: float, amplia := 1.0) -> void:
-	var e := clampf((tf - 0.9) * 3.0, 0.0, 1.0)
-	var voo := clampf((tf - 3.3) / 0.45, 0.0, 1.0)
-	if e <= 0.0 or voo >= 1.0: return
+## Subida de liga: quando a barra dos troféus enche, o escudo da liga nova bate no meio do painel, no espaço das linhas que ainda não
+## vieram, com raios, faíscas, a fanfarra e a vibração. Depois encolhe e voa para a linha "Nova liga", e só então o resto do painel continua.
+## c: o meio do espaço livre; alvo: o escudo da linha; cabe: a altura livre (tudo nas medidas do painel).
+func desenha_subida(c: Vector2, alvo: Vector2, tf: float, cabe := 300.0) -> void:
+	var tm := tf - fim_liga_t
+	if tm >= -0.55 and fim_liga_passo < 1:      # a barra dos troféus está chegando na ponta: uma escadinha de notas segura o fôlego
+		fim_liga_passo = 1
+		som.toca("sobe_liga")
+	if tm < 0.0: return
 	var lg: Array = perfil.LIGAS[perfil.liga_max]
 	var cl := Color(lg[2])
 	var nome: String = lg[1]
-	var n: int = premio.novas.size()
-	var sub := "+%d moedas" % premio.get("liga_bonus", 0) + (" · %d cartas novas" % n if n > 1 else (" · 1 carta nova" if n == 1 else ""))
-	var tit := "Liga %s!" % nome
-	# escudo à esquerda e o texto à direita, tudo centrado em c
-	var wt := fonte_titulo.get_string_size(tit, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
-	var ws := fonte.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
-	var ce := Vector2(c.x - (94.0 + 18.0 + maxf(wt, ws)) / 2 + 47, c.y)
+	var k := clampf(cabe / 300.0, 0.6, 1.0)       # painel apertado: tudo um pouco menor
+	var ce := c + Vector2(0, -44.0 * k)           # o escudo fica em cima e o nome da liga embaixo dele
+	if fim_liga_passo < 2:
+		fim_liga_passo = 2
+		som.toca("bate_escudo"); som.toca("liga")
+		vibra("festa")
+		estoura_menu(ce, "", cl.lightened(0.3), 28, 1000.0, 0.9, 0.14)
+	var voo := clampf((tm - FIM_LIGA_FICA) / FIM_LIGA_VOO, 0.0, 1.0)
+	if voo >= 1.0:
+		if fim_liga_passo < 3:
+			fim_liga_passo = 3
+			som.toca("moeda")      # o prêmio da liga entra na conta
+			vibra("carta")
+		return
+	var bate := clampf(tm / 0.16, 0.0, 1.0)       # chega grande, de longe, e bate no lugar
+	var mola := 0.16 * exp(-7.0 * (tm - 0.16)) * cos(22.0 * (tm - 0.16)) if tm > 0.16 else 0.0
 	var q := voo * voo * (3.0 - 2.0 * voo)
-	var pos := ce.lerp(alvo, q)
-	var pop := (0.5 + 0.5 * e) * (1.0 + 0.25 * sin(e * PI))
-	var t := lerpf(40.0, 11.0 * amplia, q) * pop
-	for i in 12:
-		var ang := tv * 0.6 + i * TAU / 12
-		draw_line(pos, pos + Vector2(cos(ang), sin(ang)) * t * 2.4, Color(cl, 0.2 * e * (1.0 - q)), t * 0.45)
-	escudo(pos, t, cl, nome.left(1), 24.0)
-	var ta := e * clampf(1.0 - voo * 3.0, 0.0, 1.0)
+	var fica := 1.0 - q
+	var pos := ce.lerp(alvo, q) + Vector2(-70.0 * sin(q * PI), 0)      # voa numa curva, por fora das linhas
+	var t := lerpf(44.0 * k * (1.0 + 1.1 * pow(1.0 - bate, 2) + mola), 11.0, q)
+	var abre := minf(1.0, 0.3 + maxf(0.0, tm - 0.12) * 4.0)
+	if tm > 0.12:
+		brilho_menu(ce, 200.0 * k, Color(cl, 0.5 * fica))
+		raios_menu(ce, 235.0 * k * abre, Color(cl.lightened(0.25), 0.34 * fica), tv * 0.45)
+		raios_menu(ce, 185.0 * k * abre, Color(Color("#fff1c4"), 0.16 * fica), -tv * 0.3)
+		var w := clampf((tm - 0.14) / 0.5, 0.0, 1.0)      # a onda da batida
+		if w < 1.0: draw_arc(ce, (70.0 + 170.0 * (1.0 - pow(1.0 - w, 3))) * k, 0, TAU, 64, Color(cl.lightened(0.5), 1.0 - w), 9.0 * (1.0 - w) + 1.0, true)
+	escudo(pos, t, Color(cl, minf(1.0, bate * 1.6)), nome.left(1), 24.0)
+	if tm > 0.14 and tm < 0.34: brilho_menu(ce, 170.0 * k, Color(1, 1, 1, 1.0 - (tm - 0.14) / 0.2))      # o clarão da batida
+	# o nome da liga e o que ela dá
+	var ta := clampf((tm - 0.24) * 6.0, 0.0, 1.0) * clampf(1.0 - voo * 3.0, 0.0, 1.0)
 	if ta > 0.0:
-		var tx := ce.x + 47 + 18
-		escreve(tit, Vector2(tx + wt / 2, c.y - 12), 40, Color(cl.lightened(0.15), ta), true, true)
-		escreve(sub, Vector2(tx + ws / 2, c.y + 26), 19, Color(1, 1, 1, 0.9 * ta))
+		var n: int = premio.novas.size()
+		var sub := "+%d moedas" % premio.get("liga_bonus", 0) + (" · %d cartas novas" % n if n > 1 else (" · 1 carta nova" if n == 1 else ""))
+		escreve_em("Liga %s!" % nome, ce + Vector2(0, 118.0 * k), 40, Color(cl.lightened(0.2), ta), k * (1.0 + 0.25 * exp(-9.0 * (tm - 0.24))), true)
+		escreve_em(sub, ce + Vector2(0, 160.0 * k), 19, Color(1, 1, 1, 0.92 * ta), k)
 
 ## Selo "NOVO RIVAL!" sobre a faixa do rival que acabou de ser liberado, nos primeiros 4 segundos do lobby.
 func desenha_novo_rival(faixa: Rect2) -> void:
@@ -5835,10 +5930,11 @@ func desenha_bau(c: Vector2, tam := 190.0, a := 1.0) -> void:
 			bau.abriu = true
 			som.toca("bau_abre")
 			vibra("festa" if cheio else "nivel")
-			estoura_menu(bau_boca, "", luz, 26 if cheio else 18, 900.0, 0.8)
+			estoura_menu(bau_boca, "", luz, 26 if cheio else 18, 620.0, 0.6)      # as faíscas ficam em volta dele, sem cobrir as linhas de cima
 		var br := exp(-2.2 * d)
-		brilho_menu(bau_boca, tam * (0.75 + 0.35 * br), Color(luz, (0.45 + 0.5 * br) * a))
-		raios_menu(bau_boca, tam * (0.95 if cheio else 0.78) * minf(1.0, 0.3 + d * 5.0), Color(luz, (0.55 if cheio else 0.4) * a), tv * 0.5)
+		var calma := lerpf(1.0, 0.45, smoothstep(1.5, 2.6, d))      # com as moedas na conta, a luz sossega: o baú já deu o que tinha
+		brilho_menu(bau_boca, tam * (0.75 + 0.35 * br), Color(luz, (0.45 + 0.5 * br) * a * calma))
+		raios_menu(bau_boca, tam * (0.95 if cheio else 0.78) * minf(1.0, 0.3 + d * 5.0), Color(luz, (0.55 if cheio else 0.4) * a * calma), tv * 0.5)
 		var pop := 0.24 * exp(-7.0 * d) * cos(19.0 * d)      # salta para cima e assenta
 		pq = Vector3(0, 1.0 - 0.5 * pop, 1.0 + pop)
 		elipse(pe, 72 * s, 13 * s, Color(0, 0, 0, 0.35 * a))
@@ -5899,9 +5995,10 @@ func moedas_do_bau_voando() -> void:
 	for i in range(caiu, BAU_MOEDAS):
 		var t := d - i * 0.012
 		if t <= 0.0: continue
-		var leque := -PI / 2 + (fposmod(i * 0.618, 1.0) - 0.5) * 2.5
+		# leque largo e baixo: as moedas param no ar dos lados do baú, sem subir para cima das linhas (missões, cartas novas)
+		var leque := -PI / 2 + (fposmod(i * 0.618, 1.0) - 0.5) * 2.7
 		var sobe := 1.0 - pow(1.0 - clampf(t / 0.36, 0, 1), 3)
-		var alto: Vector2 = bau_boca + Vector2(cos(leque) * 1.15, sin(leque)) * (70.0 + 62.0 * fposmod(i * 0.377, 1.0)) * sobe
+		var alto: Vector2 = bau_boca + Vector2(cos(leque) * 1.75, sin(leque) * 0.62) * (64.0 + 44.0 * fposmod(i * 0.377, 1.0)) * sobe
 		var v := clampf((d - (_bau_pousa(i) - 0.4)) / 0.4, 0, 1)
 		var e := v * v
 		var meio := Vector2(lerpf(alto.x, moedas_ic.x, 0.2), lerpf(alto.y, moedas_ic.y, 0.55))

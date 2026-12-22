@@ -418,6 +418,16 @@ func _monta_sons_progresso() -> void:
 		_sopro(b, 0.18, 0.05, 420)
 		_nota(b, 92, 0.3, "sine", 0.17, 38, 0.16); _sopro(b, 0.24, 0.14, 330, 0.16); _nota(b, 587, 0.45, "sine", 0.03, 0, 0.18); _nota(b, 880, 0.45, "sine", 0.02, 0, 0.22))
 
+## Sons das telas de prêmio (grupo das telas): a subida de liga no painel do fim. A escadinha toca enquanto a barra dos troféus chega na ponta,
+## e a batida quando o escudo da liga nova bate no meio do painel, junto com a fanfarra.
+func _monta_sons_telas() -> void:
+	_faz("sobe_liga", func(b):
+		for i in 7: _nota(b, 330.0 * pow(2.0, [0, 3, 7, 12, 15, 19, 24][i] / 12.0), 0.09, "triangle", 0.018 + 0.007 * i, 0, i * 0.07)
+		_nota(b, 196, 0.5, "sine", 0.03, 392))
+	_faz("bate_escudo", func(b):
+		_nota(b, 130, 0.26, "sine", 0.2, 46); _sopro(b, 0.12, 0.12, 900)
+		_nota(b, 1175, 0.5, "triangle", 0.045, 0, 0.01); _nota(b, 1760, 0.4, "sine", 0.03, 0, 0.02); _sopro(b, 0.3, 0.03, 5200, 0.02))
+
 ## Acorde arpejado bem junto, como um sininho.
 func _acorde(b: PackedFloat32Array, fs: Array, dur: float, vol: float, atraso: float) -> void:
 	for i in fs.size():

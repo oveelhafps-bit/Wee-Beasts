@@ -34,10 +34,17 @@ func _initialize() -> void:
 			foto("t_melhora")
 			print("cascudo nivel ", j.perfil.nivel("cascudo"), " moedas ", j.perfil.moedas, " baralho ", j.perfil.baralho, " | festa fechou: ", j.festa_nv.is_empty())],
 		[0.0, func(): j.vai_menu(); j.comeca(); j.contagem = 0.0; joga()],
-		# o fim tem um final no vale (1 a 1,6 s) e as linhas do painel entram uma a uma; espera tudo aparecer
+		# o fim tem um final no vale (1 a 1,6 s) e as linhas do painel entram uma a uma; esta partida sobe de liga, e a foto pega o
+		# escudo da liga nova no meio do painel
 		[4.8, func():
 			foto("t_fim")
-			print("premio ", j.premio, " | trofeus ", j.perfil.trofeus, " liga_max ", j.perfil.liga_max, " moedas ", j.perfil.moedas)
+			print("premio ", j.premio, " | trofeus ", j.perfil.trofeus, " liga_max ", j.perfil.liga_max, " moedas ", j.perfil.moedas)],
+		# depois da subida de liga vêm as outras linhas e, por último, o baú: só então dá para abrir (pelo botão dele, como quem joga)
+		[3.0, func():
+			var achou := false
+			for b in j.botoes:
+				if b.f == j.abre_bau_clique: achou = true
+			print("baú na tela: ", achou)
 			j.abre_bau_clique()],
 		[1.4, func(): foto("t_bau")],
 		[1.2, func():
