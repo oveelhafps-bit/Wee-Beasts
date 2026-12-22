@@ -394,7 +394,7 @@ func le_eventos() -> void:
 					feed = {"chave": e.chave, "t": 4.0}
 					# o nome sai de cima da briga: no alto do círculo do feitiço, ou no lugar livre mais perto da fera que chega
 					var c := D.carta(e.chave)
-					var o := Vector2(e.x, e.y - c.raio - 0.4) if c.feitico else imp_lugar({"id": -1, "x": e.x, "y": e.y, "r": c.r, "voa": c.voa, "predio": c.predio}, c.nome.length() * 0.27)
+					var o := Vector2(e.x, e.y - c.raio - 0.4) if c.feitico else imp_lugar({"id": -1, "x": e.x, "y": e.y, "r": minf(c.r, 0.69), "voa": c.voa, "predio": c.predio}, c.nome.length() * 0.27, 0.0, true)
 					texto(o.x, o.y, c.nome, D.COR.ocaso, 0.6)
 			"fim":
 				aviso = {}       # a faixa do final entra no lugar; o número do último golpe ainda sobe enquanto o Coração cai
@@ -757,9 +757,10 @@ func imp_conta(a: Dictionary, v: float, cor: Color, importa: bool, forte := fals
 		textos.append(n.q)
 
 ## Onde o número nasce: logo acima da barra de vida da fera; se ali estiver a barra ou o número de outra, ao lado da barra ou mais alto.
-## Com tudo tomado, fica no lugar que tapa menos. cima: espaço a mais para a legenda, acima do número.
+## Com tudo tomado, fica no lugar que tapa menos. cima: espaço a mais para a legenda, acima do número; corpos: foge também de cima das
+## outras feras (o nome da carta do rival tapava o rosto de quem estava do lado).
 const IMP_LUGARES_G: Array[Vector2] = [Vector2(0, 1.6), Vector2(-1.0, 1.6), Vector2(1.0, 1.6), Vector2(0, 2.3), Vector2(0, -0.52)]      # nas gigantes, em cima do próprio corpo: fora dele parecia ser de outra
-func imp_lugar(a: Dictionary, larg: float, cima := 0.0) -> Vector2:
+func imp_lugar(a: Dictionary, larg: float, cima := 0.0, corpos := false) -> Vector2:
 	var ax: float = imp_onde(a).x
 	var yb: float = imp_onde(a).y - a.r * 2.75 - (0.7 if a.voa else 0.0) - (0.2 if a.predio else 0.0)
 	var meia: float = maxf(0.7, a.r * 2) / 2 + larg / 2 + 0.12
@@ -768,6 +769,7 @@ func imp_lugar(a: Dictionary, larg: float, cima := 0.0) -> Vector2:
 		if u.vivo and u.id != a.id and u.hp < u.hpMax and absf(u.x - ax) < 3.5:
 			var lb := maxf(0.8, u.r * 2 + 0.1)
 			ocupado.append(Rect2(u.x - lb / 2, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0) - 0.18, lb, 0.36))
+		if corpos and u.nasce <= 0.0 and absf(u.x - ax) < 3.5: ocupado.append(Rect2(u.x - u.r, u.y - u.r * 2.6 - (0.7 if u.voa else 0.0), u.r * 2, u.r * 2.8))
 	for s in p.estr:
 		if s.vivo and absf(s.x - ax) < 4.0: ocupado.append(Rect2(s.x - 1.4, (s.y + (1.32 if s.tipo == "totem" else 1.62) if s.lado == 0 else maxf(s.y - 2.95, 0.45)) - 0.32, 2.8, 0.64))
 	for q in textos:
@@ -2629,7 +2631,7 @@ func pose_fera(u: Dictionary) -> Pose:
 	var dt := minf(tv - ps.tv, 0.1)
 	ps.tv = tv
 	var ja: float = u.anda      # casas andadas, também entre um passo e outro da partida
-	if p.t - u.tMov < D.PASSO * 1.5: ja -= (1.0 - quadro) * u.vel * D.PASSO
+	if p.t - u.tMov < D.PASSO * 1.5: ja -= (1.0 - quadro) * p._vel(u) * D.PASSO
 	var bateu: float = golpes.get(u.id, -9.0)
 	var agora := bateu != ps.golpe      # o golpe saiu neste quadro
 	if agora:
