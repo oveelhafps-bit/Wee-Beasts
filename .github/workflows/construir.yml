@@ -74,6 +74,12 @@ jobs:
             printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_SDK_ROOT" "$JAVA_HOME_17_X64" > ~/.config/godot/editor_settings-$v.tres
           done
 
+      - name: Conferir o jogo antes de publicar (toques sorteados em todas as telas, saves estragados)
+        run: |
+          ~/godot/godot --headless --path godot --import || true
+          confere() { timeout 240 ~/godot/godot --headless --path godot -s res://testes/resistencia.gd -- /tmp teste segundos=50 semente=$1; }
+          confere 1 || confere 2      # duas falhas seguidas: algo quebrou de verdade, e a versão no ar continua a anterior
+
       - name: Exportar
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/android/wee_beasts.keystore
@@ -93,6 +99,16 @@ jobs:
           ~/godot/godot --headless --path godot --export-release "Android" ../build/android/WeeBeasts.apk
           test -f build/web/index.html && test -f build/android/WeeBeasts.apk
           cp godot/web/abertura.webp godot/web/compartilhar.jpg build/web/      # arte da tela de carregamento e da prévia do link
+          cp godot/web/sem_internet.html build/web/index.offline.html      # a do Godot é em inglês
+          # service worker: versão nova sem pacote velho, resposta com erro nunca guardada e o motor herdado da versão anterior
+          sw=build/web/index.service.worker.js
+          sed -i "s/cache.addAll(CACHED_FILES)/cache.addAll(CACHED_FILES.map((f) => new Request(f, { cache: 'no-cache' })))/" $sw
+          sed "s/^const MOTOR_BYTES = 0;/const MOTOR_BYTES = $(stat -c %s build/web/index.wasm);/" godot/web/servico_extra.js >> $sw
+          node --check $sw
+          grep -q "^const CACHE_NAME = " $sw && grep -q "self.fetch(event.request)" $sw || echo "::warning::o service worker do Godot mudou: rever godot/web/servico_extra.js"
+          # aplicativo instalado pelo navegador: nome curto, idioma e o ícone inteiro, que o Android recorta no formato do aparelho
+          cp godot/arte/marca/android_fundo.png build/web/icone_inteiro.png
+          node -e 'const fs=require("fs"),f="build/web/index.manifest.json",m=JSON.parse(fs.readFileSync(f));Object.assign(m,{lang:"pt-BR",short_name:"Wee Beasts",theme_color:"#0e1714"});m.icons.push({src:"icone_inteiro.png",sizes:"432x432",type:"image/png",purpose:"maskable"});fs.writeFileSync(f,JSON.stringify(m))'
           cp -r prototipo build/web/prototipo
           touch build/web/.nojekyll
           ls -la build/web build/android

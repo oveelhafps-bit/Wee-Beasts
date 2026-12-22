@@ -20,7 +20,7 @@
 		<meta name="twitter:card" content="summary_large_image">
 		<link rel="preload" as="image" href="abertura.webp">
 		<style>
-html, body, #canvas { margin: 0; padding: 0; border: 0; }
+html, body, #canvas { margin: 0; padding: 0; border: 0; overscroll-behavior: none; }
 body { color: #fbf1cf; background-color: #0e1714; overflow: hidden; touch-action: none; font-family: "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
 #canvas { display: block; }
 #canvas:focus { outline: none; }
@@ -36,10 +36,15 @@ body { color: #fbf1cf; background-color: #0e1714; overflow: hidden; touch-action
 #trilho { height: 18px; border-radius: 11px; background: rgba(4,7,9,.9); border: 2px solid #f2dc9a55; box-shadow: 0 3px 14px #0008; overflow: hidden; padding: 2px; }
 #barra { height: 100%; width: 0; border-radius: 8px; background: linear-gradient(to bottom, #ffe9a6, #ffc95c 55%, #d99527); transition: width .25s ease-out; }
 #barra.sem_total { width: 35%; animation: vai 1.3s ease-in-out infinite; }
+#barra.abrindo { width: 100%; background-image: linear-gradient(100deg, rgba(255,255,255,0) 35%, rgba(255,255,255,.75) 50%, rgba(255,255,255,0) 65%), linear-gradient(to bottom, #ffe9a6, #ffc95c 55%, #d99527); background-size: 45% 100%, 100% 100%; background-repeat: no-repeat; animation: luz 1.1s linear infinite; }      /* baixou tudo: a luz corre enquanto o jogo se monta */
+@keyframes luz { from { background-position: -60% 0, 0 0; } to { background-position: 160% 0, 0 0; } }
 @keyframes vai { from { margin-left: -35%; } to { margin-left: 100%; } }
 #conta { margin-top: 9px; font-size: 13px; letter-spacing: .02em; opacity: .75; }
-#instala { display: none; margin: 14px auto 0; padding: 9px 18px; border-radius: 12px; border: 2px solid #0b1210; background: #7a3fd0; color: #fff6d8; font-weight: 700; font-size: 15px; font-family: inherit; }
+button { padding: 9px 18px; border-radius: 12px; border: 2px solid #0b1210; background: #7a3fd0; color: #fff6d8; font-weight: 700; font-size: 15px; font-family: inherit; }
+#instala { display: none; margin: 14px auto 0; }
 #status-notice { display: none; position: relative; margin: 0 7vw 12vh; padding: 16px 18px; border-radius: 14px; background: #2a1420f2; border: 2px solid #a0405a; line-height: 1.4; text-align: center; font-size: 15px; }
+#status-notice small { display: block; margin-top: 6px; opacity: .6; overflow-wrap: anywhere; }
+#status-notice button { display: block; margin: 14px auto 0; font-size: 17px; padding: 12px 26px; }
 		</style>
 		$GODOT_HEAD_INCLUDE
 	</head>
@@ -59,34 +64,122 @@ body { color: #fbf1cf; background-color: #0e1714; overflow: hidden; touch-action
 			<div id="status-notice" role="alert"></div>
 		</div>
 
-		<script src="$GODOT_URL"></script>
+		<script>
+// Tudo que pode dar errado antes de o jogo aparecer termina aqui: um aviso em português com um botão, nunca a barra parada para sempre.
+const status_ = document.getElementById('status');
+const canvas = document.getElementById('canvas');
+let comecou = false;      // o motor já roda
+let mexeu = false;        // o jogador já tocou em alguma coisa: nada de trocar de versão no meio de uma partida
+for (const e of ['pointerdown', 'touchstart', 'keydown']) window.addEventListener(e, () => { if (comecou) mexeu = true; }, { capture: true, passive: true });
+let pronto = false;       // o lobby já está desenhado
+let falhou = false;
+const GUARDADOS = '$GODOT_PROJECT_NAME-sw-cache-';      // como o service worker chama os arquivos guardados, um grupo por versão
+status_.style.visibility = 'visible';
+
+function falha(erro, frase, detalhe = true) {
+	if (pronto || falhou) return;
+	falhou = true;
+	console.error(erro);
+	const texto = erro instanceof Error ? erro.message : (typeof erro === 'string' ? erro : '');
+	const aviso = document.getElementById('status-notice');
+	document.getElementById('carga').style.display = 'none';
+	aviso.style.display = 'block';
+	aviso.textContent = frase || 'O jogo não abriu. Tente de novo; se continuar, atualize o navegador.';
+	if (texto && detalhe) { const p = document.createElement('small'); p.textContent = texto; aviso.appendChild(p); }
+	const b = document.createElement('button');
+	b.type = 'button'; b.textContent = 'Tentar de novo';
+	b.addEventListener('click', denovo);
+	aviso.appendChild(b);
+}
+
+// Recomeça do zero: joga fora os arquivos guardados (um deles pode ter vindo pela metade); o progresso do jogador fica noutro lugar.
+function denovo() {
+	const vai = () => location.reload();
+	setTimeout(vai, 1500);
+	if (window.caches) caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith(GUARDADOS)).map((k) => caches.delete(k)))).then(vai, vai);
+	else vai();
+}
+
+// A internet do celular caiu no meio do caminho: tenta sozinho até três vezes antes de perguntar.
+function caiu(erro) {
+	if (comecou || falhou) return;
+	let vezes = 3;
+	try { vezes = Number(sessionStorage.getItem('quedas') || 0); sessionStorage.setItem('quedas', String(vezes + 1)); } catch (e) { /* sem memória: pergunta logo */ }
+	if (vezes < 3 && navigator.onLine !== false) { falhou = true; document.getElementById('conta').textContent = 'A internet oscilou, tentando de novo'; setTimeout(() => location.reload(), 1500); }
+	else falha(erro, 'A internet caiu no meio do carregamento. Confira a conexão e tente de novo.', false);
+}
+window.addEventListener('unhandledrejection', (ev) => caiu(ev.reason));      // é por aqui que o motor avisa que um arquivo parou no meio
+
+// O navegador toca cada som do jogo por conta própria, sem limitador: aqui entra um, que segura os picos de uma briga cheia e completa o
+// volume (veja SOBE_WEB em jogo/som.gd). E, com a página escondida (outro aplicativo, tela apagada), o som para e a partida pausa.
+const saidas = [];
+(function ouvido() {
+	const Original = window.AudioContext || window.webkitAudioContext;
+	if (!Original) return;
+	const Novo = function (...opcoes) {
+		const c = new Original(...opcoes);
+		try {
+			const lim = c.createDynamicsCompressor();
+			lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15;
+			lim.connect(c.destination);
+			Object.defineProperty(c, 'destination', { get: () => lim });
+		} catch (e) { console.warn(e); }      // sem limitador, mas com som
+		saidas.push(c);
+		return c;
+	};
+	Novo.prototype = Original.prototype;
+	window.AudioContext = Novo;
+	if (window.webkitAudioContext) window.webkitAudioContext = Novo;
+}());
+document.addEventListener('visibilitychange', () => {
+	const fora = document.hidden;
+	for (const c of saidas) (fora ? c.suspend() : c.resume()).catch(() => {});
+	if (!comecou) return;
+	canvas.dispatchEvent(new Event(fora ? 'blur' : 'focus'));      // o motor escuta estes dois para saber se o jogador saiu
+	if (!fora) canvas.focus();
+});
+
+// O celular tomou a memória da placa de volta enquanto o jogo estava no fundo: a imagem não volta sozinha, então abre de novo.
+canvas.addEventListener('webglcontextlost', (ev) => {
+	ev.preventDefault(); ev.stopImmediatePropagation();      // antes do aviso do motor, em inglês
+	if (document.hidden) document.addEventListener('visibilitychange', () => location.reload(), { once: true });
+	else setTimeout(() => location.reload(), 300);
+}, true);
+		</script>
+		<script src="$GODOT_URL" onerror="falha('index.js', 'O jogo não carregou. Confira a internet e tente de novo.')"></script>
 		<script>
 const GODOT_CONFIG = $GODOT_CONFIG;
 const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
-const engine = new Engine(GODOT_CONFIG);
-let comecou = false;      // a partir daqui o jogo está na tela: nada de recarregar no meio de uma partida
 
-// Uma versão nova publicada entra sozinha: se já está baixada, ou se chega ainda na tela de carregamento, troca na hora.
-// Com o jogo já aberto, ela espera a próxima vez.
-(function atualiza() {
-	if (!('serviceWorker' in navigator)) return;
-	const troca = (w) => { if (w && !comecou && navigator.serviceWorker.controller) w.postMessage('update'); };
-	navigator.serviceWorker.getRegistration().then((reg) => {
-		if (!reg) return;
-		if (reg.waiting) { troca(reg.waiting); return; }
-		reg.addEventListener('updatefound', () => {
-			const w = reg.installing;
-			if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') troca(w); });
-		});
+// Uma versão nova publicada entra sozinha: se já está baixada, ou se chega antes do primeiro toque no jogo, troca na hora.
+// Depois disso ela espera a próxima vez. Responde se a página já vai recarregar.
+const trocando = (function atualiza() {
+	if (!('serviceWorker' in navigator)) return Promise.resolve(false);
+	if (!navigator.serviceWorker.controller) return Promise.resolve(false);      // primeira visita: já é a versão mais nova
+	navigator.serviceWorker.addEventListener('controllerchange', () => { if (!mexeu) location.reload(); });
+	const troca = (w, vezes = 8) => {      // o pedido às vezes se perde enquanto a versão antiga ainda entrega arquivos: insiste
+		if (mexeu || vezes === 0 || w.state !== 'installed') return false;
+		w.postMessage('update');
+		setTimeout(troca, 500, w, vezes - 1);
+		return true;
+	};
+	const vigia = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') troca(w); }); };
+	return navigator.serviceWorker.getRegistration().then((reg) => {
+		if (!reg) return false;
+		if (reg.waiting) return troca(reg.waiting);
+		vigia(reg.installing);      // o navegador pode ter começado a baixar antes de nós olharmos
+		reg.addEventListener('updatefound', () => vigia(reg.installing));
 		reg.update().catch(() => {});
-	}).catch(() => {});
+		return false;
+	}).catch(() => false);
 }());
 
 // Botão de instalar (Chrome e Edge no Android e no PC); aparece só na tela de carregamento.
 (function instalar() {
 	const botao = document.getElementById('instala');
 	let pedido = null;
-	window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); pedido = ev; if (!comecou) botao.style.display = 'block'; });
+	window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); pedido = ev; if (!pronto) botao.style.display = 'block'; });
+	window.addEventListener('appinstalled', () => { botao.style.display = 'none'; });
 	botao.addEventListener('click', () => { if (pedido) { pedido.prompt(); pedido = null; botao.style.display = 'none'; } });
 }());
 
@@ -97,6 +190,7 @@ const DICAS = [
 	'Derrube um totem para chamar feras do outro lado da fenda.',
 	'No último minuto a essência enche em dobro e nasce uma ponte de raízes no meio.',
 	'Segure o dedo no vale para mirar antes de soltar a carta.',
+	'Faltou um pouco de essência? Jogue assim mesmo: a carta espera na fila e entra sozinha.',
 	'Feras voadoras cruzam a fenda sem precisar de ponte.',
 	'Um feitiço rende mais em cima de um grupo de feras.',
 	'Anel creme no pé é fera sua. Anel roxo é do rival.',
@@ -107,41 +201,61 @@ const DICAS = [
 	const mostra = () => { el.textContent = DICAS[i % DICAS.length]; el.classList.remove('troca'); i += 1; };
 	mostra();
 	const relogio = setInterval(() => {
-		if (comecou) { clearInterval(relogio); return; }
+		if (pronto) { clearInterval(relogio); return; }
 		el.classList.add('troca');
 		setTimeout(mostra, 320);
 	}, 4600);
 }());
 
-(function carrega() {
-	const status = document.getElementById('status');
-	const carga = document.getElementById('carga');
+// O jogo chama isto quando o lobby já está desenhado (_process em jogo/principal.gd): só então a arte da abertura sai da frente.
+window.vale_pronto = function () {
+	if (pronto || falhou) return;
+	pronto = true;
+	try { sessionStorage.removeItem('quedas'); } catch (e) { /* tanto faz */ }
+	status_.classList.add('some');
+	setTimeout(() => status_.remove(), 500);
+	guarda();
+};
+
+// Na primeira visita quem baixa os arquivos ainda não é o service worker, e a segunda baixaria tudo de novo (uns 20 MB). Guarda os dois
+// grandes já no lugar dele: vêm da memória do navegador, sem gastar internet. E pede para o progresso não ser apagado por falta de espaço.
+function guarda() {
+	if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(() => {});      // o Firefox faria uma pergunta
+	if (!('serviceWorker' in navigator) || !window.caches || navigator.serviceWorker.controller || (navigator.connection && navigator.connection.saveData)) return;
+	navigator.serviceWorker.ready.then(async () => {
+		for (const nome of await caches.keys()) {
+			if (!nome.startsWith(GUARDADOS)) continue;
+			const c = await caches.open(nome);
+			for (const f of [GODOT_CONFIG.executable + '.wasm', GODOT_CONFIG.executable + '.pck'])
+				if (!await c.match(f)) await c.add(new Request(f, { cache: 'force-cache' }));
+		}
+	}).catch(() => {});
+}
+
+function carrega() {
+	if (typeof Engine === 'undefined') { falha('index.js', 'O jogo não carregou. Confira a internet e tente de novo.'); return; }
 	const barra = document.getElementById('barra');
 	const conta = document.getElementById('conta');
-	const aviso = document.getElementById('status-notice');
-
-	const falha = (erro) => {
-		console.error(erro);
-		const texto = erro instanceof Error ? erro.message : (typeof erro === 'string' ? erro : 'Erro desconhecido.');
-		carga.style.display = 'none';
-		aviso.style.display = 'block';
-		aviso.textContent = 'O jogo não abriu. Feche a aba e abra de novo; se continuar, atualize o navegador. (' + texto + ')';
-		status.style.visibility = 'visible';
-	};
-
 	const falta = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
-	if (falta.length !== 0) {
-		falha('Este navegador não tem: ' + falta.join(', '));
-		return;
-	}
-	status.style.visibility = 'visible';
-	engine.startGame({
+	if (falta.length !== 0) { falha('Falta: ' + falta.join(', '), 'Este navegador não consegue abrir o jogo. Tente o Chrome, o Edge ou o Safari atualizados.'); return; }
+
+	// parado no mesmo ponto por muito tempo: a conexão morreu sem avisar
+	let andou = Date.now();
+	const relogio = setInterval(() => {
+		if (comecou || falhou || pronto) clearInterval(relogio);
+		else if (document.hidden) andou = Date.now();
+		else if (Date.now() - andou > 30000) { clearInterval(relogio); caiu('Sem resposta por 30 segundos'); }
+	}, 1000);
+
+	new Engine(GODOT_CONFIG).startGame({
 		onProgress: (agora, total) => {
+			andou = Date.now();
 			if (agora > 0 && total > 0) {
 				const p = Math.min(100, Math.round(agora * 100 / total));
 				barra.classList.remove('sem_total');
 				barra.style.width = p + '%';
 				conta.textContent = p < 100 ? 'Carregando ' + p + '%' : 'Abrindo o vale';
+				if (p >= 100) { barra.classList.add('abrindo'); andou = Date.now() + 60000; }      // agora é o aparelho montando o jogo
 			} else {
 				barra.classList.add('sem_total');
 				conta.textContent = 'Carregando';
@@ -149,10 +263,14 @@ const DICAS = [
 		},
 	}).then(() => {
 		comecou = true;
-		status.classList.add('some');
-		setTimeout(() => status.remove(), 500);
-	}, falha);
-}());
+		setTimeout(window.vale_pronto, 8000);      // se o jogo não avisar, a arte sai mesmo assim
+	}, (erro) => (/fetch|network|loading file/i.test(String((erro && erro.message) || erro)) ? caiu : falha)(erro));
+}
+trocando.then((sim) => {
+	if (!sim) { carrega(); return; }
+	document.getElementById('conta').textContent = 'Atualizando o jogo';
+	setTimeout(carrega, 5000);      // se a troca não recarregar a página, abre a versão que está aqui
+});
 		</script>
 	</body>
 </html>

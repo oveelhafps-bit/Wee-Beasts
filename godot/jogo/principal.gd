@@ -77,9 +77,12 @@ func _ready() -> void:
 	g.base_font = _fonte("GrenzeGotisch")
 	g.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 900}      # a Grenze mais pesada; engrossar por software fechava os vãos do B, do W e do 0
 	fonte_titulo = g
+	ajusta_letras()
 	RenderingServer.set_default_clear_color(Color("#0e1714"))
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # feras e cartas são desenhadas bem menores que a imagem: sem isso as bordas serrilham
+	_disco_tx = _t("ui/disco")
 	perfil = Perfil.new()
+	confere_save(perfil.ARQUIVO)
 	perfil.carrega()
 	rival_i = maxi(0, perfil.indice_rival(perfil.rival))
 	rival_ver = rival_i
@@ -87,6 +90,58 @@ func _ready() -> void:
 	add_child(som)
 	som.audio = perfil.audio
 	perfil.missoes_do_dia()
+	copia_save()
+
+## As letras são feitas do tamanho que ocupam na tela (1,5 vez num celular de 1080 pontos). Cada tamanho de letra guarda folhas só dele na
+## memória da placa: com 2 vezes para todo mundo elas passavam de 40 MB, mais que todas as cartas e feras da partida.
+var _nitidez := 0.0
+func ajusta_letras() -> void:
+	var quer := clampf(ceilf(get_viewport().get_final_transform().x.x * 4.0 - 0.01) / 4.0, 1.0, 2.0)
+	if quer == _nitidez: return
+	_nitidez = quer
+	for x: Font in [fonte, fonte_texto, fonte_titulo]:
+		while x is FontVariation: x = x.base_font
+		x.oversampling = quer
+		for i in x.get_cache_count(): x.clear_size_cache(i)      # as folhas do tamanho de antes
+
+## Confere o save antes de o perfil ler. Se ele estragou (o celular apagou no meio da gravação), volta a cópia do fim da última partida;
+## se um campo veio com o tipo errado, ele sai do arquivo e o perfil usa o valor de começo, em vez de parar no meio da leitura.
+static func confere_save(arq: String) -> void:
+	if not FileAccess.file_exists(arq): return
+	var s = _le_save(arq)
+	var como_veio := JSON.stringify(s)
+	if s == null: s = _le_save(arq + ".copia")
+	if s == null:      # nem a cópia serve: guarda o que sobrou com outro nome e começa de novo
+		DirAccess.rename_absolute(arq, arq + ".estragado"); return
+	var numero := func(v) -> bool: return (v is float or v is int) and absf(v) < 1e9
+	var texto_so := func(v) -> bool: return v is String
+	var sim_nao := func(v) -> bool: return v is bool
+	var missao := func(m) -> bool: return m is Dictionary and numero.call(m.get("prog")) and m.get("ok") is bool
+	for k in ["audio", "v", "d", "e", "seq", "moedas", "trofeus", "ligaMax"]:
+		if not numero.call(s.get(k)): s.erase(k)
+	if not s.get("rival") is String: s.erase("rival")
+	for k in ["tutor", "vibrar"]:
+		if not s.get(k) is bool: s.erase(k)
+	for q in [["baralho", texto_so], ["novas", texto_so]]:
+		if s.get(q[0]) is Array: s[q[0]] = s[q[0]].filter(q[1])
+		else: s.erase(q[0])
+	for q in [["venceu", sim_nao], ["niveis", numero]]:
+		if not s.get(q[0]) is Dictionary: s.erase(q[0]); continue
+		for k in s[q[0]].keys():
+			if not q[1].call(s[q[0]][k]): s[q[0]].erase(k)
+	var ms = s.get("missoes")
+	if not (ms is Dictionary and ms.get("dia") is String and ms.get("lista") is Array and ms.lista.all(missao)): s.erase("missoes")      # o dia é sorteado de novo
+	if JSON.stringify(s) != como_veio:
+		var f := FileAccess.open(arq, FileAccess.WRITE)
+		if f != null: f.store_string(JSON.stringify(s))
+
+static func _le_save(arq: String):
+	var j := JSON.new()      # o parse_string reclamaria do arquivo estragado
+	return j.data if FileAccess.file_exists(arq) and j.parse(FileAccess.get_file_as_string(arq)) == OK and j.data is Dictionary else null
+
+## Uma cópia do save que abriu bem ou da partida que acabou de ser paga: gravar os dois nunca coincide, então um deles sempre está inteiro.
+func copia_save() -> void:
+	if _le_save(perfil.ARQUIVO) != null: DirAccess.copy_absolute(perfil.ARQUIVO, perfil.ARQUIVO + ".copia")
 
 ## Fonte da pasta fontes/, com a fonte do Godot por trás para os sinais que ela não tem (★ ✓ ▲ ◆).
 func _fonte(nome: String) -> Font:
@@ -101,10 +156,42 @@ func _fonte(nome: String) -> Font:
 	if nome.ends_with("Regular"): v.spacing_bottom = 2      # e um respiro entre as linhas das frases
 	return v
 
+## Imagem de arte/, guardada depois da primeira vez. A que já foi pedida a outra linha de execução (veja aquece) só é buscada.
 func _t(caminho: String) -> Texture2D:
-	if not tex.has(caminho):
-		tex[caminho] = load("res://arte/" + caminho + ".png")
-	return tex[caminho]
+	var t: Texture2D = tex.get(caminho)
+	if t == null:
+		var arq := "res://arte/" + caminho + ".png"
+		t = ResourceLoader.load_threaded_get(arq) if _vindo.erase(caminho) else load(arq)
+		if t == null:      # arquivo que falta ou estragou: a tela segue sem essa imagem, em vez de reclamar a cada quadro
+			t = ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGBA8))
+			t.set_size_override(Vector2i(256, 256))
+		tex[caminho] = t
+	return t
+
+## Imagens que vão fazer falta daqui a pouco entram aos poucos, antes da hora. No aplicativo e no PC outra linha de execução abre cada
+## uma e aqui só chega pronta; no navegador, que não tem outra linha, entra uma por vez, com um descanso do mesmo tamanho entre duas.
+var aquecer: Array = []              # nomes, da última para a primeira a entrar
+var com_linhas := OS.has_feature("threads")
+var _vindo := {}                     # pedidas à outra linha e ainda não buscadas
+var _descansa := 0                   # até quando (us) a próxima espera
+func aquece() -> void:
+	if com_linhas:
+		for k: String in _vindo:
+			if ResourceLoader.load_threaded_get_status("res://arte/" + k + ".png") != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				_t(k); break      # uma por quadro: mandar para a placa também custa
+		while _vindo.size() < 3 and not aquecer.is_empty(): _pede(aquecer.pop_back())
+		return
+	while not aquecer.is_empty() and tex.has(aquecer[-1]): aquecer.pop_back()
+	var agora := Time.get_ticks_usec()
+	if aquecer.is_empty() or agora < _descansa: return
+	var valendo: bool = tela == "partida" and contagem <= 0.0 and p.fim == null
+	if valendo and p.unid.size() > 6 and p.resta > 15.0: return      # no meio da briga não: espera o vale acalmar
+	_t(aquecer.pop_back())
+	var fim := Time.get_ticks_usec()
+	_descansa = fim + (1000000 if valendo else fim - agora)
+
+func _pede(k: String) -> void:
+	if not tex.has(k) and not _vindo.has(k) and ResourceLoader.load_threaded_request("res://arte/" + k + ".png") == OK: _vindo[k] = true
 
 # ---------- partida ----------
 ## Nível das feras do rival i: o da tabela, ou um abaixo da média do seu baralho, para as melhorias não deixarem todo rival fácil.
@@ -141,46 +228,86 @@ func comeca() -> void:
 	textos.clear(); parts.clear(); fx.clear(); recuo.clear(); forte_cd.clear(); dano_acum.clear(); dano_cd.clear(); feed = {}
 
 const PECA_DE := {"geiser": "jato", "trovoada": "raio", "enraizar": "raiz", "maremoto": "onda"}      # imagem de cada feitiço
-var aquecer: Array = []        # imagens que esta partida vai usar: entram uma por quadro durante a contagem, em vez de travar a briga
 const Quadros := preload("res://jogo/quadros.gd")      # recortes da animação das feras, feitos por ferramentas/animacoes.py
 var poses := {}                # id da fera -> Pose (veja desenha_unid)
 func prepara_imagens() -> void:
-	var tema: String = p.rival.tema
-	for k: String in tex.keys():      # só a arena e o palco deste rival ficam na memória da placa
-		if (k.begins_with("fundos/") or k.begins_with("palcos/")) and not k.ends_with("/" + tema): tex.erase(k)
-		elif k.begins_with("estruturas/") and not k.begins_with("estruturas/" + tema + "_"): tex.erase(k)
-	var l := ["arena/ponte_raizes"]
+	var est: String = "estruturas/" + p.rival.tema + "_"
+	# do que aparece primeiro ao que só faz falta no fim: a arena, a sua mão, a fera da apresentação, as folhas de animação (as das gigantes,
+	# que pesam mais, antes) e o resto
+	var l := ["fundos/" + p.rival.tema, est + "totem0_costas", est + "totem1", est + "coracao0", est + "coracao1"]
+	for k: String in p.maos[0].mao + [p.maos[0].prox]: l.append("cartas/" + k)
+	for k: String in p.rival.baralho:
+		if not D.carta(k).feitico:
+			l.append("feras/" + k); break
+	var folhas := []
+	var resto := []
 	for lado in 2:
 		for k: String in p.baralhos[lado]:
 			var c := D.carta(k)
-			l.append("cartas/" + k)      # as do rival aparecem na miniatura da última jogada
-			if PECA_DE.has(k): l.append("efeitos/" + PECA_DE[k])
+			resto.append("cartas/" + k)      # as do rival aparecem na miniatura da última jogada
+			if PECA_DE.has(k): resto.append("efeitos/" + PECA_DE[k])
 			if c.feitico: continue
 			for f: String in [k, c.divide, c.gera]:
-				if f != "": l.append(Quadros.folha(f + ("_costas" if lado == 0 else "")))      # a folha de animação vista deste lado
-			if lado == 0: l.append("feras/" + k + "_costas")      # a imagem parada é a da mira
+				if f != "": folhas.append([D.carta(f).r, Quadros.folha(f + ("_costas" if lado == 0 else ""))])      # a folha de animação vista deste lado
+			if lado == 0: resto.append("feras/" + k + "_costas")      # a imagem parada é a da mira
+	folhas.sort_custom(func(a, b): return a[0] > b[0])
+	l += folhas.map(func(f): return f[1]) + resto
 	for q in ["totem0_rachado_costas", "totem1_rachado", "totem0_caido", "totem1_caido", "coracao0_rachado", "coracao1_rachado", "coracao0_caido", "coracao1_caido"]:
-		l.append("estruturas/" + tema + "_" + q)
+		l.append(est + q)
+	l.append("arena/ponte_raizes")
 	poses.clear()
-	for k: String in tex.keys():      # e só as folhas de animação das feras desta partida
-		if k.begins_with("feras/anim/") and not k in l: tex.erase(k)
-		elif k.begins_with("feras/g/"): tex.erase(k)      # as grandes voltam no final, para a festa do painel
+	for k: String in tex.keys():      # o que é só do lobby (palco, logotipo, feras grandes, cartas de fora) sai da memória da placa
+		if not k in l and not k in ["ui/disco", "ui/botao", "arena/cristal_mare"]: tex.erase(k)
+	_fim_quente = false
 	aquecer = l.filter(func(q): return not tex.has(q))
 	aquecer.reverse()
+	if com_linhas:
+		for i in mini(5, aquecer.size()): _pede(aquecer.pop_back())
+	else:
+		var ate := Time.get_ticks_usec() + 600000      # a fenda está fechada: o grosso entra já, sem ninguém ver
+		while not aquecer.is_empty() and Time.get_ticks_usec() < ate: _t(aquecer.pop_back())
+
+## As feras grandes e o baú do painel do fim entram no último minuto, ou quando um Coração já está por um fio: assim o tombo dele não engasga.
+var _fim_quente := false
+func aquece_fim() -> void:
+	_fim_quente = true
+	for v in 2:      # a mesma escolha de festa_do_fim(), para os dois resultados
+		var l: Array = p.baralhos[v].filter(func(k): return not D.carta(k).feitico)
+		l.sort_custom(func(a, b): return p.stats.uso[v].get(a, 0) > p.stats.uso[v].get(b, 0))
+		for k: String in l.slice(0, 3 if v == 0 else 1): aquecer.append("feras/g/" + k)
+	aquecer.append_array(["ui/bau", "ui/bau_aberto"])
 
 func avisa(titulo: String, sub: String, dur: float) -> void:
 	aviso = {"titulo": titulo, "sub": sub, "t": dur, "max": dur}
 
+## O que só interessa no navegador, nos primeiros segundos: a página tira a arte da abertura quando o lobby já está desenhado (o primeiro
+## quadro carrega ele inteiro) e, no celular de tela de 120 Hz, o jogo fica em 60 quadros, como no aplicativo: o dobro só esquentava o aparelho.
+var _quadros := 0 if OS.has_feature("web") else -1
+var _ritmo := 0.02
+func acerta_pagina(delta: float) -> void:
+	_quadros += 1
+	if _quadros == 3: JavaScriptBridge.eval("window.vale_pronto && window.vale_pronto()", true)
+	if _quadros < 60: return      # a carga do lobby ainda bagunça o ritmo
+	_ritmo = lerpf(_ritmo, delta, 0.05)
+	if _quadros > 200:
+		if _ritmo < 0.0095 and (OS.has_feature("web_android") or OS.has_feature("web_ios")): Engine.max_fps = 60
+		_quadros = -1
+
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	tv += delta
+	if _quadros >= 0: acerta_pagina(delta)
+	ajusta_letras()
 	var vs := get_viewport_rect().size
 	var alto := vs.y - TOPO - MAO
 	esc = minf(vs.x / D.W, alto / D.H)
 	ori = Vector2((vs.x - D.W * esc) / 2, TOPO + (alto - D.H * esc) / 2)
+	aquece()
+	if tela == "menu" and not revela.is_empty() and perfil.novas.size() > 1 and revela.v0 >= 0.0 and tv - revela.v0 > 1.2 and aquecer.is_empty():
+		for k in ["feras/g/" + perfil.novas[1], "cartas/" + perfil.novas[1]]:      # a próxima carta nova entra enquanto esta está parada
+			if not tex.has(k) and not _vindo.has(k) and not (k.begins_with("feras") and D.carta(perfil.novas[1]).feitico): aquecer.append(k)
 	if tela == "partida" and not pausa and p != null:
 		if contagem > 0:
-			if not aquecer.is_empty() and contagem < 2.75: _t(aquecer.pop_back())
 			var antes := ceili(contagem)
 			contagem -= delta
 			if contagem <= 0:
@@ -200,17 +327,19 @@ func _process(delta: float) -> void:
 				# para ver o Coração cair antes do painel; a música some para o estrondo e a fanfarra
 				if not perfil.tutor: perfil.tutor = true
 				premio = perfil.encerra(p)
+				copia_save()
 				final_t = 1.0 if p.fim.motivo == "desistiu" else 1.6
 				sel = -1; arrasta = false; menu_reacao = false
 				var cab := cabeca_final()
 				var dur := final_t - (0.325 if final_t > 1.1 else 0.0)    # a câmera lenta também segura o relógio da faixa
 				aviso = {"titulo": cab[0], "sub": cab[1], "t": dur, "max": dur + 0.2}
 				som.silencia(final_t + 2.8)
-				aquecer = festa_do_fim().map(func(k): return "feras/g/" + k)
-			if not aquecer.is_empty(): _t(aquecer.pop_back())
+				aquecer = festa_do_fim().map(func(k): return "feras/g/" + k)      # quase sempre já estão prontas (aquece_fim)
+				if premio.bau > 0: aquecer.append_array(["ui/bau", "ui/bau_aberto"])
 			final_t -= delta
 			if final_t <= 0.0: abre_fim()
 		else:
+			if not _fim_quente and (p.resta < 45.0 or p.estr.any(func(s): return s.tipo == "coracao" and s.hp < s.hpMax * 0.4)): aquece_fim()
 			var seg := ceili(p.resta)
 			if seg > 10: ultimo_tic = 99
 			elif seg > 0 and seg != ultimo_tic:
@@ -219,7 +348,7 @@ func _process(delta: float) -> void:
 		arrasta = false; menu_reacao = false
 	else: sair_conf = false
 	if pausa and tela == "partida" and p != null and p.fim != null: pausa = false    # o final da partida não pausa
-	som.ajusta_musica(tela == "partida" and p != null and p.fase != "partida", delta)
+	som.ajusta_musica(tela == "partida" and p != null and p.fase != "partida", delta, pausa)
 	if not bau.is_empty() and bau.fase == "treme" and tv - bau.t0 > 0.7:
 		bau.fase = "aberto"; bau.t0 = tv
 		som.toca("moeda")      # as moedas do baú já entraram quando a partida acabou; abrir só mostra
@@ -1942,25 +2071,20 @@ func texto_quebrado(pos: Vector2, txt: String, larg: float, tam: int, cor: Color
 
 func elipse(c: Vector2, rx: float, ry: float, cor: Color, borda := -1.0, tracejada := false) -> void:
 	if borda < 0:
-		disco(c, rx, ry, cor); return
-	var pts := PackedVector2Array()
-	for i in 33:
-		var a := TAU * i / 32.0
-		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	if tracejada:
-		for i in range(0, 32, 2):
-			draw_line(pts[i], pts[i + 1], cor, borda, true)
-	else:
-		draw_polyline(pts, cor, borda, true)
+		var m := Vector2(rx, ry) * 1.0079
+		tl.draw_texture_rect(_disco_tx, Rect2(c - m, m * 2.0), false, cor)
+	else: aro(c, rx, ry, cor, borda, 1 if tracejada else 0)      # só a linha: uma malha guardada por tamanho
 
 ## Elipse cheia feita com a imagem do disco branco (arte/ui/disco.png). O Godot junta retângulos com imagem num desenho só;
 ## um polígono (draw_circle, draw_colored_polygon) cria e apaga buffers na placa a cada quadro e custa dezenas de vezes mais.
+var _disco_tx: Texture2D
 func disco(c: Vector2, rx: float, ry: float, cor: Color) -> void:
 	var m := Vector2(rx, ry) * 1.0079      # a imagem tem 1 px vazio em volta
-	tl.draw_texture_rect(_t("ui/disco"), Rect2(c - m, m * 2.0), false, cor)
+	tl.draw_texture_rect(_disco_tx, Rect2(c - m, m * 2.0), false, cor)
 
 func bola(c: Vector2, r: float, cor: Color) -> void:
-	disco(c, r, r, cor)
+	var m := Vector2(r, r) * 1.0079
+	tl.draw_texture_rect(_disco_tx, Rect2(c - m, m * 2.0), false, cor)
 
 ## Painel de cantos redondos com sombra e um brilho em cima, usado em botões, cartas e listas.
 ## arte da carta preenchendo o retângulo todo (corta as laterais do quadrado)
@@ -2154,21 +2278,40 @@ func pulso_carta(r: Rect2, pode: bool) -> void:
 	var b5 := oct(r.grow(1), r.size.x * 0.07); b5.append(b5[0])
 	draw_polyline(b5, Color(1, 0.88, 0.45, (0.6 + 0.3 * sin(tv * 4)) * (1.0 if pode else 0.45)), 2.5, true)
 
+## Ao abrir o baralho ou a partida, as cartas chegam aos poucos: cada uma espera a arte dela, e só entram as que cabem no tempo do quadro
+## (umas quatro com a arte já na memória, uma quando é preciso abrir).
+func _cabe_mais(chave: String) -> bool:
+	if _novas == 0: _novas_us = 0
+	if _novas_us >= 4000: return false
+	var arte := "cartas/" + chave
+	if chave != "costas" and not tex.has(arte):
+		if com_linhas:
+			_pede(arte)
+			if _vindo.has(arte): return false
+		var t0 := Time.get_ticks_usec()
+		_t(arte)
+		_novas_us += Time.get_ticks_usec() - t0
+	_novas += 1; _novas_us += 1000
+	return true
+
 ## Carta de um lugar fixo da tela (mão, Próxima, grade do baralho, ligas): moldura, arte e nome ficam prontos numa imagem, refeita
 ## só quando a carta daquele lugar muda. Desenhada de novo a cada quadro, cada carta custava uns 40 polígonos.
 var tl: CanvasItem = self      # onde a carta é desenhada: a tela, ou a imagem de um lugar
 var _lugares := {}             # lugar -> {vp: a imagem, d: o que está desenhado nela}
-var _novas := 0                # imagens criadas neste quadro
+var _novas := 0                # cartas refeitas neste quadro, ao abrir o baralho ou a partida
+var _novas_us := 0             # e quanto do tempo do quadro elas já levaram
 func carta_pronta(lugar: String, chave: String, r: Rect2, pode: bool, escolhida: bool, nome := true, nv := 0, tam := Vector2.ZERO) -> void:
 	if tam == Vector2.ZERO: tam = r.size          # tam: o tamanho normal da carta, quando r está crescendo numa animação
 	if nv == 0 and nome: nv = 1 if p != null and p.rede and (tela == "partida" or tela == "fim") else perfil.nivel(chave)
 	var s := get_viewport().get_final_transform().x.x      # pixels da tela por unidade do jogo
 	var d := [chave, tam, pode, escolhida, nome, nv, s]
 	var q: Dictionary = _lugares.get(lugar, {})
-	if q.is_empty():
-		if _novas >= 2 and (tela == "baralho" or contagem > 0):     # ao abrir o baralho ou a partida entram duas cartas por quadro, sem travar a tela enquanto as artes carregam
+	var muda: bool = q.is_empty() or q.d != d
+	if muda and (tela == "baralho" or contagem > 0) and not _cabe_mais(chave):
+		if q.is_empty() or (contagem > 0 and q.d[0] != chave):
 			draw_colored_polygon(oct(r, r.size.x * 0.07), Color("#121318")); return
-		_novas += 1
+		muda = false      # mostra o que já estava neste lugar até chegar a vez da carta nova
+	if q.is_empty():
 		var vp := SubViewport.new()
 		vp.disable_3d = true
 		vp.transparent_bg = true
@@ -2182,7 +2325,7 @@ func carta_pronta(lugar: String, chave: String, r: Rect2, pode: bool, escolhida:
 		add_child(vp)
 		q.vp = vp; q.d = []
 		_lugares[lugar] = q
-	if q.d != d:
+	if muda:
 		q.d = d
 		q.vp.size = Vector2i(((tam + Vector2(8, 8)) * s).ceil())
 		q.vp.get_child(0).scale = Vector2(s, s)
@@ -2438,13 +2581,22 @@ func desenha_vale() -> void:
 
 ## Luz que entra pelas bordas do retângulo e some em 'g' pixels para dentro, sem emenda.
 func luz_borda(r: Rect2, g: float, cor: Color) -> void:
-	var i := r.grow(-g)
-	var some := Color(cor, 0.0)
-	var e := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
-	var d := [i.position, Vector2(i.end.x, i.position.y), i.end, Vector2(i.position.x, i.end.y)]
-	for k in 4:
-		var q := (k + 1) % 4
-		draw_polygon(PackedVector2Array([e[k], e[q], d[q], d[k]]), PackedColorArray([cor, cor, some, some]))
+	var k := Vector3(r.size.x, r.size.y, g)      # uma moldura guardada por tamanho, só pintada a cada quadro
+	if not _bordas.has(k):
+		if _bordas.size() > 7: _bordas.clear()      # a janela mudou de tamanho
+		var v := PackedVector2Array()
+		var cs := PackedColorArray()
+		var ix := PackedInt32Array()
+		for i in 4:
+			var q := Vector2([0, 1, 1, 0][i], [0, 0, 1, 1][i])
+			v.append(q * r.size); cs.append(Color.WHITE)
+			v.append(q * r.size + (Vector2.ONE - q * 2.0) * g); cs.append(Color(1, 1, 1, 0))
+			var a := i * 2
+			var b := (i + 1) % 4 * 2
+			ix.append_array([a, b, b + 1, a, b + 1, a + 1])
+		_bordas[k] = malha(v, ix, cs)
+	draw_mesh(_bordas[k], null, Transform2D(0.0, r.position), cor)
+var _bordas := {}
 
 ## As peças dos golpes, tiros, quedas e feitiços: o lugar de cada uma em arte/efeitos/impacto.png (feita por testes/faz_impacto.gd).
 ## Tudo que sai da mesma imagem vira um desenho só na placa; linha com borda lisa e polígono custam um desenho cada.
@@ -2699,24 +2851,21 @@ func barra(x: float, y: float, larg: float, f: float, cor: Color, alt := 0.26) -
 	caixa_lisa(cheio, cor.darkened(0.3), raio)                                                    # metade de baixo, mais escura
 	caixa_lisa(Rect2(cheio.position, Vector2(cheio.size.x, cheio.size.y * 0.62)), cor, raio)     # luz de cima
 
-## Retângulo arredondado de uma cor só, com uma imagem branca de cantos redondos por raio (9 fatias): o Godot junta todas as
-## barras e gomos num desenho só. Um StyleBoxFlat vira um polígono por chamada e custa umas 50 vezes mais.
+## Retângulo arredondado de uma cor só, em 9 fatias de arte/ui/lisas.png (feita por testes/faz_lisas.gd, com os raios de 0 a 23 na mesma
+## imagem): o Godot junta todas as barras e gomos num desenho só. Um StyleBoxFlat vira um polígono por chamada e custa umas 50 vezes mais.
+const LISAS_TX := preload("res://arte/ui/lisas.png")
 var _lisas := {}
 func caixa_lisa(r: Rect2, cor: Color, raio: int, borda := 0) -> void:
 	if borda > 0:      # a borda é a mesma peça escura por baixo, e o miolo entra por cima
 		caixa_lisa(r, Color(0.04, 0.05, 0.08, 0.95), raio)
 		r = r.grow(-borda); raio = maxi(raio - borda, 0)
-	raio = clampi(raio, 0, int(minf(r.size.x, r.size.y) / 2))
+	raio = clampi(raio, 0, mini(23, int(minf(r.size.x, r.size.y) / 2)))
 	var sb: StyleBoxTexture = _lisas.get(raio)
 	if sb == null:
 		var n := raio * 2 + 4            # 1 px vazio, o canto, 2 px de meio, o canto, 1 px vazio
-		var im := Image.create(n, n, false, Image.FORMAT_RGBA8)
-		for y in n:
-			for x in n:
-				var d := Vector2(maxf(absf(x + 0.5 - n / 2.0) - 1.0, 0), maxf(absf(y + 0.5 - n / 2.0) - 1.0, 0)).length()
-				im.set_pixel(x, y, Color(1, 1, 1, clampf(raio - d + 0.5, 0, 1)))
 		sb = StyleBoxTexture.new()
-		sb.texture = ImageTexture.create_from_image(im)
+		sb.texture = LISAS_TX
+		sb.region_rect = Rect2(Vector2(raio % 5, raio / 5) * 51.0, Vector2(n, n))
 		sb.set_texture_margin_all(raio + 1)
 		sb.set_expand_margin_all(1)
 		_lisas[raio] = sb
@@ -3878,6 +4027,12 @@ func solta_imagens() -> void:
 		if (k.begins_with("cartas/") or k.begins_with("feras/g/")) and not fica.has(k.get_file()): tex.erase(k)
 		elif k.begins_with("feras/anim/") or k.begins_with("fundos/") or k.begins_with("estruturas/"): tex.erase(k)
 	poses.clear()      # elas seguram as folhas de animação
+	for k: String in tex.keys():
+		if k.begins_with("ui/bau") or k.begins_with("efeitos/") or k.ends_with("_costas"): tex.erase(k)
+	if p != null and fenda_q > 0.5 and com_linhas:      # voltando para o lobby: as imagens dele abrem juntas, em vez de uma depois da outra
+		_pede("palcos/" + D.RIVAIS[premio.get("liberou_i", -1) if premio.get("liberou_i", -1) >= 0 else rival_ver].tema); _pede("marca/logo")
+		for k: String in fica:
+			if not D.carta(k).feitico: _pede("feras/g/" + k)
 
 ## Joga fora a imagem pronta de um lugar que não vai mais aparecer (a carta grande das festas ocupa mais de 1 MB).
 func solta_lugar(lugar: String) -> void:

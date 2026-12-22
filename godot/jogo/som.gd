@@ -1,13 +1,14 @@
 ## Wee Beasts · sons e música feitos por conta, sem arquivos de áudio (os mesmos do protótipo).
-## Na abertura cada som vira uma onda pronta na memória (AudioStreamWAV); tocar é só escolher um tocador livre.
+## Os sons prontos (som/) entram na memória aos poucos depois da abertura; tocar é só escolher um tocador livre.
 extends Node
 
 const TAXA := 22050
 const TOM_EL := {"fogo": 392.0, "agua": 330.0, "planta": 294.0, "eletrico": 523.0, "pedra": 196.0}
 
 var audio := 2                 # 2 = sons e música, 1 = só sons, 0 = mudo
-var sons := {}                 # nome -> Array de AudioStreamWAV (variações)
+var sons := {}                 # nome -> Array de AudioStreamWAV (variações); vazia enquanto o som não foi aberto
 var tocadores: Array = []
+var _comecou: Array = []       # quando cada tocador começou o som de agora (ms)
 var musica: AudioStreamPlayer
 var mus_calma: AudioStreamWAV
 var mus_corrida: AudioStreamWAV
@@ -17,30 +18,93 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.seed = 12345
-	for i in 10:
+	_monta_canais()
+	for i in 12:
 		var t := AudioStreamPlayer.new()
+		t.bus = "Efeitos"
 		add_child(t)
-		tocadores.append(t)
+		tocadores.append(t); _comecou.append(0)
 	musica = AudioStreamPlayer.new()
-	musica.volume_db = -6.0
+	musica.bus = "Musica"
+	musica.volume_db = MUSICA_DB
 	add_child(musica)
-	_carrega_sons()
+	_lista_sons()
 
-## Os sons e as músicas vêm prontos de som/ (gravados por testes/grava_sons.gd com o sintetizador daqui): fazer as músicas na
-## abertura parava o celular por segundos.
-func _carrega_sons() -> void:
+# ---------- volume e canais ----------
+## Os sons foram feitos baixinho: uma partida media -36 LUFS, e o celular está acostumado com uns -20. Os dois canais sobem tudo junto; no
+## aplicativo e no PC um limitador segura os picos de uma briga cheia. No navegador os sons tocam direto, sem efeito no canal: lá sobe
+## menos aqui, e quem limita (e completa o volume) é a página (web/casca.html).
+const SOBE := 11.0
+const SOBE_WEB := 7.0
+const MUSICA_DB := -6.0
+func _monta_canais() -> void:
+	if AudioServer.get_bus_index("Efeitos") >= 0: return
+	var web := OS.has_feature("web")
+	for nome in ["Efeitos", "Musica"]:
+		var i := AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(i, nome)
+		AudioServer.set_bus_send(i, "Master")
+		AudioServer.set_bus_volume_db(i, SOBE_WEB if web else SOBE)
+	if not web:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -1.0
+		AudioServer.add_bus_effect(0, lim)
+
+## Acertos de volume (dB) em cima do que está gravado: o estrondo do totem e a festa grande não passam da fanfarra, e os cliques e os avisos
+## não somem embaixo da música.
+const AJUSTE := {"queda": -3.0, "feitico": -4.0, "melhora_grande": -2.0, "melhora": -1.0, "clique": 4.0, "nega": 2.0, "aviso": 3.0, "fila": 2.0, "chacoalha": 3.0, "moeda": 2.0, "forte": 1.5}
+## Quem abaixa a música enquanto passa, e por quantos ms.
+const ABAIXA := {"queda": 900, "acabou_bem": 1100, "acabou_mal": 1100, "vitoria": 900, "derrota": 1000, "empate": 900, "liga": 800, "melhora": 1100, "melhora_grande": 2300, "revela": 900, "bau_abre": 600, "aviso": 500, "vai": 400,
+	"f_geiser": 450, "f_trovoada": 450, "f_enraizar": 450, "f_maremoto": 600, "f_seiva": 450}
+## Os que não podem faltar: com todos os tocadores ocupados, tomam o lugar do som mais antigo.
+const NAO_FALTA := ["queda", "acabou_bem", "acabou_mal", "vitoria", "derrota", "empate", "liga", "aviso", "vai", "tic", "melhora", "melhora_grande", "revela", "bau_abre"]
+
+## Saiu do jogo (outro aplicativo, outra aba, tela apagada): cala tudo, e na volta continua de onde estava.
+var _calado := false
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT: _cala(true)
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN: _cala(false)
+func _cala(sim: bool) -> void:
+	_calado = sim
+	AudioServer.set_bus_mute(0, sim)
+func _input(ev: InputEvent) -> void:      # o aviso de que voltou pode não chegar: um toque também serve
+	if _calado and (ev is InputEventMouseButton or ev is InputEventScreenTouch): _cala(false)
+
+# ---------- os arquivos ----------
+## Os sons e as músicas vêm prontos de som/ (gravados por testes/grava_sons.gd com o sintetizador daqui): fazer as músicas na abertura parava
+## o celular por segundos, e abrir os 120 arquivos de uma vez atrasava a primeira tela. A lista sai na hora; as músicas entram já, com a
+## tela de carregamento ainda na frente, e os outros nos primeiros segundos do lobby (ou na hora, se alguém pedir antes).
+var _arquivos := {}            # nome -> caminhos ainda não abertos
+func _lista_sons() -> void:
 	for f in ResourceLoader.list_directory("res://som"):
-		var w: AudioStreamWAV = load("res://som/" + f)
 		var nome := f.get_basename()
+		if not nome.begins_with("musica_"):
+			nome = nome.left(nome.rfind("_"))      # golpe_2 -> golpe
+			if not sons.has(nome): sons[nome] = []
+		if not _arquivos.has(nome): _arquivos[nome] = []
+		_arquivos[nome].append("res://som/" + f)
+	_abre("musica_calma"); _abre("musica_corrida"); _abre("clique")
+
+func _abre(nome: String) -> void:
+	var web := OS.has_feature("web")
+	for arq: String in _arquivos.get(nome, []):
+		var w: AudioStreamWAV = load(arq)
+		if w == null: continue
 		if nome.begins_with("musica_"):
 			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			w.loop_end = roundi(w.get_length() * w.mix_rate)
 			if nome == "musica_calma": mus_calma = w
 			else: mus_corrida = w
-		else:
-			nome = nome.left(nome.rfind("_"))      # golpe_2 -> golpe
-			if not sons.has(nome): sons[nome] = []
-			sons[nome].append(w)
+		else: sons[nome].append(w)
+		if web: AudioServer.register_stream_as_sample(w)      # o navegador copia a onda inteira na primeira vez: melhor agora que no meio da briga
+	_arquivos.erase(nome)
+
+func _process(_dt: float) -> void:
+	var ate := Time.get_ticks_usec() + 2500
+	while not _arquivos.is_empty() and Time.get_ticks_usec() < ate: _abre(_arquivos.keys()[0])
+	if _arquivos.is_empty(): set_process(false)
 
 # ---------- sintetizador ----------
 ## Uma nota: oscilador com volume que sobe em 8 ms e some até o fim (curva exponencial), tom que pode deslizar.
@@ -392,7 +456,7 @@ func _monta_musica(rapida: bool) -> AudioStreamWAV:
 	return _wav(b, true)
 
 # ---------- uso ----------
-## Sons que se repetem muito numa briga grande esperam um pouco (ms) antes de tocar de novo, para não tomarem os 10 tocadores.
+## Sons que se repetem muito numa briga grande esperam um pouco (ms) antes de tocar de novo, para não tomarem os tocadores.
 const ESPERA := {"golpe": 70, "golpe_grande": 70, "morte": 60, "estalo": 60, "forte": 90, "tiro_totem": 90, "cura": 160, "tiro": 60,
 	"bate_fogo": 85, "bate_agua": 85, "bate_planta": 85, "bate_eletrico": 85, "bate_pedra": 85, "bate_cristal": 110, "pancada": 110, "pedrinhas": 140,
 	"tiro_fogo": 90, "tiro_agua": 90, "tiro_planta": 90, "tiro_eletrico": 90, "tiro_pedra": 90, "estouro_fogo": 110, "estouro_planta": 110, "choque": 120,
@@ -409,20 +473,35 @@ func toca(nome: String, el := "") -> void:
 		nome += "_" + (el if TOM_EL.has(el) else "agua")
 	if not sons.has(nome):
 		return
+	if sons[nome].is_empty(): _abre(nome)
 	var lista: Array = sons[nome]
-	for t in tocadores:
-		if not t.playing:
-			t.stream = lista[rng.randi() % lista.size()]
-			t.play()
-			return
+	var qual := _tocador(nome)
+	if lista.is_empty() or qual < 0: return
+	var t: AudioStreamPlayer = tocadores[qual]
+	t.stream = lista[rng.randi() % lista.size()]
+	t.volume_db = AJUSTE.get(nome, 0.0)
+	t.pitch_scale = rng.randf_range(0.95, 1.05) if ESPERA.has(nome) else 1.0      # os que se repetem mudam um tiquinho de tom
+	t.play()
+	_comecou[qual] = Time.get_ticks_msec()
+	if ABAIXA.has(nome): abaixa_ate = maxi(abaixa_ate, _comecou[qual] + int(ABAIXA[nome]))
 
-## Liga, troca ou desliga a música conforme o ajuste e a fase da partida; ela entra subindo de volume
-## e, calada pelo fim da partida, some depressa em vez de cortar seco.
-func ajusta_musica(rapida: bool, dt := 1.0 / 60.0) -> void:
+## Um tocador livre; sem nenhum, os sons que não podem faltar ficam com o que começou há mais tempo. -1: ninguém.
+func _tocador(nome: String) -> int:
+	var velho := 0
+	for i in tocadores.size():
+		if not tocadores[i].playing: return i
+		if _comecou[i] < _comecou[velho]: velho = i
+	return velho if nome in NAO_FALTA else -1
+
+## Liga, troca ou desliga a música conforme o ajuste e a fase da partida; ela entra subindo de volume, abaixa na pausa e quando passa um
+## som importante e, calada pelo fim da partida, some depressa em vez de cortar seco.
+var abaixa_ate := 0
+func ajusta_musica(rapida: bool, dt := 1.0 / 60.0, pausada := false) -> void:
 	if audio != 2:
 		if musica.playing: musica.stop()
 		return
-	if Time.get_ticks_msec() < cala_ate:
+	var agora := Time.get_ticks_msec()
+	if agora < cala_ate:
 		if musica.playing:
 			musica.volume_db = move_toward(musica.volume_db, -40.0, 120.0 * dt)
 			if musica.volume_db <= -40.0: musica.stop()
@@ -433,4 +512,5 @@ func ajusta_musica(rapida: bool, dt := 1.0 / 60.0) -> void:
 		musica.stream = alvo
 		musica.volume_db = -30.0
 		musica.play()
-	musica.volume_db = move_toward(musica.volume_db, -6.0, 21.0 * dt)
+	var quer := MUSICA_DB - (9.0 if pausada else (5.0 if agora < abaixa_ate else 0.0))
+	if musica.volume_db != quer: musica.volume_db = move_toward(musica.volume_db, quer, (60.0 if musica.volume_db > quer else 21.0) * dt)
