@@ -916,9 +916,10 @@ func imp_alto(e: Dictionary) -> void:
 	if e.de.lado != 0 or tv - alto_t < 3.0 or not e.de.vivo or not e.alvo.vivo: return
 	alto_t = tv
 	var o := vis(e.de)
-	texto(o.x, o.y - e.de.r * 2.75 - 0.55, "não alcança quem voa", Color("#eef2fa"), 0.5)
+	texto(clampf(o.x, 2.4, D.W - 2.4), maxf(o.y - e.de.r * 2.75 - 0.55, 1.7), "não alcança quem voa", Color("#eef2fa"), 0.5)
 	textos[-1].t = 1.6
 	if leveza.nivel < 2: fx.append({"tipo": "alto", "de": e.de, "ate": e.alvo, "t": 1.0, "max": 1.0})
+	dica("alto")      # na primeira partida, a faixa de dica explica o que fazer
 
 ## Quem cai por um feitiço leva mais tempo e cai do jeito dele (veja desenha_morte): no meio do jato ou da onda, uma queda comum não se via.
 const IMP_QUEDA := {"geiser": 0.95, "maremoto": 0.85, "trovoada": 0.8, "enraizar": 0.85}
@@ -1202,6 +1203,7 @@ func dica(chave: String, a := "", b := "") -> void:
 		"jogou": avisa("A essência enche sozinha", "Guarde um pouco para se defender", 4)
 		"mare": avisa("Maré de " + D.EL[a], "Feras de " + D.EL[a] + " ficam mais rápidas e fortes", 4)
 		"forte": avisa(D.EL[a] + " bate forte em " + D.EL[b], "É a roda dos elementos: veja em Como jogar", 4)
+		"alto": avisa("Ela não alcança quem voa", "Use uma fera que atira ou que voa", 4)
 	if not aviso.is_empty(): aviso["dica"] = chave   # a mão desenha a seta enquanto a dica "inicio" estiver na tela
 
 ## Conselho de uma linha na derrota, olhando o que aconteceu na partida.
@@ -1463,6 +1465,7 @@ func desenha_baloes() -> void:
 		var a := clampf(b.t / 0.3, 0, 1)
 		var w := larg * esc * sc
 		var h := 1.3 * esc * sc
+		if k == 1 and menu_reacao and not pausa: c.y = maxf(c.y, TOPO + 74 + h / 2)      # a fileira de reações aberta fica por cima: a fala do rival desce para baixo dela
 		var fundo := Color("#fbf1cf", a) if k == 0 else Color("#e4d2ff", a)
 		var r := Rect2(c - Vector2(w, h) / 2, Vector2(w, h))
 		if k == 0: draw_colored_polygon(PackedVector2Array([r.position + Vector2(2, h * 0.28), r.position + Vector2(-0.6 * esc * sc, h * 0.62), r.position + Vector2(2, h * 0.78)]), fundo)
@@ -1515,7 +1518,14 @@ func desiste() -> void:
 	som.toca("clique")
 
 ## Botão principal do fim (e Enter): a revanche, ou já o rival que esta vitória liberou.
+## Saiu do painel antes do escudo da liga nova bater: a fanfarra toca na saída, uma vez só.
+func liga_na_saida() -> void:
+	if fim_liga_t >= 0.0 and fim_liga_passo < 2:
+		fim_liga_passo = 3
+		som.toca("liga"); vibra("nivel")
+
 func proxima_partida() -> void:
+	liga_na_saida()
 	if not bau.is_empty() and bau.fase == "fechado": som.toca("moeda")    # saiu sem abrir: as moedas já entraram
 	var novo: int = premio.get("liberou_i", -1)
 	if novo >= 0:
@@ -1524,6 +1534,7 @@ func proxima_partida() -> void:
 
 ## Botão "Lobby" do painel do fim: a mesma saída do voltar do Android, passando pela fenda.
 func sai_do_fim() -> void:
+	liga_na_saida()
 	pela_fenda(vai_menu)
 
 var novo_rival_t := -9.0      # quando o lobby abriu no rival recém-liberado (selo "NOVO RIVAL!")
@@ -1820,7 +1831,7 @@ func desenha_mira() -> void:
 		var espera: bool = cabe and falta > 0.0 and contagem <= 0      # falta pouca essência: soltar aqui põe na fila
 		var cor := Color(1, 0.4, 0.4, 0.8)
 		if cabe: cor = Color(COR_FILA if espera or falta > 0.0 else D.COR[cs.el], 0.8)
-		fantasma(chave, alvo, cor, (0.62 if falta > 0.0 else 0.8) if cabe else 0.35)
+		fantasma(chave, alvo, cor, (0.62 if falta > 0.0 else 0.8) if cabe and contagem <= 0 else 0.35)
 		if espera: etiqueta_fila(w2s(w.x, acima(chave, w.y)) + Vector2(0, -6), 0.9, "Vai para a fila")
 		elif not cabe and not cs.feitico:
 			var m := 0.45 * esc
@@ -2642,7 +2653,12 @@ func desenha_vale() -> void:
 	for q in textos:
 		if q.has("num"): continue      # os números das feras já saíram em desenha_fx, por baixo das barras
 		var al := clampf(q.t / 0.3, 0, 1)
-		escreve(q.s, w2s(q.x, q.y), int(q.tam * esc * 0.9), Color(q.cor, al))
+		var tq := int(q.tam * esc * 0.9)
+		var pq := w2s(q.x, q.y)
+		var mq := fonte.get_string_size(q.s, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tq * 1.12)).x / 2 + 6      # meia largura: o aviso não sai pela beirada da tela
+		var lq := get_viewport_rect().size.x
+		if mq * 2 < lq: pq.x = clampf(pq.x, mq, lq - mq)
+		escreve(q.s, pq, tq, Color(q.cor, al))
 	desenha_mira()
 
 ## Luz que entra pelas bordas do retângulo e some em 'g' pixels para dentro, sem emenda.
@@ -2732,6 +2748,7 @@ func imp_incha(k: float) -> float:
 func imp_desenha(q: Dictionary) -> void:
 	var k: float = 1.0 - q.t / q.max
 	if k < 0.0: return      # ainda não chegou a vez dela
+	if q.has("resto") and leveza.nivel >= 2: return
 	if q.has("resto"):      # as raízes do Enraizar secando: as pontas perdem a cor, murcham, tombam e somem
 		var c := w2s(q.x, q.y)
 		var cor := Color.WHITE.lerp(Color(0.7, 0.58, 0.44), smoothstep(0.0, 0.4, k))
@@ -4754,7 +4771,7 @@ func glifo(el: String, c: Vector2, tam: float, cor: Color) -> void:
 ## elementos ocupa uma linha mais alta. A página cabe inteira na tela: a altura das linhas e a letra saem do espaço que houver.
 const REGRAS := [
 	["coracao", "Derrube o Coração", "O Coração do rival caiu? Você vence na hora. Cada totem derrubado vale 1 ponto."],
-	["carta", "Jogue as cartas", "Arraste a carta até o seu lado do vale. Ou toque na carta e depois no lugar."],
+	["carta", "Jogue as cartas", "Arraste a carta até o seu lado do vale. Ou {toque} na carta e depois no lugar."],
 	["essencia", "Gaste a essência", "O número no canto da carta é o preço. A barra enche sozinha. Faltam até 2? Jogue assim mesmo: a carta espera na fila."],
 	["roda", "Use a roda dos elementos", "Cada elemento bate 50% mais forte no seguinte. Com uma carta na mão, as setas em cima das feras do rival mostram:"],
 	["mare", "Siga a maré", "O cristal do meio troca de elemento a cada 25\u00a0s. As cartas dele ganham uma seta: batem mais forte e as feras correm mais."],
@@ -4777,7 +4794,7 @@ func desenha_regras(vs: Vector2) -> void:
 	for rg: Array in REGRAS:
 		var roda: bool = rg[0] == "roda"
 		var h := alto * (1.8 if roda else 1.0)
-		tam = mini(tam, letra_que_cabe(fonte_texto, rg[2], Vector2(vs.x - 24 - 7 - larg_d.call(h, roda) - 28, h - 26 - tt - (pe_roda if roda else 0.0)), 27, 15))
+		tam = mini(tam, letra_que_cabe(fonte_texto, rg[2].replace("{toque}", verbo().to_lower()), Vector2(vs.x - 24 - 7 - larg_d.call(h, roda) - 28, h - 26 - tt - (pe_roda if roda else 0.0)), 27, 15))
 	for i in REGRAS.size():
 		var rg: Array = REGRAS[i]
 		var roda: bool = rg[0] == "roda"
@@ -4792,10 +4809,10 @@ func desenha_regras(vs: Vector2) -> void:
 		var x := q.end.x + 16
 		var lw := r.end.x - x - 12
 		var pe := pe_roda if roda else 0.0
-		var ha := fonte_texto.get_multiline_string_size(rg[2], HORIZONTAL_ALIGNMENT_LEFT, lw, tam).y
+		var ha := fonte_texto.get_multiline_string_size(rg[2].replace("{toque}", verbo().to_lower()), HORIZONTAL_ALIGNMENT_LEFT, lw, tam).y
 		var yt := r.position.y + (h - (tt + 8 + ha + pe)) / 2      # título e texto juntos no meio da linha
 		linha_txt(fonte, Vector2(x, yt + tt * 0.86), rg[1], tt, Color("#ffd54f"), lw)
-		texto_quebrado(Vector2(x, yt + tt + 8 + tam * 0.86), rg[2], lw, tam, Color(0.93, 0.97, 0.94))
+		texto_quebrado(Vector2(x, yt + tt + 8 + tam * 0.86), rg[2].replace("{toque}", verbo().to_lower()), lw, tam, Color(0.93, 0.97, 0.94))
 		if roda:
 			var yl := yt + tt + 8 + ha + 8
 			for k in 2:

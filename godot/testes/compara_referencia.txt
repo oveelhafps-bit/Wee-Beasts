@@ -28,7 +28,7 @@
 882486014 1 folego passos=6319 id=68 pontos=0-1 hp=6213.5000 cartas=38-39
 2826645300 0 vida passos=7202 id=128 pontos=0-0 hp=7786.0000 cartas=54-46
 2345405884 1 coracao passos=5500 id=107 pontos=1-2 hp=3882.0000 cartas=33-34
-3257487196 0 folego passos=6217 id=94 pontos=1-0 hp=7245.5000 cartas=40-38
+3257487196 0 folego passos=6438 id=95 pontos=1-0 hp=7245.5000 cartas=41-40
 828129958 0 vida passos=7202 id=114 pontos=0-0 hp=7267.2500 cartas=42-51
 3096446930 0 folego passos=6519 id=109 pontos=1-0 hp=6626.2500 cartas=40-46
 1950499338 0 tempo passos=5401 id=65 pontos=2-0 hp=4872.0000 cartas=31-40
@@ -167,7 +167,7 @@
 1843267470 0 tempo passos=5401 id=71 pontos=1-0 hp=5248.8000 cartas=27-30
 3743608059 1 folego passos=5911 id=82 pontos=0-1 hp=7253.0000 cartas=43-33
 2786635626 1 tempo passos=5401 id=90 pontos=0-1 hp=6719.8000 cartas=32-29
-1540855190 0 folego passos=6577 id=118 pontos=1-0 hp=5943.0000 cartas=42-42
+1540855190 0 folego passos=6959 id=125 pontos=1-0 hp=6107.8000 cartas=46-45
 1522978518 1 tempo passos=5401 id=86 pontos=0-1 hp=5555.2000 cartas=26-27
 2582472061 0 folego passos=5656 id=86 pontos=1-0 hp=6746.0000 cartas=33-32
 58415646 1 tempo passos=5401 id=73 pontos=0-1 hp=7317.6000 cartas=24-32

@@ -1,0 +1,25 @@
+fagulhas|fogo|small cheerful fire spirit made of living flames wearing a tattered dark red cape, big glowing eyes
+javabrasa|fogo|small red imp creature with stubby horns, little bat wings and an ember-tipped tail, mischievous grin
+cinzalada|fogo|round ember bat with charcoal fur and glowing orange wing membranes, flying
+fornalha|fogo|walking stone furnace creature with a glowing fiery mouth, iron grate belly and a small chimney on its head
+coralina|agua|cute pink axolotl creature with coral-like frills, standing on its hind legs
+orvalha|agua|translucent glowing blue jellyfish creature floating with long ribbon tentacles
+bolhinha|agua|tiny shy creature made of blue water, a squat wide jelly mound with a rounded lumpy top like melting gelatin sitting on a rock, two round white eyes with small black pupils, a small wavy worried mouth, glossy highlights, little puddle and droplets around it
+bolhuda|agua|big wobbly creature made of blue water, a wide heavy jelly mound with a rounded lumpy body and a crest of five round bubbles in a row on top of its head, round white eyes with long eyelashes, a small wavy mouth, glossy highlights, splashing droplets
+nevasco|agua|big ice golem beast built from faceted blue ice blocks, walking on its huge icy fists like a gorilla, tall icicle spikes on its back and shoulders, a wide mouth with jagged icy teeth, small angry glowing eyes||frozen glacier valley with ice cliffs, drifting snow and pale blue light
+cogumago|planta|mushroom mage creature with a big red spotted mushroom cap, mossy robe and a wooden staff with a glowing crystal
+cogulinhos|planta|trio of tiny walking mushroom creatures marching together, each with a big round orange-brown cap, a cream egg-shaped body, big black oval eyes and thin brown twig arms and legs
+espinheiro|planta|living tree creature with a puffy round green leafy crown like a broccoli, a brown trunk body with a small friendly face, long wooden arms ending in big round fists with green moss bands, standing on root legs
+zunivolt|eletrico|chubby round indigo-blue storm owl with a cream belly patch, big golden yellow eyes, a small orange beak, small cream lightning-bolt horns and lightning-shaped wing tips, wings spread, crackling with electricity
+zangao|eletrico|chubby round yellow bumblebee creature with black stripes, two big black oval eyes, round white wings and two antennae with ball tips, flying, electric sparks around its wings
+colmeia|eletrico|living golden beehive tower creature made of stacked honey-colored rings, two round friendly eyes, a round dark doorway like a mouth and a copper coil antenna on top sparking electricity, small bees around it
+faiscol|eletrico|fat round grumpy frog with a deep blue back, a cream belly, lime green feet, sleepy half-closed yellow eyes and three small curly cream antennae on its head crackling with sparks
+pedregao|pedra|huge friendly golem built from grey boulders and stones with moss patches, glowing amber eyes, rock fists
+cascudo|pedra|grumpy green turtle creature with a shell made of rough grey-brown stones, a thick stone eyebrow, yellow eyes and stubby round legs
+rolapedra|pedra|round living boulder creature rolling forward, an angry face with yellow eyes under a heavy stone brow, glowing yellow cracks on its forehead, kicking up pebbles and dust
+dentuco|pedra|small cartoon skeleton warrior with a big round grey iron helmet, a skull face with large square teeth, a small round shield and a short sword, a brown belt
+geiser|agua|a powerful geyser of glowing blue water bursting up from cracked ground, splashing droplets and mist|feitico|misty rocky lagoon shore with tide pools and wet stones at dawn
+enraizar|planta|thick magical brown roots bursting from the ground and twisting upward like grasping claws, glowing green leaves and spores|feitico
+trovoada|eletrico|a dark storm cloud striking the ground with a huge bright yellow lightning bolt, sparks and scorched glowing earth|feitico
+seiva|planta|a round glass potion bottle of glowing green healing sap with a cork, sparkles, drifting leaves and a soft green aura|feitico
+maremoto|agua|a giant curling ocean wave crashing forward with foam and spray, glowing turquoise water|feitico|stormy open sea under dramatic clouds with a rocky shore

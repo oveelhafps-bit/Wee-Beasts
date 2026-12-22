@@ -194,10 +194,11 @@ func lugar_perto(lado: int, chave: String, x: float, y: float) -> Dictionary:
 		var perto = null
 		var dp := 5.0
 		for e in unid:
-			if e.lado == lado or not e.vivo or e.predio: continue
+			if e.lado == lado or not e.vivo or e.predio or (e.voa and not c.ar): continue      # só o invasor em quem a carta consegue bater
 			var de := dist(e.x, e.y, s.x, s.y)
 			if de < dp: dp = de; perto = e
-		if perto != null and dp > 0.01:
+		# só quando o dedo está na pedra ou na metade do lado do invasor: quem solta atrás dela quer a fera atrás
+		if perto != null and dp > 0.01 and (dist(s.x, s.y, x, y) < s.r or (x - s.x) * (perto.x - s.x) + (y - s.y) * (perto.y - s.y) >= 0.0):
 			var q: float = (s.r + c.r * 0.6 + 0.22) / dp
 			var px: float = s.x + (perto.x - s.x) * q
 			var py: float = s.y + (perto.y - s.y) * q
@@ -340,7 +341,7 @@ func _escolhe_alvo(u: Dictionary):
 	var md := 1e9
 	var fica: int = u.alvo.id if u.alvo != null and u.alvo.vivo and not u.alvo.estr else -1
 	# em casa, defende antes de sair: quem nascia atrás do totem não via o inimigo batendo no Coração e passava reto
-	var em_casa: bool = not u.predio and (u.y if u.lado == 0 else D.H - u.y) >= D.FY1 - (APEGO if fica >= 0 else 0.0)
+	var em_casa: bool = not u.predio and (u.y if u.lado == 0 else D.H - u.y) >= D.FY1 - (APEGO if fica >= 0 and not u.alvo.predio else 0.0)
 	if not u.soEstr:
 		var visao := maxf(D.VISAO, u.alc + 0.4)
 		var alto = null      # quem voa mais perto e ela não alcança
@@ -352,7 +353,7 @@ func _escolhe_alvo(u: Dictionary):
 			var folga := APEGO if e.id == fica else 0.0
 			var ate := D.DEFESA if em_casa and (e.y if u.lado == 0 else D.H - e.y) >= D.FY1 - folga else visao
 			if e.voa and not u.ar:
-				if d < maxf(ate, visao) and d < dalto: dalto = d; alto = e
+				if d < 3.0 and d < dalto: dalto = d; alto = e      # só avisa com quem voa de fato por perto
 				continue
 			if d - folga < maxf(ate, visao) and d - folga < md:
 				md = d - folga; m = e
