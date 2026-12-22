@@ -169,6 +169,132 @@ func _monta_sons_fim() -> void:
 			_nota(b, 150 - k * 10, 0.05, "square", 0.05, 100, k * 0.13)
 			_sopro(b, 0.05, 0.06, 700, k * 0.13))
 
+## Sons dos golpes, tiros, quedas, pousos e feitiços, um jeito para cada elemento. O número depois do nome é o volume, em dB, do
+## trecho mais forte como o ouvido escuta: do miúdo (-41) ao feitiço (-31), sempre abaixo da fanfarra do fim da partida (-27 a -30).
+func _monta_sons_impacto() -> void:
+	# golpe comum: um baque curto com o elemento por cima
+	_faz_em("bate_fogo", -37.0, func(b):
+		_nota(b, 210 + rng.randf() * 40, 0.08, "triangle", 0.1, 95); _rajada(b, 0.12, 0.16, 1100, 380); _estalinhos(b, 3, 0.02, 0.1, 1800, 3000, 0.05), 3)
+	_faz_em("bate_agua", -37.0, func(b):
+		_nota(b, 170, 0.06, "sine", 0.1, 90); _nota(b, 360 + rng.randf() * 90, 0.06, "sine", 0.09, 760, 0.012); _rajada(b, 0.09, 0.1, 1700, 600), 3)
+	_faz_em("bate_planta", -37.5, func(b):
+		_nota(b, 250 + rng.randf() * 40, 0.05, "triangle", 0.1, 130); _rajada(b, 0.05, 0.14, 2600, 1500); _rajada(b, 0.07, 0.07, 3000, 1900, 0.01, 0.045), 3)
+	_faz_em("bate_eletrico", -37.5, func(b):
+		_nota(b, 1300 + rng.randf() * 300, 0.05, "sawtooth", 0.05, 260); _rajada(b, 0.04, 0.1, 4200, 2600); _nota(b, 1900, 0.03, "square", 0.025, 700, 0.045), 3)
+	_faz_em("bate_pedra", -36.5, func(b):
+		_nota(b, 230 + rng.randf() * 40, 0.06, "triangle", 0.13, 120); _nota(b, 470, 0.03, "triangle", 0.07, 330); _rajada(b, 0.02, 0.14, 2200, 1500); _estalinhos(b, 2, 0.05, 0.12, 700, 1200, 0.03), 3)
+	_faz_em("bate_cristal", -39.0, func(b):
+		_nota(b, 1660 + rng.randf() * 200, 0.07, "triangle", 0.05, 1400); _nota(b, 2640, 0.05, "sine", 0.025); _nota(b, 240, 0.04, "triangle", 0.05, 140), 2)
+	# golpe pesado: soco grave, corpo no médio (o celular não toca o grave) e o entulho caindo depois
+	_faz_em("pancada", -32.0, func(b):
+		_nota(b, 150, 0.24, "sine", 0.24, 46); _nota(b, 300 + rng.randf() * 40, 0.12, "triangle", 0.18, 105); _rajada(b, 0.2, 0.26, 900, 220)
+		_rajada(b, 0.03, 0.2, 2400, 1500); _estalinhos(b, 5, 0.09, 0.3, 500, 1100, 0.05), 2)
+	# quem atira
+	_faz_em("tiro_fogo", -38.5, func(b): _rajada(b, 0.14, 0.14, 420, 1500, 0.02); _nota(b, 230 + rng.randf() * 40, 0.09, "sine", 0.05, 430), 2)
+	_faz_em("tiro_agua", -39.0, func(b): _nota(b, 290 + rng.randf() * 60, 0.08, "sine", 0.1, 640); _rajada(b, 0.05, 0.04, 1500, 900), 3)
+	_faz_em("tiro_planta", -39.0, func(b): _rajada(b, 0.06, 0.12, 1900, 900); _nota(b, 340 + rng.randf() * 50, 0.05, "triangle", 0.05, 210), 2)
+	_faz_em("tiro_eletrico", -40.0, func(b): _nota(b, 1700 + rng.randf() * 300, 0.06, "sawtooth", 0.05, 620); _rajada(b, 0.03, 0.05, 4500, 3000), 3)
+	_faz_em("tiro_pedra", -39.0, func(b): _nota(b, 260, 0.06, "triangle", 0.1, 170); _rajada(b, 0.04, 0.06, 1200, 700), 1)
+	# tiro em área e choque em cadeia
+	_faz_em("estouro_fogo", -34.0, func(b):
+		_nota(b, 170, 0.2, "sine", 0.18, 55); _nota(b, 290, 0.1, "triangle", 0.1, 120); _rajada(b, 0.3, 0.26, 900, 210); _estalinhos(b, 4, 0.08, 0.3, 1500, 2800, 0.04), 2)
+	_faz_em("estouro_planta", -34.5, func(b):
+		_nota(b, 300, 0.09, "sine", 0.14, 150); _rajada(b, 0.24, 0.2, 1300, 420, 0.012); _estalinhos(b, 4, 0.05, 0.22, 2200, 3400, 0.03), 2)
+	_faz_em("choque", -34.5, func(b):
+		for k in 3: _nota(b, 2300 - k * 420 + rng.randf() * 200, 0.05, "sawtooth", 0.06, 480, k * 0.05)
+		_rajada(b, 0.16, 0.1, 5200, 2400), 2)
+	# quem cai: o som do tamanho (morte, morte_grande) toca junto
+	_faz_em("morre_fogo", -34.5, func(b): _rajada(b, 0.4, 0.2, 2800, 620, 0.01); _estalinhos(b, 5, 0.04, 0.32, 1400, 2600, 0.04); _nota(b, 330, 0.12, "sine", 0.06, 130), 2)
+	_faz_em("morre_agua", -34.5, func(b):
+		_rajada(b, 0.22, 0.18, 1000, 2100, 0.008)
+		for k in 3: _nota(b, 380 + k * 130 + rng.randf() * 60, 0.07, "sine", 0.08, 800 + k * 160, 0.04 + k * 0.06), 2)
+	_faz_em("morre_planta", -35.0, func(b):
+		_nota(b, 340, 0.12, "triangle", 0.08, 170)
+		for k in 5: _rajada(b, 0.06, 0.13, 2400 + rng.randf() * 1400, 1500, 0.008, k * 0.045), 2)
+	_faz_em("morre_eletrico", -35.0, func(b):
+		_nota(b, 1700, 0.24, "sawtooth", 0.06, 170); _rajada(b, 0.08, 0.12, 4800, 2200); _nota(b, 900, 0.05, "square", 0.025, 300, 0.16), 2)
+	_faz_em("morre_pedra", -34.0, func(b):
+		_rajada(b, 0.26, 0.18, 700, 260)
+		for k in 6: _nota(b, 160 + rng.randf() * 220, 0.05, "triangle", 0.12, 90, 0.02 + k * 0.055 + rng.randf() * 0.02), 2)
+	# chegadas
+	_faz_em("pousinho", -40.0, func(b): _nota(b, 190 + rng.randf() * 30, 0.05, "triangle", 0.08, 110); _rajada(b, 0.09, 0.12, 700, 330), 2)
+	_faz_em("baque", -31.5, func(b):      # fera grande caindo no chão
+		_nota(b, 130, 0.3, "sine", 0.26, 40); _nota(b, 270, 0.13, "triangle", 0.2, 90); _rajada(b, 0.28, 0.28, 760, 190); _rajada(b, 0.02, 0.2, 1900, 1200)
+		_estalinhos(b, 6, 0.1, 0.36, 420, 950, 0.05), 2)
+	_faz_em("vento", -36.5, func(b): _rajada(b, 0.22, 0.14, 420, 1500, 0.12); _rajada(b, 0.28, 0.14, 1500, 480, 0.03, 0.18), 1)
+	_faz_em("ergue", -32.5, func(b):
+		for k in 7: _rajada(b, 0.12, 0.12 + 0.02 * k, 380, 240 + 30 * k, 0.02, k * 0.06); _nota(b, 95 + k * 14, 0.09, "triangle", 0.08, 80, k * 0.06)
+		_nota(b, 240, 0.12, "triangle", 0.16, 90, 0.44); _rajada(b, 0.16, 0.2, 900, 260, 0.004, 0.44), 1)
+	# feitiços: um som que é só dele no instante em que cai
+	_faz_em("f_geiser", -31.0, func(b):
+		_nota(b, 140, 0.2, "sine", 0.18, 60); _rajada(b, 0.5, 0.26, 420, 2600, 0.03)
+		for k in 5: _nota(b, 340 + rng.randf() * 260, 0.07, "sine", 0.06, 900, 0.1 + k * 0.07), 1)
+	_faz_em("f_trovoada", -31.0, func(b):
+		_rajada(b, 0.05, 0.3, 5600, 3000); _rajada(b, 0.06, 0.26, 4600, 2000, 0.002, 0.1); _rajada(b, 0.5, 0.24, 1600, 200, 0.01, 0.05)
+		_nota(b, 1500, 0.1, "sawtooth", 0.05, 110); _nota(b, 95, 0.5, "sine", 0.16, 40, 0.04), 1)
+	_faz_em("f_enraizar", -31.5, func(b):
+		_nota(b, 130, 0.18, "sine", 0.16, 60); _rajada(b, 0.18, 0.18, 800, 260)
+		for k in 6: _nota(b, 210 + k * 26 + rng.randf() * 20, 0.06, "triangle", 0.12, 130 + k * 16, 0.05 + k * 0.052); _rajada(b, 0.03, 0.12, 1500 + k * 180, 900, 0.002, 0.05 + k * 0.052)
+		_rajada(b, 0.2, 0.08, 3000, 1900, 0.03, 0.3), 1)
+	_faz_em("f_maremoto", -31.0, func(b):
+		_rajada(b, 0.34, 0.2, 260, 1500, 0.2); _rajada(b, 0.55, 0.28, 1700, 320, 0.03, 0.24); _nota(b, 110, 0.5, "sine", 0.18, 42, 0.18)
+		for k in 4: _nota(b, 420 + rng.randf() * 200, 0.06, "sine", 0.04, 850, 0.4 + k * 0.08), 1)
+	_faz_em("f_seiva", -32.0, func(b):
+		var fs := [523.0, 659.0, 784.0, 1047.0, 1319.0]
+		for k in 5: _nota(b, fs[k], 0.26, "triangle", 0.07, 0, k * 0.055); _nota(b, fs[k] * 2, 0.16, "sine", 0.03, 0, k * 0.055 + 0.02)
+		_rajada(b, 0.4, 0.04, 2200, 3600, 0.12), 1)
+	# lascas do totem
+	_faz_em("pedrinhas", -41.0, func(b): _estalinhos(b, 4, 0.0, 0.11, 650, 1500, 0.09); _rajada(b, 0.03, 0.05, 1800, 1100), 3)
+
+## Como _faz, mas acerta o volume pelo ouvido: tira o grave (o celular não toca), mede o trecho de 50 ms mais forte e leva ele a 'nivel' dB,
+## sem deixar o pico passar do estrondo de um totem caindo.
+func _faz_em(nome: String, nivel: float, f: Callable, variacoes := 1) -> void:
+	sons[nome] = []
+	for v in variacoes:
+		var b := PackedFloat32Array()
+		f.call(b)
+		var a := exp(-TAU * 500.0 / TAXA)
+		var y := 0.0
+		var x1 := 0.0
+		var soma := 0.0
+		var forte := 0.0
+		var pico := 0.0
+		var jan := int(0.05 * TAXA)
+		var q := PackedFloat32Array()
+		q.resize(b.size())
+		for i in b.size():
+			y = a * (y + b[i] - x1); x1 = b[i]
+			q[i] = y * y
+			soma += q[i] - (q[i - jan] if i >= jan else 0.0)
+			forte = maxf(forte, soma / jan)
+			pico = maxf(pico, absf(b[i]))
+		var g := minf(db_to_linear(nivel) / (sqrt(forte) * 1.6), 0.48 / (pico * 1.6))
+		for i in b.size(): b[i] *= g
+		sons[nome].append(_wav(b))
+
+## Chiado com o filtro deslizando de f0 a f1; o volume sobe em 'sobe' segundos e cai até o fim: vento, água, fogo e terra.
+func _rajada(buf: PackedFloat32Array, dur: float, vol: float, f0: float, f1: float, sobe := 0.003, atraso := 0.0) -> void:
+	var ini := int(atraso * TAXA)
+	var n := int(dur * TAXA)
+	if buf.size() < ini + n: buf.resize(ini + n)
+	var grave := 0.0
+	var meio := 0.0
+	for i in n:
+		var t := float(i) / TAXA
+		var k := t / dur
+		var w := 2.0 * sin(PI * minf(f0 * pow(f1 / f0, k), 6500.0) / (TAXA * 2.0))
+		var x := rng.randf() * 2.0 - 1.0
+		for r in 2:      # duas voltas por amostra: o filtro não desafina perto do agudo
+			grave += w * meio
+			meio += w * (x - grave - 0.9 * meio)
+		buf[ini + i] += meio * vol * minf(t / sobe, 1.0) * pow(1.0 - k, 1.7)
+
+## Estalinhos soltos (brasa, folha seca, pedrinha caindo): n cliques curtos entre os tempos de e ate, cada um numa altura.
+func _estalinhos(buf: PackedFloat32Array, n: int, de: float, ate: float, f0: float, f1: float, vol: float) -> void:
+	for k in n:
+		var f := rng.randf_range(f0, f1)
+		_nota(buf, f, 0.018, "triangle", vol * rng.randf_range(0.5, 1.0), f * 0.7, rng.randf_range(de, ate))
+
 var cala_ate := 0              # até quando (ms) a música fica calada no fim da partida
 ## Cala a música por um tempo (o estrondo do Coração e a fanfarra tocam sozinhos); depois ela volta subindo devagar.
 func silencia(seg: float) -> void:
@@ -211,7 +337,10 @@ func _monta_musica(rapida: bool) -> AudioStreamWAV:
 
 # ---------- uso ----------
 ## Sons que se repetem muito numa briga grande esperam um pouco (ms) antes de tocar de novo, para não tomarem os 10 tocadores.
-const ESPERA := {"golpe": 70, "golpe_grande": 70, "morte": 60, "estalo": 60, "forte": 60, "tiro_totem": 60}
+const ESPERA := {"golpe": 70, "golpe_grande": 70, "morte": 60, "estalo": 60, "forte": 90, "tiro_totem": 90, "cura": 160, "tiro": 60,
+	"bate_fogo": 85, "bate_agua": 85, "bate_planta": 85, "bate_eletrico": 85, "bate_pedra": 85, "bate_cristal": 110, "pancada": 110, "pedrinhas": 140,
+	"tiro_fogo": 90, "tiro_agua": 90, "tiro_planta": 90, "tiro_eletrico": 90, "tiro_pedra": 90, "estouro_fogo": 110, "estouro_planta": 110, "choque": 120,
+	"morre_fogo": 90, "morre_agua": 90, "morre_planta": 90, "morre_eletrico": 90, "morre_pedra": 90, "pousinho": 80, "baque": 120, "vento": 150, "ergue": 200}
 var ult_toque := {}          # nome -> quando tocou pela última vez
 func toca(nome: String, el := "") -> void:
 	if audio == 0:

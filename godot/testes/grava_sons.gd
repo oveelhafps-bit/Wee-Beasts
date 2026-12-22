@@ -6,6 +6,7 @@ func _init() -> void:
 	s._monta_sons(); s._monta_sons_fim()
 	s.mus_calma = s._monta_musica(false)
 	s.mus_corrida = s._monta_musica(true)
+	s._monta_sons_impacto()      # depois das músicas: o sorteio delas não muda e os sons antigos saem iguais
 	for nome in s.sons:
 		for i in s.sons[nome].size(): s.sons[nome][i].save_to_wav("res://som/%s_%d.wav" % [nome, i])
 	s.mus_calma.save_to_wav("res://som/musica_calma.wav")
