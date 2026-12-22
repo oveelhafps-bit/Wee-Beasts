@@ -111,13 +111,14 @@ func _draw() -> void:
 	for q in j.fx: _efeito(q, e)
 	# brasas e faíscas pequenas (as 60 mais novas: numa briga cheia, as outras não fazem falta)
 	var n := 0
+	var teto: int = [60, 24, 0][j.leveza.nivel]
 	for i in range(j.parts.size() - 1, -1, -1):
+		if n >= teto: break
 		var q: Dictionary = j.parts[i]
 		var f: float = 0.42 if q.f in ["chama", "raio"] else q.get("luz", 0.0)
 		if f <= 0.0: continue
 		_luz(_onde(q.x, q.y), maxf(q.r * 3.4, 0.22) * e, q.cor, f * clampf(q.t / q.max * 1.8, 0.0, 1.0))
 		n += 1
-		if n >= [60, 24, 0][j.leveza.nivel]: break
 
 func _efeito(q: Dictionary, e: float) -> void:
 	var k: float = 1.0 - q.t / q.max

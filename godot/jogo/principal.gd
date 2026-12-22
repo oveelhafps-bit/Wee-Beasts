@@ -1566,7 +1566,7 @@ var final_t := 0.0            # o que falta do final (o vale parado mostrando o 
 func vai_menu() -> void:
 	if not bau.is_empty() and bau.fase == "fechado": som.toca("moeda")    # saiu sem abrir: as moedas já entraram
 	bau = {}; festa_nv = {}; revela = {}
-	for l in ["verso fim", "subida", "verso", "nova", "regra carta", "regra preco"]: solta_lugar(l)
+	for l in ["verso fim", "subida", "verso", "nova"] + (["regra carta", "regra preco"] if p != null else []): solta_lugar(l)      # as duas cartas do Guia ficam entre abas; só a partida as solta
 	solta_imagens()
 	aquece_revela()      # com a fenda fechada ninguém vê a carga das imagens
 	var novo: int = premio.get("liberou_i", -1)
@@ -2391,7 +2391,7 @@ func _cabe_mais(chave: String) -> bool:
 		var t0 := Time.get_ticks_usec()
 		_t(arte)
 		_novas_us += Time.get_ticks_usec() - t0
-	_novas += 1; _novas_us += 1000
+	_novas += 1; _novas_us += 2500
 	return true
 
 ## Carta de um lugar fixo da tela (mão, Próxima, grade do baralho, ligas): moldura, arte e nome ficam prontos numa imagem, refeita
@@ -2407,7 +2407,7 @@ func carta_pronta(lugar: String, chave: String, r: Rect2, pode: bool, escolhida:
 	var d := [chave, tam, pode, escolhida, nome, nv, s]
 	var q: Dictionary = _lugares.get(lugar, {})
 	var muda: bool = q.is_empty() or q.d != d
-	if muda and (tela == "baralho" or contagem > 0) and not _cabe_mais(chave):
+	if muda and (tela in ["baralho", "ligas", "guia"] or contagem > 0) and not _cabe_mais(chave):
 		if q.is_empty() or (contagem > 0 and q.d[0] != chave):
 			draw_colored_polygon(oct(r, r.size.x * 0.07), Color("#121318")); return
 		muda = false      # mostra o que já estava neste lugar até chegar a vez da carta nova
@@ -3521,6 +3521,7 @@ func desenha_placar(vs: Vector2) -> void:
 	draw_rect(Rect2(0, TOPO - 18, vs.x, 18), Color(0, 0, 0, 0.25))
 	draw_line(Vector2(0, TOPO), Vector2(vs.x, TOPO), Color(1, 1, 1, 0.1), 2)
 	var pt: Array = p.pontos()
+	if p.fim != null and p.fim.motivo == "coracao" and p.fim.vencedor >= 0: pt[p.fim.vencedor] = 3      # o Coração caiu: os três acendem
 	var nome: String = p.rival.nome if p.rival != null else "Rival"
 	# plaquinhas de cada lado: nome em cima, pontos num círculo
 	var y0 := rec_c      # o recorte da câmera: o fundo escuro vai até a beirada, o resto desce
