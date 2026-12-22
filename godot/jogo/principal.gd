@@ -599,6 +599,7 @@ func le_eventos() -> void:
 					var o := Vector2(e.x, e.y - c.raio - 0.4) if c.feitico else imp_lugar({"id": -1, "x": e.x, "y": e.y, "r": minf(c.r, 0.69), "voa": c.voa, "predio": c.predio}, c.nome.length() * 0.27, 0.0, true)
 					texto(o.x, o.y, c.nome, D.COR.ocaso, 0.6)
 			"fim":
+				AURA.festa(self)
 				aviso = {}       # a faixa do final entra no lugar; o número do último golpe ainda sobe enquanto o Coração cai
 				imp_final(e.vencedor)
 	p.eventos.clear()
@@ -1310,6 +1311,8 @@ func efeitos(dt: float) -> void:
 	for k in 2:
 		if not baloes[k].is_empty() and baloes[k].t <= 0: baloes[k] = {}
 	if tela == "partida" and p != null and not pausa and contagem <= 0:
+		if p.fim == null:      # depois do fim o tiro que ia no ar para e some
+			for q in p.projs: AURA.rastro(self, q, dt)
 		for s in p.estr: AURA.ferido(self, s, dt)      # totem machucado solta fumaça e, perto do fim, pega fogo
 		for u in p.unid:
 			AURA.solta(self, u, dt)      # o efeito próprio das feras especiais

@@ -60,3 +60,25 @@ static func ferido(j, s: Dictionary, dt: float) -> void:
 			if randf() < dt * 6.0:
 				j.parts.append({"x": s.x + randf_range(-larg, larg), "y": s.y - randf_range(0.2, 1.3), "vx": 0.0, "vy": randf_range(-1.6, -0.8), "t": 0.6, "max": 0.6, "cor": BRASA,
 					"r": 0.17 if forma == "chama" else 0.13, "f": forma, "g": randf() * TAU, "gi": 0.0, "p": 0.0, "at": 0.0, "ch": INF, "luz": 0.5})
+
+## Rastro dos tiros: cada elemento deixa cair um pouco dele pelo caminho. Forma, quantos por segundo, tamanho, peso, freio, cor, luz.
+const RASTRO := {"fogo": [["brasa", 16.0, 0.12, -1.0, 2.0, BRASA, 0.5], ["fumo", 7.0, 0.2, -0.6, 2.0, Color(0.45, 0.4, 0.42, 0.55), 0.0]], "agua": [["gota", 13.0, 0.1, 5.0, 1.0, Color.WHITE, 0.2]],
+	"planta": [["bolha", 14.0, 0.09, 0.4, 2.0, ESPORO, 0.4]], "eletrico": [["raio", 11.0, 0.14, 0.0, 4.0, Color.WHITE, 0.0]], "": [["bolha", 12.0, 0.085, 0.0, 2.0, Color.WHITE, 0.5]]}
+static func rastro(j, q: Dictionary, dt: float) -> void:
+	if not RASTRO.has(q.el) or j.parts.size() > 180: return
+	for r in RASTRO[q.el]:
+		if randf() >= dt * r[1]: continue
+		var o: Vector2 = j.vis(q)
+		var tot := Vector2(q.ax - q.x0, q.ay - q.y0).length()
+		var fr := clampf(1.0 - Vector2(q.ax - o.x, q.ay - o.y).length() / tot, 0.0, 1.0) if tot > 0.01 else 1.0
+		var alto: float = j._altura_tiro(q, j.imp_meio(q.alvo) if q.alvo != null else 0.3, minf(tot * 0.3, 1.5) if q.area > 0 else 0.0, fr)
+		j.parts.append({"x": o.x + randf_range(-0.1, 0.1), "y": o.y - alto + randf_range(-0.1, 0.1), "vx": randf_range(-0.6, 0.6), "vy": randf_range(-0.5, 0.3), "t": 0.45, "max": 0.45,
+			"cor": j.cor_el(q.el, q.lado).lightened(0.4) if q.el == "" else r[5], "r": r[2] * randf_range(0.8, 1.3), "f": r[0], "g": randf() * TAU, "gi": 4.0, "p": r[3], "at": r[4], "ch": INF, "luz": r[6]})
+
+## Fogos no lado de quem venceu, um atrás do outro: acabam antes de o painel do fim cobrir o vale (1,5 s).
+static func festa(j) -> void:
+	if j.p.fim == null or not j.p.fim.vencedor in [0, 1]: return
+	var meio := 24.0 if j.p.fim.vencedor == 0 else 8.0
+	for i in 4:
+		var q: Dictionary = j.imp_folha(["fogo", "agua", "eletrico", "planta"][i], 9.0 + [-4.6, 4.4, -1.0, 5.4][i], meio + [-1.5, 1.0, -3.8, -3.0][i], 4.2, 0.65)
+		q.t += 0.2 + 0.28 * i
