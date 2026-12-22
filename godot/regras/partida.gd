@@ -55,6 +55,9 @@ func _init(o: Dictionary = {}) -> void:
 	baralhos = [b0, b1]
 	maos = [_nova_mao(b0), _nova_mao(b1)]
 	var d: Array = o.get("difs", [D.DIFS.normal, D.DIFS[rival.dif] if rival != null else D.DIFS.normal])
+	if rival != null and rival.has("regen") and not o.has("difs"):   # rival com essência própria (as DIFS são constantes: copia antes)
+		d = [d[0], d[1].duplicate()]
+		d[1].regen = float(rival.regen)
 	var pressa: float = rival.pressa if rival != null else 0.0
 	ias = [{"t": 1.5, "limiar": 6.0, "pressa": 0.0, "dif": d[0]}, {"t": 2.2, "limiar": 6.0 + pressa, "pressa": pressa, "dif": d[1]}]
 	mare.atual = D.sorteia_el(null, rng)
@@ -205,6 +208,11 @@ func causa_dano(e: Dictionary, dano: float, el: String, lado_atk: int, o: Dictio
 		m *= 1.2
 	if o.get("proj", false) and e.casco:
 		m *= 1.0 - e.casco
+	if fase == "folego":                         # último fôlego: os totens racham mais fácil e atiram com metade da força
+		if e.estr:
+			m *= 1.5
+		if el == "" and o.get("proj", false):    # tiro de totem ou de Coração (só eles atiram sem elemento)
+			m *= 0.5
 	var d := dano * m
 	if e.estr:
 		stats.dano_estr[lado_atk] += minf(d, e.hp)
@@ -653,7 +661,7 @@ func ia_pensa(lado: int, dt: float) -> void:
 			if melhor_c != null and mc >= c.curaArea * 1.3:
 				joga_carta(lado, o.i, melhor_c.x, melhor_c.y); return
 			continue
-		var na_estr: float = c.dano * (0.3 if c.raiz else 0.35) * (1.2 if c.el == mare.atual else 1.0)
+		var na_estr: float = c.dano * (0.3 if c.raiz else 0.35) * (1.2 if c.el == mare.atual else 1.0) * (1.5 if fase == "folego" else 1.0)
 		for s in estr:
 			if s.lado != lado and s.vivo and s.hp <= na_estr:
 				joga_carta(lado, o.i, s.x, s.y); return    # totem por um fio
@@ -670,8 +678,8 @@ func ia_pensa(lado: int, dt: float) -> void:
 				if dist(e.x, e.y, centro.x, centro.y) > c.raio * 0.9:
 					continue
 				var peso: float
-				if c.raiz:
-					peso = 1.0 if fy.call(e.y) < D.FY1 else 0.3
+				if c.raiz:                               # a raiz só segura quem anda: quem já parou para brigar vale um quarto
+					peso = (1.0 if fy.call(e.y) < D.FY1 else 0.3) * (0.25 if e.tMov < t - 0.2 else 1.0)
 				elif c.atordoa:
 					peso = minf(1.0, c.dano / e.hp) * 0.8 + (0.45 if fy.call(e.y) < D.FY1 + 2 else 0.15)
 				else:

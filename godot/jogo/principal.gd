@@ -102,8 +102,18 @@ func _t(caminho: String) -> Texture2D:
 	return tex[caminho]
 
 # ---------- partida ----------
+## Nível das feras do rival i: o da tabela, ou um abaixo da média do seu baralho, para as melhorias não deixarem todo rival fácil.
+func nivel_rival(i: int) -> int:
+	var media := 0.0
+	for k in perfil.baralho:
+		media += perfil.nivel(k)
+	if not perfil.baralho.is_empty():
+		media /= perfil.baralho.size()
+	return clampi(maxi(int(D.RIVAIS[i].nivel), int(floor(media)) - 1), 1, D.NIVEL_MAX)
+
 func comeca() -> void:
-	var r: Dictionary = D.RIVAIS[rival_i]
+	var r: Dictionary = D.RIVAIS[rival_i].duplicate()
+	r.nivel = nivel_rival(rival_i)
 	if perfil.baralho.size() != 8:
 		tela = "baralho"; info = "Seu baralho precisa de 8 cartas."; som.toca("nega"); return
 	perfil.rival = r.id
@@ -1265,7 +1275,7 @@ func desenha_menu(vs: Vector2) -> void:
 	var faixa := Rect2(pal.position.x + 40, pal.position.y + 10, pal.size.x - 80, 56)
 	caixa(faixa, Color(0.05, 0.07, 0.1, 0.78), Color(D.COR.ocaso, 0.6), 2, 14, false)
 	escreve(rv.nome + ", " + rv.titulo, faixa.get_center() + Vector2(0, -9), 20, Color("#e4d2ff") if livre else Color(1, 1, 1, 0.5), true, false)
-	var sub: String = D.DIFS[rv.dif].nome + (" · nível 2" if rv.nivel > 1 else "") + ("  ✓ vencido" if perfil.venceu.get(rv.id, false) else "") if livre else "Vença " + D.RIVAIS[rival_ver - 1].nome + " para liberar"
+	var sub: String = D.DIFS[rv.dif].nome + (" · nível %d" % nivel_rival(rival_ver) if nivel_rival(rival_ver) > 1 else "") + ("  ✓ vencido" if perfil.venceu.get(rv.id, false) else "") if livre else "Vença " + D.RIVAIS[rival_ver - 1].nome + " para liberar"
 	escreve(sub, faixa.get_center() + Vector2(0, 14), 14, Color("#ffd54f") if not livre else Color(0.89, 0.94, 0.9, 0.85), false)
 	# setas para trocar de rival
 	for lado in [-1, 1]:
