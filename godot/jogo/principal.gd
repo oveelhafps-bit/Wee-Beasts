@@ -121,11 +121,12 @@ func comeca() -> void:
 	perfil.salva()
 	p = Partida.new({"rival": r, "semente": randi(), "baralhos": [perfil.baralho.duplicate(), r.baralho.duplicate()], "niveis": perfil.todos_niveis()})
 	tela = "partida"
+	zera_mao()
 	premio = {}; bau = {}; ultimo_tic = 99; voos.clear(); alerta_totem.clear(); ult_apanhou.clear(); golpes.clear(); congela.clear()
 	dicas = {}
 	contagem = 3.0; vai = 0.0; baloes = [{}, {}]; menu_reacao = false; reacao_cd = 0.0
 	prepara_imagens()
-	som.toca("tic")
+	som.toca("tic"); som.toca("chega")
 	acum = 0.0; pausa = false; sel = -1; arrasta = false
 	textos.clear(); parts.clear(); fx.clear(); recuo.clear(); forte_cd.clear(); dano_acum.clear(); dano_cd.clear(); feed = {}
 
@@ -1013,7 +1014,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.pressed and dedo_mouse < 0: dedo_mouse = ev.index
 		elif ev.index == dedo_mouse:
 			if not ev.pressed: dedo_mouse = -1
-		elif ev.pressed and tela == "partida" and not pausa and sel >= 0 and dentro_do_vale(ev.position) and not botoes.any(func(b): return b.r.has_point(ev.position)):
+		elif ev.pressed and tela == "partida" and not pausa and dentro_do_vale(ev.position) and not botoes.any(func(b): return b.r.has_point(ev.position)) and (sel >= 0 or retoma_da_fila()):
 			arrasta = false
 			solta(ev.position)
 		return
@@ -1027,7 +1028,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			for k in range(botoes.size() - 1, -1, -1):   # o que foi desenhado por último está por cima e ganha o toque
 				if botoes[k].r.has_point(ev.position):
 					botoes[k].f.call(); return
-			if tela == "partida" and not pausa and sel >= 0 and dentro_do_vale(ev.position):
+			if tela == "partida" and not pausa and dentro_do_vale(ev.position) and (sel >= 0 or retoma_da_fila()):      # a que espera na fila muda de lugar
 				if toque: arrasta = true; mirando = tv      # com o dedo: segura para mirar, solta para jogar
 				else: solta(ev.position)
 		elif arrasta:
@@ -1058,6 +1059,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			elif ev.keycode == KEY_ESCAPE:
 				if sair_conf: sair_conf = false      # na pergunta de desistir, Esc só fecha a pergunta
 				elif sel >= 0 and not pausa: sel = -1
+				elif carta_na_fila() >= 0 and not pausa: tira_da_fila()
 				else: pausa = not pausa
 			elif ev.keycode == KEY_P:
 				pausa = not pausa
@@ -1074,6 +1076,7 @@ func reage(i: int) -> void:
 		get_tree().create_timer(0.9).timeout.connect(func(): if p == essa and p.fim == null and tela == "partida": balao(1, REACOES[randi() % 4]))
 
 func balao(lado: int, txt: String) -> void:
+	if lado == 1 and p != null and p.rival != null: txt = p.rival.get("falas", {}).get(txt, txt)      # cada rival responde do jeito dele
 	baloes[lado] = {"txt": txt, "t": 2.4}
 	som.toca("clique")
 
@@ -1242,8 +1245,10 @@ func abre_bau_clique() -> void:
 
 var ja_escolhida := false     # apertou uma carta que já estava escolhida: só desfaz se soltar em cima dela mesma
 func pega_carta(i: int) -> void:
-	ja_escolhida = sel == i
-	if not ja_escolhida: escolhe(i)
+	var da_fila := carta_na_fila() == i
+	ja_escolhida = sel == i or da_fila      # tocar na que espera na fila também desfaz; arrastar muda ela de lugar
+	if da_fila: retoma_da_fila()
+	elif not ja_escolhida: escolhe(i)
 	arrasta = sel == i
 	mirando = -9.0
 	pegou_em = mouse
@@ -1251,33 +1256,67 @@ func pega_carta(i: int) -> void:
 func escolhe(i: int) -> void:
 	if pausa or p == null or p.fim != null:
 		return
+	var f := carta_na_fila()
+	if f >= 0:      # escolher qualquer carta desfaz a fila; a própria carta dela só desfaz
+		tira_da_fila()
+		if f == i:
+			sel = -1; return
 	sel = -1 if sel == i else i
 	if sel >= 0 and contagem <= 0: dica("escolheu")
 
+## Fila: a carta pedida quando faltava pouca essência espera no lugar escolhido e entra sozinha (as regras ficam em Partida.na_fila).
+## Devolve o lugar dela na mão, ou -1.
+func carta_na_fila() -> int:
+	return -1 if p == null or p.na_fila[0] == null else p.maos[0].mao.find(p.na_fila[0].chave)
+
+func tira_da_fila() -> void:
+	p.na_fila[0] = null
+	som.toca("clique")
+
+## Tira a carta da fila e deixa ela escolhida, para mirar de novo (tocar noutro ponto do vale ou arrastar a carta).
+func retoma_da_fila() -> bool:
+	var i := carta_na_fila()
+	if i < 0 or pausa or p.fim != null: return false
+	p.na_fila[0] = null
+	sel = i
+	return true
+
+var fila_de := 1.0          # quanta essência faltava quando a carta entrou na fila (a etiqueta enche a partir daí)
+var fila_t := -9.0          # quando ela entrou
 const Y_OBJETIVO := 21.8   # altura, no vale, do "Derrube o Coração do rival" que a contagem mostra
 func solta(pos: Vector2, levada := false) -> void:
 	if p.fim != null: return
 	var w := casa_de(pos)
 	var chave: String = p.maos[0].mao[sel]
 	var c := D.carta(chave)
-	# a recusa sobe de cima da fera fantasma, que a mira desenha por cima do vale
-	var ty: float = w.y if c.feitico else w.y - c.r * 0.28 - c.r * (3.7 if c.predio else 4.4) * pow(c.r / 0.5, 0.3) * 0.8 - 0.35
-	ty = maxf(ty, 0.8)
+	var ty := acima(chave, w.y)
 	if contagem > 0:
 		# o objetivo é desenhado por cima do vale: o aviso sobe de cima dele para não ficar escondido
 		if ty > Y_OBJETIVO - 2.2 and ty < Y_OBJETIVO + 1.8: ty = Y_OBJETIVO - 2.2
 		texto(w.x, ty, "Espere o Vai!", Color("#ffd54f"), 0.75); som.toca("nega"); return
-	if p.ess[0] < c.custo:
-		var falta := ceili(c.custo - p.ess[0])
-		texto(w.x, ty, "Falta 1 de essência" if falta == 1 else "Faltam %d de essência" % falta, Color("#ff8a80"), 0.75); som.toca("nega"); return
+	var falta: float = c.custo - p.ess[0]
+	if falta > D.FILA_FALTA:
+		texto(w.x, ty, "Faltam %d de essência" % ceili(falta), Color("#ff8a80"), 0.75); som.toca("nega"); return
 	if not p.pode_colocar(0, chave, w.x, w.y):
 		texto(w.x, ty, motivo_recusa(chave, w.x, w.y), Color("#ff8a80"), 0.75); som.toca("nega"); return
+	if falta > 0.0:      # falta pouco: espera na fila, no lugar escolhido, e entra sozinha
+		p.poe_na_fila(0, chave, w.x, w.y)
+		fila_de = falta; fila_t = tv
+		som.toca("fila")
+		if perfil.audio != 0: Input.vibrate_handheld(8)
+		sel = -1
+		return
 	if not levada: voos.append({"chave": chave, "de": mao_r[sel].get_center(), "tam": mao_r[sel].size, "ate": w2s(w.x, w.y), "t": 0.0, "max": 0.26})
 	p.joga_carta(0, sel, w.x, w.y)
 	le_eventos()
 	dica("jogou")
 	if perfil.audio != 0: Input.vibrate_handheld(15)
 	sel = -1
+
+## Altura do vale logo acima da fera fantasma que a mira desenha: dali sobem as recusas e ali fica a etiqueta da fila.
+func acima(chave: String, y: float) -> float:
+	var c := D.carta(chave)
+	return maxf(0.8, y if c.feitico else y - c.r * 0.28 - c.r * (3.7 if c.predio else 4.4) * pow(c.r / 0.5, 0.3) * 0.8 - 0.35)
 
 ## Por que a carta não pode cair ali: as mesmas contas de Partida.pode_colocar, olhando primeiro o lado do vale.
 func motivo_recusa(chave: String, x: float, y: float) -> String:
@@ -1308,9 +1347,13 @@ func motivo_recusa(chave: String, x: float, y: float) -> String:
 
 ## Mira da carta escolhida, por cima de feras e totens: a fera fantasma (ou o círculo do feitiço), o alcance de quem
 ## atira, um X onde ela não pode cair e setas nas feras do rival: verde para cima em quem ela vence, vermelha para baixo em quem resiste.
+const COR_FILA := Color("#ffcf5a")      # dourado da fila: falta pouca essência e a carta espera
 var abalo_px := Vector2.ZERO      # quanto o tremor deslocou o vale neste quadro (só durante o desenho dele)
 func desenha_mira() -> void:
-	if sel < 0 or tela != "partida":
+	if tela != "partida":
+		return
+	desenha_na_fila()
+	if sel < 0:
 		return
 	var chave: String = p.maos[0].mao[sel]
 	var cs := D.carta(chave)
@@ -1318,30 +1361,17 @@ func desenha_mira() -> void:
 	if dentro_do_vale(mira()) and (not toque or arrasta):      # com o dedo, a fera fantasma só aparece enquanto ele está na tela
 		var w := casa_de(alvo)
 		alvo = w2s(w.x, w.y)
-		var ok: bool = p.pode_colocar(0, chave, w.x, w.y) and p.ess[0] >= cs.custo
-		var cor := Color(D.COR[cs.el], 0.8) if ok else Color(1, 0.4, 0.4, 0.8)
-		if cs.feitico:
-			elipse(alvo, cs.raio * esc, cs.raio * esc, Color(cor.darkened(0.55), 0.2))
-			elipse(alvo, cs.raio * esc, cs.raio * esc, Color(0.02, 0.05, 0.06, 0.45), 5.0)
-			elipse(alvo, cs.raio * esc, cs.raio * esc, Color(cor.lightened(0.25), 0.95), 2.5)
-		else:
-			if cs.alc > 1:   # alcance de quem atira: círculo tracejado com sombra, para ler até na neve
-				var ra: float = (cs.alc + cs.r) * esc
-				for i in 44:
-					var a0 := TAU * i / 44.0
-					draw_arc(alvo, ra, a0, a0 + TAU / 44.0 * 0.55, 4, Color(0, 0, 0, 0.3), 4.0, true)
-					draw_arc(alvo, ra, a0, a0 + TAU / 44.0 * 0.55, 4, Color(cor, 0.85), 2.0, true)
-			var tx := _t("feras/" + chave + "_costas")      # de costas e na quantidade certa, como vão nascer
-			var ef: float = escala_fera(chave, cs.r, cs.predio)
-			for d: Vector2 in ([Vector2(0, -0.5), Vector2(-0.55, 0.4), Vector2(0.55, 0.4)] if cs.qtd == 3 else ([Vector2(-0.42, 0), Vector2(0.42, 0)] if cs.qtd == 2 else [Vector2.ZERO])):
-				elipse(alvo + d * esc, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
-				draw_set_transform(alvo + (d + Vector2(0, -cs.r * 0.28)) * esc, 0, Vector2(ef, ef))
-				draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, 0.8 if ok else 0.35))
-			draw_set_transform(Vector2.ZERO)
-			if not ok:
-				var m := 0.45 * esc
-				draw_line(alvo + Vector2(-m, -m), alvo + Vector2(m, m), Color("#ff5a5a"), 0.12 * esc, true)
-				draw_line(alvo + Vector2(m, -m), alvo + Vector2(-m, m), Color("#ff5a5a"), 0.12 * esc, true)
+		var falta: float = cs.custo - p.ess[0]
+		var cabe: bool = p.pode_colocar(0, chave, w.x, w.y) and falta <= D.FILA_FALTA
+		var espera: bool = cabe and falta > 0.0 and contagem <= 0      # falta pouca essência: soltar aqui põe na fila
+		var cor := Color(1, 0.4, 0.4, 0.8)
+		if cabe: cor = Color(COR_FILA if espera or falta > 0.0 else D.COR[cs.el], 0.8)
+		fantasma(chave, alvo, cor, (0.62 if falta > 0.0 else 0.8) if cabe else 0.35)
+		if espera: etiqueta_fila(w2s(w.x, acima(chave, w.y)) + Vector2(0, -6), 0.9, "Vai para a fila")
+		elif not cabe and not cs.feitico:
+			var m := 0.45 * esc
+			draw_line(alvo + Vector2(-m, -m), alvo + Vector2(m, m), Color("#ff5a5a"), 0.12 * esc, true)
+			draw_line(alvo + Vector2(m, -m), alvo + Vector2(-m, m), Color("#ff5a5a"), 0.12 * esc, true)
 	# setas do elemento, como no protótipo; ficam de fora as cartas que só vão nos totens e as que não batem
 	if cs.soEstr or (cs.dano <= 0 and cs.gera == ""):
 		return
@@ -1363,54 +1393,176 @@ func desenha_mira() -> void:
 		tri.append(tri[0])
 		draw_polyline(tri, Color(0.02, 0.05, 0.06, 0.9), 2.0, true)
 
-## Contagem do começo: o rival se apresenta (fera, nome, dificuldade e jeito de jogar) e o objetivo aparece no seu lado.
+## A fera fantasma (de costas e na quantidade certa, como vai nascer), com o alcance de quem atira, ou o círculo do feitiço.
+func fantasma(chave: String, alvo: Vector2, cor: Color, a: float) -> void:
+	var cs := D.carta(chave)
+	if cs.feitico:
+		var rf: float = cs.raio * esc
+		elipse(alvo, rf, rf, Color(cor.darkened(0.55), 0.2))
+		elipse(alvo, rf, rf, Color(0.02, 0.05, 0.06, 0.45), 5.0)
+		elipse(alvo, rf, rf, Color(cor.lightened(0.25), 0.95), 2.5)
+		return
+	if cs.alc > 1:   # alcance de quem atira: círculo tracejado com sombra, para ler até na neve
+		alcance(alvo, (cs.alc + cs.r) * esc, Color(cor, 0.85))
+	var tx := _t("feras/" + chave + "_costas")
+	var ef: float = escala_fera(chave, cs.r, cs.predio)
+	for d: Vector2 in ([Vector2(0, -0.5), Vector2(-0.55, 0.4), Vector2(0.55, 0.4)] if cs.qtd == 3 else ([Vector2(-0.42, 0), Vector2(0.42, 0)] if cs.qtd == 2 else [Vector2.ZERO])):
+		elipse(alvo + d * esc, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
+		draw_set_transform(alvo + (d + Vector2(0, -cs.r * 0.28)) * esc, 0, Vector2(ef, ef))
+		draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO)
+
+## Círculo tracejado do alcance: uma malha por tamanho, feita uma vez (traço por traço eram 88 linhas suavizadas por quadro).
+var _alcances := {}
+func alcance(c: Vector2, raio: float, cor: Color) -> void:
+	var k := roundi(raio)
+	if not _alcances.has(k):
+		if _alcances.size() > 40: _alcances.clear()      # a janela mudou de tamanho muitas vezes
+		var v := PackedVector2Array()
+		var cs := PackedColorArray()
+		var ix := PackedInt32Array()
+		for faixa: Array in [[2.0, 1.2, 0.0], [1.0, 1.0, 1.0]]:      # a sombra embaixo e o traço em cima: meia largura, borda suave e quanto da cor
+			for i in 44:
+				for j in 4:
+					var z := v.size()
+					for ang: float in [TAU * (i + j * 0.1375) / 44.0, TAU * (i + (j + 1) * 0.1375) / 44.0]:
+						for o: float in [-faixa[0] - faixa[1], -faixa[0], faixa[0], faixa[0] + faixa[1]]:
+							v.append(Vector2(cos(ang), sin(ang)) * (raio + o))
+							var forte: bool = absf(o) <= faixa[0]
+							cs.append(Color(1, 1, 1, 1.0 if forte else 0.0) if faixa[2] > 0.0 else Color(0, 0, 0, 0.35 if forte else 0.0))
+					for o in 3: ix.append_array([z + o, z + o + 1, z + o + 4, z + o + 1, z + o + 5, z + o + 4])
+		_alcances[k] = malha(v, ix, cs)
+	draw_mesh(_alcances[k], null, Transform2D(0.0, c), cor)
+
+## A carta que espera na fila: a fera fantasma pulsando no lugar escolhido e a etiqueta que enche até ela entrar.
+func desenha_na_fila() -> void:
+	var q = p.na_fila[0]
+	if q == null: return
+	var pos := w2s(q.x, q.y)
+	var entra := clampf((tv - fila_t) / 0.18, 0.0, 1.0)
+	fantasma(q.chave, pos, Color(COR_FILA, 0.6 + 0.25 * sin(tv * 6)), (0.55 + 0.2 * sin(tv * 6)) * entra)
+	etiqueta_fila(w2s(q.x, acima(q.chave, q.y)) + Vector2(0, -6 - 10.0 * (1.0 - entra)), 1.0 + 0.25 * sin(entra * PI))
+
+## Etiqueta da fila, com um fio que enche conforme a essência chega.
+func etiqueta_fila(c: Vector2, s := 1.0, txt := "Na fila") -> void:
+	var m := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x / 2 + 13      # meia largura
+	var r := Rect2(-m, -15, m * 2, 30)
+	c.x = clampf(c.x, m + 5, get_viewport_rect().size.x - m - 5)
+	draw_set_transform(c, 0.0, Vector2(s, s))
+	caixa_lisa(r.grow(2), Color(0.02, 0.03, 0.06, 0.9), 14)
+	caixa_lisa(r, Color("#3b3016", 0.95), 13)
+	var q = p.na_fila[0]
+	if q != null:
+		var cheio := clampf(1.0 - (D.carta(q.chave).custo - p.ess[0]) / maxf(fila_de, 0.05), 0.0, 1.0)
+		caixa_lisa(Rect2(-m + 9, 7, m * 2 - 18, 4), Color(0, 0, 0, 0.55), 2)
+		if cheio > 0.05: caixa_lisa(Rect2(-m + 9, 7, (m * 2 - 18) * cheio, 4), COR_FILA, 2)
+	escreve(txt, Vector2(0, -4 if q != null else -1), 17, Color("#fff1d0"), false)
+	draw_set_transform(Vector2.ZERO)
+
+## Contagem do começo: a carta do rival entra deslizando (fera, nome, dificuldade e jeito de jogar) e o objetivo aparece no seu lado.
 func desenha_apresentacao() -> void:
 	var rv = p.rival
 	if rv == null:
 		return
-	var a := clampf(minf((3.0 - contagem) / 0.25, contagem / 0.3), 0.0, 1.0)
+	var t := 3.0 - contagem                              # segundos desde o começo
+	var sai := clampf(1.0 - contagem / 0.28, 0.0, 1.0)      # nos últimos instantes ela sobe para fora
+	var a := clampf(t / 0.12, 0.0, 1.0) * (1.0 - sai * sai)
 	if a <= 0.0:
 		return
+	var vs := get_viewport_rect().size
 	var cc := w2s(9, 10.2)     # no lado do rival, entre os totens dele e a fenda
+	cc.x += vs.x * 0.85 * (1.0 - passa_e_volta(t / 0.42))
+	cc.y -= 60.0 * sai * sai
 	var r := Rect2(cc.x - 230, cc.y - 85, 460, 170)
 	caixa(r, Color(0.03, 0.05, 0.06, 0.8 * a), Color(D.COR.ocaso, 0.7 * a), 2, 18, false)
 	var rosto: String = rv.baralho.filter(func(k): return not D.carta(k).feitico)[0]
 	var fc := Vector2(r.position.x + 80, r.end.y - 50)
-	elipse(fc + Vector2(0, 32), 50, 12, Color(0, 0, 0, 0.35 * a))
-	draw_set_transform(fc + Vector2(0, sin(tv * 2.2) * 3), 0, Vector2(0.5, 0.5))
-	draw_texture(_t("feras/" + rosto), Vector2(-128, -160), Color(1, 1, 1, a))
-	draw_set_transform(Vector2.ZERO)
+	# a fera pula para dentro da carta: cresce passando um pouco do tamanho, sobe e assenta
+	var pf := clampf((t - 0.22) / 0.34, 0.0, 1.0)
+	var pulo := sin(pf * PI) * 26.0
+	var tf := passa_e_volta(pf)
+	var uso: Rect2 = Medidas.USADA[rosto]
+	var alt := minf(122.0, 130.0 * uso.size.y / uso.size.x)      # todas do mesmo porte, seja qual for o enquadramento da imagem
+	elipse(fc + Vector2(0, 32), 50 * minf(1.0, pf * 1.4), 12 * minf(1.0, pf * 1.4), Color(0, 0, 0, 0.35 * a))
+	if pf > 0.0:
+		var amassa := 0.1 * sin(clampf((t - 0.56) / 0.2, 0.0, 1.0) * PI)
+		var resp := 0.02 * sin(tv * 2.6)
+		draw_set_transform(fc + Vector2(0, 34 - pulo), 0, Vector2(tf * (1.0 + amassa - resp), tf * (1.0 - amassa + resp)))
+		rosto_fera(rosto, Vector2(0, -alt / 2), alt, Color(1, 1, 1, a))
+		draw_set_transform(Vector2.ZERO)
 	var tx := r.position.x + 156
 	var lw := r.end.x - tx - 16
 	var nome: String = rv.nome + ", " + rv.titulo
 	var tam := 30
 	while tam > 20 and fonte_titulo.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > lw:
 		tam -= 1
-	draw_string(fonte_titulo, Vector2(tx, r.position.y + 52), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#e4d2ff", a))
+	# as linhas chegam uma atrás da outra, cada uma de um tico mais à direita
+	var l1 := 1.0 - pow(1.0 - clampf((t - 0.26) / 0.22, 0.0, 1.0), 3)
+	var l2 := 1.0 - pow(1.0 - clampf((t - 0.36) / 0.22, 0.0, 1.0), 3)
+	var l3 := 1.0 - pow(1.0 - clampf((t - 0.46) / 0.22, 0.0, 1.0), 3)
+	draw_string(fonte_titulo, Vector2(tx + 24 * (1.0 - l1), r.position.y + 52), nome, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("#e4d2ff", a * l1))
 	var nv: int = int(rv.get("nivel", 1))
-	draw_string(fonte, Vector2(tx, r.position.y + 82), D.DIFS[rv.dif].nome + (" · nível %d" % nv if nv > 1 else ""), HORIZONTAL_ALIGNMENT_LEFT, lw, 17, Color("#ffd54f", a))
-	draw_multiline_string(fonte_texto, Vector2(tx, r.position.y + 114), String(rv.get("fala", "")), HORIZONTAL_ALIGNMENT_LEFT, lw, 19, 2, Color(1, 1, 1, 0.85 * a))
+	draw_string(fonte, Vector2(tx + 24 * (1.0 - l2), r.position.y + 82), D.DIFS[rv.dif].nome + (" · nível %d" % nv if nv > 1 else ""), HORIZONTAL_ALIGNMENT_LEFT, lw, 17, Color("#ffd54f", a * l2))
+	draw_multiline_string(fonte_texto, Vector2(tx + 24 * (1.0 - l3), r.position.y + 114), String(rv.get("fala", "")), HORIZONTAL_ALIGNMENT_LEFT, lw, 19, 2, Color(1, 1, 1, 0.85 * a * l3))
 	# o objetivo, no seu lado do vale, com uma seta apontando para o Coração do rival
-	var oc := w2s(9, Y_OBJETIVO)
+	var lo := 1.0 - pow(1.0 - clampf((t - 0.5) / 0.3, 0.0, 1.0), 3)
+	var oc := w2s(9, Y_OBJETIVO) + Vector2(0, 40.0 * (1.0 - lo))
 	var b := sin(tv * 6) * 4
 	var seta := PackedVector2Array([oc + Vector2(0, -50 + b), oc + Vector2(13, -32 + b), oc + Vector2(-13, -32 + b)])
-	draw_colored_polygon(seta, Color("#f6e9bd", a))
+	draw_colored_polygon(seta, Color("#f6e9bd", a * lo))
 	seta.append(seta[0])
-	draw_polyline(seta, Color(0.05, 0.07, 0.07, 0.85 * a), 2.0, true)
-	escreve("Derrube o Coração do rival", oc, 28, Color("#f6e9bd", a), true, true)
+	draw_polyline(seta, Color(0.05, 0.07, 0.07, 0.85 * a * lo), 2.0, true)
+	escreve("Derrube o Coração do rival", oc, 28, Color("#f6e9bd", a * lo), true, true)
+
+## De 0 a 1 passando um pouco do ponto e voltando: entrada com vida, sem parecer travada no fim.
+func passa_e_volta(e: float) -> float:
+	e = clampf(e, 0.0, 1.0) - 1.0
+	return 1.0 + 2.4 * e * e * e + 1.4 * e * e
+
+## 3, 2, 1, Vai!: cada número chega grande e assenta; o "Vai!" estoura com riscos de luz em volta e some crescendo.
+## Um tamanho de letra só, mudado pela transformação: cada tamanho novo faz o Godot guardar folhas de letras de 2 MB.
+func desenha_contagem(vs: Vector2) -> void:
+	var c := Vector2(vs.x / 2, w2s(0, 16).y)
+	var abre := clampf((3.0 - contagem) / 0.25, 0.0, 1.0) if contagem > 0 else clampf(vai / 0.3, 0.0, 1.0)
+	abre = 1.0 - pow(1.0 - abre, 3)
+	draw_rect(Rect2(0, c.y - 2.6 * esc * abre, vs.x, 5.2 * esc * abre), Color(0.02, 0.05, 0.06, 0.5 * abre))
+	var letra := int(4.1 * esc)
+	if contagem > 0:
+		var e := ceilf(contagem) - contagem                  # de 0 a 1 dentro de cada segundo
+		var sc := 1.0 + 0.75 * pow(1.0 - clampf(e / 0.2, 0.0, 1.0), 2) - 0.12 * smoothstep(0.7, 1.0, e)
+		draw_set_transform(c, 0.0, Vector2.ONE * sc)
+		escreve(str(ceili(contagem)), Vector2.ZERO, letra, Color(D.COR.luar, clampf(e / 0.1, 0.0, 1.0) * (1.0 - smoothstep(0.72, 1.0, e))), true, true)
+	else:
+		var e := 1.0 - vai / 0.7
+		var solta_se := 1.0 - pow(1.0 - e, 3)
+		disco(c, esc * lerpf(2.0, 7.0, solta_se), esc * lerpf(1.0, 2.2, solta_se), Color(1.0, 0.86, 0.45, 0.22 * pow(1.0 - e, 2)))
+		for i in 14:
+			var ang := TAU * (i + 0.5) / 14.0
+			var compr := esc * (0.9 if i % 2 == 0 else 0.55) * (1.0 - e)
+			draw_set_transform(c + Vector2(cos(ang) * 1.5, sin(ang) * 0.8) * esc * lerpf(1.2, 4.2, solta_se), Vector2(cos(ang) * 1.5, sin(ang) * 0.8).angle())
+			disco(Vector2.ZERO, compr, 0.09 * esc, Color(1.0, 0.92, 0.6, 1.0 - e))
+		var sc := passa_e_volta(e / 0.3) + 0.35 * smoothstep(0.6, 1.0, e)
+		draw_set_transform(c, 0.06 * (1.0 - clampf(e / 0.3, 0.0, 1.0)), Vector2.ONE * maxf(0.05, sc))
+		escreve("Vai!", Vector2.ZERO, letra, Color(Color("#ffe08a"), 1.0 - smoothstep(0.62, 1.0, e)), true, true)
+	draw_set_transform(Vector2.ZERO)
+	if contagem > 0: desenha_apresentacao()
 
 ## A carta jogada voa da mão até onde caiu, encolhe girando um pouco e some.
 func desenha_voos() -> void:
-	for v in voos:
-		var e: float = v.t / v.max
-		var q := 1.0 - pow(1.0 - e, 2)
-		var meio: Vector2 = (v.de + v.ate) / 2 + Vector2(0, -60)
-		var pos: Vector2 = v.de.lerp(meio, q).lerp(meio.lerp(v.ate, q), q)
-		var sc := lerpf(0.85, 0.15, q * q)
-		draw_set_transform(pos, -0.25 * q, Vector2(sc, sc))
+	for i in voos.size():
+		var v: Dictionary = voos[i]
+		var lugar := "voo%d" % (i % 2)
 		var t2: Vector2 = v.tam
-		carta_mao(v.chave, Rect2(-t2 / 2, t2), true, true, false)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var meio: Vector2 = (v.de + v.ate) / 2 + Vector2(0, -90)
+		for atras: float in [0.22, 0.11, 0.0]:      # dois rastros apagados e, por cima, a carta
+			var e: float = v.t / v.max - atras
+			if e < 0.0 or (atras > 0.0 and not _lugares.has(lugar)): continue
+			var q := 1.0 - pow(1.0 - minf(e, 1.0), 2)
+			var sc := lerpf(1.0, 0.14, pow(minf(e, 1.0), 1.4))      # sai do tamanho da mão, de um impulso só, e some pequena onde a fera cai
+			draw_set_transform(v.de.lerp(meio, q).lerp(meio.lerp(v.ate, q), q), clampf((v.ate.x - v.de.x) / 900.0, -0.45, 0.45) * sin(q * PI * 0.75) - 0.1 * q, Vector2(sc, sc))
+			if atras > 0.0: draw_texture_rect(_lugares[lugar].vp.get_texture(), Rect2(-t2 / 2 - Vector2(4, 4), t2 + Vector2(8, 8)), false, Color(1, 1, 1, 0.3 - atras))
+			else: carta_pronta(lugar, v.chave, Rect2(-t2 / 2, t2), true, true, false)
+	draw_set_transform(Vector2.ZERO)
 
 # ---------- desenho ----------
 func _draw() -> void:
@@ -1447,16 +1599,7 @@ func _draw() -> void:
 		escreve(aviso.sub, Vector2(vs.x / 2, y + 30), 18, Color(0.89, 0.94, 0.9, a * 0.9))
 	if tela == "partida":
 		desenha_baloes()
-		if (contagem > 0 or vai > 0) and not pausa:      # na pausa, só o painel dela
-			var n := str(ceili(contagem)) if contagem > 0 else "Vai!"
-			var fr := contagem - floorf(contagem) if contagem > 0 else vai / 0.7
-			var yc := w2s(0, 16).y
-			draw_rect(Rect2(0, yc - 2.6 * esc, vs.x, 5.2 * esc), Color(0.02, 0.05, 0.06, 0.5))
-			# um tamanho de letra só, encolhido pela transformação: cada tamanho novo faz o Godot guardar folhas de letras de 2 MB
-			draw_set_transform(Vector2(vs.x / 2, yc), 0.0, Vector2.ONE * (3.2 + fr * 0.9) / 4.1)
-			escreve(n, Vector2.ZERO, int(4.1 * esc), Color(D.COR.luar, clampf(fr * 2.5, 0, 1)), true, true)
-			draw_set_transform(Vector2.ZERO)
-			if contagem > 0: desenha_apresentacao()
+		if (contagem > 0 or vai > 0) and not pausa: desenha_contagem(vs)      # na pausa, só o painel dela
 		if p.fim == null and contagem <= 0 and p.resta > 0.0 and p.resta <= 5.0 and not pausa:
 			var fs: float = p.resta - floorf(p.resta)
 			draw_set_transform(w2s(9, 12.6), 0.0, Vector2.ONE * (0.72 + 0.28 * fs))
@@ -1464,8 +1607,12 @@ func _draw() -> void:
 			draw_set_transform(Vector2.ZERO)
 		if menu_reacao and not pausa:
 			var bw := (vs.x - 20 - 30 - 50) / 4.0   # a fileira termina antes do "!", que fica livre para fechar
-			for i in 4:
-				botao(Rect2(10 + i * (bw + 10), TOPO + 8, bw, 44), REACOES[i], reage.bind(i), Color("#3a3520"))
+			for i in 4:      # estouram uma atrás da outra, a partir do "!"; a área de toque já nasce no lugar
+				var rr := Rect2(10 + i * (bw + 10), TOPO + 8, bw, 44)
+				var er := maxf(0.01, passa_e_volta((tv - reacao_t) / 0.18 - (3 - i) * 0.2))
+				draw_set_transform(rr.get_center() * (1.0 - er), 0.0, Vector2(er, er))
+				botao(rr, REACOES[i], reage.bind(i), Color("#3a3520"))
+			draw_set_transform(Vector2.ZERO)
 	if pausa and tela == "partida":
 		draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.55))
 		var bx := vs.x / 2 - 130
@@ -2638,6 +2785,9 @@ func imp_feitico_fx(q: Dictionary, k: float) -> void:
 				var m := 0.34 * esc * al
 				draw_texture_rect_region(IMP_TX, Rect2(c + Vector2(cos(a) * r * 0.75 - m, sin(a) * r * 0.7 - (0.3 + 1.6 * k) * esc - m), Vector2(m, m) * 2.0), IMP.mais, Color(1, 1, 1, minf(1.0, al * 1.5)))
 
+var ponto_ant: Array = [0, 0]      # pontos do quadro anterior e quando cada lado marcou, para o número pular
+var ponto_t: Array = [-9.0, -9.0]
+var reacao_t := -9.0              # quando a fileira de reações abriu
 func desenha_placar(vs: Vector2) -> void:
 	# fundo com degradê e fio de luz embaixo
 	draw_rect(Rect2(0, 0, vs.x, TOPO), Color(0.04, 0.06, 0.07, 0.94))
@@ -2654,9 +2804,18 @@ func desenha_placar(vs: Vector2) -> void:
 		var r := Rect2(x0, 10, pw, 44)
 		caixa(r, Color(cor.darkened(0.78), 0.95), Color(cor, 0.45), 2, 22, false)
 		var bola := Vector2(r.position.x + 22, r.get_center().y) if lado == 0 else Vector2(r.end.x - 22, r.get_center().y)
+		if pt[lado] != ponto_ant[lado]:
+			if pt[lado] > ponto_ant[lado]: ponto_t[lado] = tv
+			ponto_ant[lado] = pt[lado]
+		var pp := clampf(1.0 - (tv - ponto_t[lado]) / 0.6, 0.0, 1.0)      # marcou: o número pula com um clarão
+		if pp > 0.0:
+			bola(bola, 17 + 26 * (1.0 - pp), Color(cor, 0.5 * pp))
+			var sp := 1.0 + 0.7 * pp * absf(sin(pp * PI * 1.5))
+			draw_set_transform(bola * (1.0 - sp), 0.0, Vector2(sp, sp))
 		bola(bola, 17, cor.darkened(0.35))
 		draw_arc(bola, 17, 0, TAU, 24, cor, 2.0, true)
 		escreve(str(pt[lado]), bola + Vector2(0, -1), 24, Color.WHITE, true, true)
+		draw_set_transform(Vector2.ZERO)
 		var txt: String = "Você" if lado == 0 else nome
 		var tx := r.position.x + 44 + (pw - 52) / 2 if lado == 0 else r.position.x + 8 + (pw - 52) / 2
 		escreve(txt, Vector2(tx, r.get_center().y), 16, cor.lightened(0.2), false)
@@ -2690,12 +2849,28 @@ func desenha_placar(vs: Vector2) -> void:
 	botoes.append({"r": Rect2(vs.x - 76, 0, 76, TOPO), "f": alterna_pausa})   # área de toque maior que o desenho
 	var abre_reacoes := func():
 		if pausa or (p != null and p.fim != null): return      # na pausa e no final da partida a fileira não abre
-		menu_reacao = not menu_reacao
+		menu_reacao = not menu_reacao; reacao_t = tv
 		som.toca("clique")
 	botao(Rect2(vs.x - 50, TOPO + 8, 40, 40), "!", abre_reacoes, Color("#3a3520") if not menu_reacao else Color("#6a5a20"))
 	botoes.append({"r": Rect2(vs.x - 76, TOPO, 76, 76), "f": abre_reacoes})
 
+## A mão em movimento, só na imagem: a área de toque de cada carta continua parada no lugar dela. A escolhida sobe e assenta como
+## numa molinha, a nova vem da Próxima enquanto as vizinhas se chegam para o vão, e cada gomo de essência pula quando enche.
+const MAO_ENTRA := 0.24                          # segundos da carta nova entre a Próxima e o lugar dela
+var mao_ch: Array = ["", "", "", ""]             # a carta que cada lugar mostrava no quadro anterior
+var mao_t: Array = [-9.0, -9.0, -9.0, -9.0]      # quando a carta de cada lugar começou a entrar
+var mao_dada := false                            # começo da partida: as cartas sobem de baixo, uma por uma
+var ergue: Array = [0.0, 0.0, 0.0, 0.0]          # quanto cada carta está erguida, em pixels, e com que pressa
+var ergue_v: Array = [0.0, 0.0, 0.0, 0.0]
+var prox_ch := ""
+var prox_t := -9.0
+var gomo_t: Array = [-9.0, -9.0, -9.0, -9.0, -9.0, -9.0, -9.0, -9.0, -9.0, -9.0]      # quando cada gomo encheu
+var ess_antes := 0.0
+var gasto := {}                                  # o trecho de essência que acabou de ser pago: {de, ate, t}
+var mao_tv := 0.0
+var mao_sob := -1                                # carta sob o mouse no quadro anterior
 func desenha_mao(vs: Vector2) -> void:
+	anda_mao()
 	var y0 := vs.y - MAO
 	draw_rect(Rect2(0, y0, vs.x, MAO), Color(0.05, 0.08, 0.08, 0.95))
 	draw_line(Vector2(0, y0), Vector2(vs.x, y0), Color(0.89, 0.94, 0.9, 0.15), 2)
@@ -2704,63 +2879,87 @@ func desenha_mao(vs: Vector2) -> void:
 	var larg := (vs.x - pad * 2 - prox_w - pad * 4) / 4
 	var alt := minf(larg * 1.32, MAO - 74)
 	var ess: float = p.ess[0]
-	# próxima carta
+	var na_fila := carta_na_fila()
+	# próxima carta: a que acabou de virar a próxima cresce no lugar dela
 	var pr := Rect2(pad, y0 + 22, prox_w, minf(prox_w * 1.42, MAO - 30))
 	escreve("Próxima", Vector2(pr.get_center().x, y0 + 12), 15, Color(0.89, 0.94, 0.9, 0.6), false)
-	carta_pronta("prox", p.maos[0].prox, pr, true, false, false)
-	caixa(pr, Color(0.02, 0.03, 0.05, 0.28), Color(0, 0, 0, 0), 0, 8, false)
+	var kp := (tv - prox_t) / 0.2
+	if kp > 0.0:
+		var pv := pr if kp >= 1.0 else Rect2(pr.get_center() - pr.size * passa_e_volta(kp) / 2, pr.size * passa_e_volta(kp))
+		carta_pronta("prox", p.maos[0].prox, pv, true, false, false, 0, pr.size)
+		caixa_lisa(pv, Color(0.02, 0.03, 0.05, 0.28), 8)
 	var sem_tecla := toque or OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")   # no celular os números 1-4 não servem
-	# as quatro da mão
-	for i in 4:
-		var chave: String = p.maos[0].mao[i]
-		var c := D.carta(chave)
-		var x := pad * 2 + prox_w + i * (larg + pad * 0.66)
-		var r := Rect2(x, y0 + 14 - (18 if sel == i else 0), larg, alt)
-		if sel != i and not toque and r.has_point(mouse): r.position.y -= 5   # sobe um pouco sob o mouse
-		var pode: bool = ess >= c.custo
-		if pode and not pronta[i] and contagem <= 0: brilho[i] = 0.35
-		pronta[i] = pode
-		if brilho[i] > 0:
-			var q: float = brilho[i] / 0.35
-			r = r.grow(4 * q)
-			caixa(r.grow(4), Color(D.COR[c.el], 0.0), Color(D.COR[c.el], 0.8 * q), 4, 14, false)
-		carta_pronta("mao%d" % i, chave, r, pode, sel == i, true, 0, Vector2(larg, alt))
-		mao_r[i] = r
-		if brilho[i] > 0:   # faixa de luz que cruza a carta quando ela fica pronta
-			var q2: float = 1.0 - brilho[i] / 0.35
-			var sx := r.position.x - r.size.x * 0.3 + q2 * r.size.x * 1.9
-			var inc := r.size.y * 0.45
-			var faixa := PackedVector2Array([Vector2(sx, r.position.y), Vector2(sx + 16, r.position.y), Vector2(sx + 16 - inc, r.end.y), Vector2(sx - inc, r.end.y)])
-			var dentro := r.grow(-3)
-			var caixa_r := PackedVector2Array([dentro.position, Vector2(dentro.end.x, dentro.position.y), dentro.end, Vector2(dentro.position.x, dentro.end.y)])
-			for pedaco in Geometry2D.intersect_polygons(faixa, caixa_r):
-				if pedaco.size() >= 3 and not Geometry2D.triangulate_polygon(pedaco).is_empty(): draw_colored_polygon(pedaco, Color(1, 1, 0.9, 0.4 * sin(q2 * PI)))
-		if not pode:   # a carta vai se enchendo de essência por dentro, de baixo para cima, até dar para pagar
-			# um véu escuro cobre a carta e desce conforme a essência chega: a arte aparece de baixo para cima, sem película roxa por cima
-			var lvl := r.end.y - 3 - (r.size.y - 6) * clampf(ess / c.custo, 0, 1)
-			var cima := PackedVector2Array([Vector2(r.position.x - 1, r.position.y - 1), Vector2(r.end.x + 1, r.position.y - 1), Vector2(r.end.x + 1, lvl), Vector2(r.position.x - 1, lvl)])
-			for pedaco in Geometry2D.intersect_polygons(oct(r, r.size.x * 0.07), cima):
-				if pedaco.size() >= 3 and not Geometry2D.triangulate_polygon(pedaco).is_empty(): draw_colored_polygon(pedaco, Color(0.03, 0.04, 0.09, 0.5))
-		var da_mare: bool = c.el == p.mare.atual
-		if da_mare:   # selo da maré: o elemento da vez anda mais rápido e bate mais forte
-			var cm: Color = D.COR[c.el]
-			var bc := Vector2(r.end.x - 15, r.position.y + 15)
-			var ba := 0.75 + 0.25 * sin(tv * 4)
-			bola(bc, 11, Color(cm.darkened(0.55), ba))
-			draw_arc(bc, 11, 0, TAU, 24, Color(cm, ba), 2.0, true)
-			glifo(c.el, bc, 14, Color(cm.lightened(0.35), ba))
-		elif not sem_tecla:
-			escreve(str(i + 1), Vector2(r.end.x - 10, r.position.y + 12), 11, Color(1, 1, 1, 0.55), false)
-		if sel >= 0 and sel != i:   # com uma carta escolhida, as outras escurecem
-			draw_colored_polygon(oct(r, r.size.x * 0.07), Color(0, 0, 0, 0.3))
-		elif sel == i:   # e a escolhida ganha um brilho dourado em volta
-			for g in 3:
-				var o := oct(r.grow(2 + g * 2.5), r.size.x * 0.07 + g)
+	# as quatro da mão; a que está entrando e a escolhida passam por cima das vizinhas
+	mao_sob = -1
+	for vez in 2:
+		for i in 4:
+			var entra := clampf((tv - mao_t[i]) / MAO_ENTRA, 0.0, 1.0)
+			if (1 if entra < 1.0 or sel == i else 0) != vez: continue
+			var chave: String = p.maos[0].mao[i]
+			var c := D.carta(chave)
+			var x := pad * 2 + prox_w + i * (larg + pad * 0.66)
+			var r := Rect2(x, y0 + 14 - (18 if sel == i else 0), larg, alt)
+			if sel != i and not toque and r.has_point(mouse):   # sobe um pouco sob o mouse
+				r.position.y -= 5; mao_sob = i
+			var pode: bool = ess >= c.custo
+			if pode and not pronta[i] and contagem <= 0: brilho[i] = 0.35
+			pronta[i] = pode
+			if brilho[i] > 0: r = r.grow(4 * brilho[i] / 0.35)
+			mao_r[i] = r
+			if tela == "partida" and not pausa:   # no fim e na pausa as cartas não roubam o toque dos botões
+				botoes.append({"r": r, "f": pega_carta.bind(i)})
+			if tv < mao_t[i]: continue      # ainda não foi dada
+			# daqui para baixo é só a imagem
+			r = Rect2(x, y0 + 14 - ergue[i], larg, alt)
+			for k in 4:      # as vizinhas se chegam para o vão da que saiu e voltam quando a nova encosta
+				var ek: float = (tv - mao_t[k]) / MAO_ENTRA
+				if k != i and ek < 1.0 and not mao_dada: r.position.x += signf(k - i) * (9.0 if absi(k - i) == 1 else 4.0) * sin(ek * PI)
+			if entra < 1.0:
+				var k := 1.0 - pow(1.0 - entra, 3)
+				var de := Rect2(x, vs.y + 12, larg, alt) if mao_dada else pr
+				r = Rect2(de.position.lerp(r.position, k) - Vector2(0, sin(entra * PI) * (5.0 if mao_dada else 18.0)), de.size.lerp(r.size, k))
+			if brilho[i] > 0:
+				var q: float = brilho[i] / 0.35
+				r = r.grow(4 * q)
+				caixa(r.grow(4), Color(D.COR[c.el], 0.0), Color(D.COR[c.el], 0.8 * q), 4, 14, false)
+			carta_pronta("mao%d" % i, chave, r, pode, sel == i, true, 0, Vector2(larg, alt))
+			if brilho[i] > 0:   # faixa de luz que cruza a carta quando ela fica pronta
+				var q2: float = 1.0 - brilho[i] / 0.35
+				var sx := r.position.x - r.size.x * 0.3 + q2 * r.size.x * 1.9
+				var inc := r.size.y * 0.45
+				var faixa := PackedVector2Array([Vector2(sx, r.position.y), Vector2(sx + 16, r.position.y), Vector2(sx + 16 - inc, r.end.y), Vector2(sx - inc, r.end.y)])
+				var dentro := r.grow(-3)
+				var caixa_r := PackedVector2Array([dentro.position, Vector2(dentro.end.x, dentro.position.y), dentro.end, Vector2(dentro.position.x, dentro.end.y)])
+				for pedaco in Geometry2D.intersect_polygons(faixa, caixa_r):
+					if pedaco.size() >= 3 and not Geometry2D.triangulate_polygon(pedaco).is_empty(): draw_colored_polygon(pedaco, Color(1, 1, 0.9, 0.4 * sin(q2 * PI)))
+			if not pode:   # a carta vai se enchendo de essência por dentro, de baixo para cima, até dar para pagar
+				# um véu escuro cobre a carta e desce conforme a essência chega: a arte aparece de baixo para cima, sem película roxa por cima
+				var lvl := r.end.y - 3 - (r.size.y - 6) * clampf(ess / c.custo, 0, 1)
+				var cima := PackedVector2Array([Vector2(r.position.x - 1, r.position.y - 1), Vector2(r.end.x + 1, r.position.y - 1), Vector2(r.end.x + 1, lvl), Vector2(r.position.x - 1, lvl)])
+				for pedaco in Geometry2D.intersect_polygons(oct(r, r.size.x * 0.07), cima):
+					if pedaco.size() >= 3 and not Geometry2D.triangulate_polygon(pedaco).is_empty(): draw_colored_polygon(pedaco, Color(0.03, 0.04, 0.09, 0.5))
+			var da_mare: bool = c.el == p.mare.atual
+			if da_mare:   # selo da maré: o elemento da vez anda mais rápido e bate mais forte
+				var cm: Color = D.COR[c.el]
+				var bc := Vector2(r.end.x - 15, r.position.y + 15)
+				var ba := 0.75 + 0.25 * sin(tv * 4)
+				bola(bc, 11, Color(cm.darkened(0.55), ba))
+				draw_arc(bc, 11, 0, TAU, 24, Color(cm, ba), 2.0, true)
+				glifo(c.el, bc, 14, Color(cm.lightened(0.35), ba))
+			elif not sem_tecla:
+				escreve(str(i + 1), Vector2(r.end.x - 10, r.position.y + 12), 11, Color(1, 1, 1, 0.55), false)
+			if sel >= 0 and sel != i:   # com uma carta escolhida, as outras escurecem
+				draw_colored_polygon(oct(r, r.size.x * 0.07), Color(0, 0, 0, 0.3))
+			elif sel == i:   # e a escolhida ganha um brilho dourado em volta
+				for g in 3:
+					var o := oct(r.grow(2 + g * 2.5), r.size.x * 0.07 + g)
+					o.append(o[0])
+					draw_polyline(o, Color("#ffe9a8", (0.75 - g * 0.22) * (0.8 + 0.2 * sin(tv * 6))), 2.5, true)
+			elif na_fila == i:   # e a que espera na fila, um contorno que pulsa e a etiqueta
+				var o := oct(r.grow(3), r.size.x * 0.07 + 1)
 				o.append(o[0])
-				draw_polyline(o, Color("#ffe9a8", (0.75 - g * 0.22) * (0.8 + 0.2 * sin(tv * 6))), 2.5, true)
-		var idx := i
-		if tela == "partida" and not pausa:   # no fim e na pausa as cartas não roubam o toque dos botões
-			botoes.append({"r": r, "f": pega_carta.bind(idx)})
+				draw_polyline(o, Color(COR_FILA, 0.55 + 0.35 * sin(tv * 6)), 2.5, true)
+				etiqueta_fila(r.get_center() + Vector2(0, -r.size.y * 0.08))
 	# essência
 	var by := vs.y - 40
 	var bx := pad * 2 + prox_w
@@ -2776,16 +2975,27 @@ func desenha_mao(vs: Vector2) -> void:
 		var q := clampf(ess - i, 0.0, 1.0)
 		if q > 0.06:
 			var cg := Color("#ffd873") if q >= 1.0 else Color("#9a7a35")
+			var pula: float = clampf(1.0 - (tv - gomo_t[i]) / 0.24, 0.0, 1.0) if q >= 1.0 else 0.0      # acabou de encher: dá um pulinho claro
+			if pula > 0.0: gomo = gomo.grow(4.0 * sin(pula * PI))
 			caixa_lisa(Rect2(gomo.position, Vector2(gomo.size.x * q, gomo.size.y)), cg.darkened(0.25), 7)
 			caixa_lisa(Rect2(gomo.position, Vector2(gomo.size.x * q, gomo.size.y * 0.62)), cg, 7)
 			if q >= 1.0: caixa_lisa(Rect2(gomo.position + Vector2(5, 3), Vector2(gomo.size.x - 10, 5)), Color(1, 1, 1, 0.45), 2)
+			if pula > 0.0: caixa_lisa(gomo, Color(1, 1, 1, 0.75 * pula), 7)
+	if not gasto.is_empty():      # a essência paga some num sopro de luz, para se ver de onde saiu
+		var eg: float = (tv - gasto.t) / 0.28
+		if eg >= 1.0: gasto = {}
+		else:
+			for i in 10:
+				var i0 := clampf(gasto.de - i, 0.0, 1.0)
+				var i1 := clampf(gasto.ate - i, 0.0, 1.0)
+				if i1 - i0 > 0.08: caixa_lisa(Rect2(bx + i * gw + 2 + (gw - 4) * i0, by - 2 - 8.0 * eg, (gw - 4) * (i1 - i0), 26), Color(1.0, 0.93, 0.7, 0.8 * (1.0 - eg)), 7)
 	if dobro:   # um brilho corre pelos gomos cheios
 		var cheios := floori(ess)
 		if cheios > 0:
 			var gi := int(tv * 9) % cheios
 			caixa_lisa(Rect2(bx + gi * gw + 2, by - 2, gw - 4, 26), Color(1, 1, 1, 0.3), 7)
-	# quanto a carta escolhida (ou, no PC, a que está sob o mouse) vai gastar, ou quanto ainda falta
-	var ver := sel
+	# quanto a carta escolhida (ou a que espera na fila, ou, no PC, a que está sob o mouse) vai gastar, ou quanto ainda falta
+	var ver := sel if sel >= 0 else na_fila
 	if ver < 0 and not toque:
 		for i in 4:
 			if mao_r[i].has_point(mouse): ver = i
@@ -2793,23 +3003,27 @@ func desenha_mao(vs: Vector2) -> void:
 		var cst: float = D.carta(p.maos[0].mao[ver]).custo
 		var de := ess - cst if ess >= cst else ess      # o trecho que a carta gasta, ou o que ainda falta para ela
 		var ate := ess if ess >= cst else cst
+		var perto: bool = cst - ess <= D.FILA_FALTA      # falta pouco: a carta pode esperar na fila
 		for i in 10:      # gomo a gomo, para a luz acompanhar as peças arredondadas em vez de riscar os vãos
 			var i0 := clampf(de - i, 0.0, 1.0)
 			var i1 := clampf(ate - i, 0.0, 1.0)
 			if i1 - i0 < 0.08: continue
 			var peda := Rect2(bx + i * gw + 2 + (gw - 4) * i0, by - 2, (gw - 4) * (i1 - i0), 26)
 			if ess >= cst: caixa_lisa(peda, Color(1, 1, 1, 0.34 + 0.14 * sin(tv * 8)), 7)
-			else: contorno(peda, Color("#ff8a80", 0.95), 2, 7)
+			else: contorno(peda, Color(COR_FILA, 0.75 + 0.25 * sin(tv * 6)) if perto else Color("#ff8a80", 0.95), 2, 7)
 	if cheia:   # cheia, a essência para de encher: a barra pulsa para lembrar de gastar
 		var qc := 0.5 + 0.5 * sin(tv * 6)
 		contorno(Rect2(bx - 5, by - 7, bw + 10, 36).grow(1 + 2 * qc), Color("#fff1c4", 0.35 + 0.5 * qc), 3, 14)
 	# gema com o número colada na ponta da barra (o rótulo "Essência" sai: a gema já diz o que é)
 	var gc := Vector2(vs.x - pad - 21, by + 11)
+	var gp: float = clampf(1.0 - (tv - gomo_t[clampi(floori(ess) - 1, 0, 9)]) / 0.24, 0.0, 1.0)      # pula junto com o gomo
+	if gp > 0.0: draw_set_transform(gc * -0.12 * sin(gp * PI), 0.0, Vector2.ONE * (1.0 + 0.12 * sin(gp * PI)))
 	draw_colored_polygon(hexa(gc + Vector2(0, 2), 25), Color(0, 0, 0, 0.5))
 	draw_colored_polygon(hexa(gc, 24), Color("#8a5f1c")); draw_colored_polygon(hexa(gc, 19), Color("#e0a83a"))
 	var hg := hexa(gc, 24); hg.append(hg[0])
 	draw_polyline(hg, Color("#fff1c4"), 2.0, true)
 	escreve(str(floori(ess)), gc + Vector2(0, 1), 26, Color.WHITE)
+	draw_set_transform(Vector2.ZERO)
 	if dobro:   # selo "x2" na ponta da barra, embaixo da Próxima
 		var xr := Rect2(pad + (prox_w - 44) / 2, by - 1, 44, 24)
 		caixa(xr, Color("#0d2630"), Color("#8fdcff"), 2, 12, false)
@@ -2820,7 +3034,7 @@ func desenha_mao(vs: Vector2) -> void:
 		var lh := lw * 1.42
 		draw_set_transform(mouse, -0.08 + sin(tv * 4.0) * 0.025, Vector2.ONE)
 		elipse(Vector2(6, lh * 0.5 + 8), lw * 0.5, 8, Color(0, 0, 0, 0.3))
-		carta_mao(p.maos[0].mao[sel], Rect2(-lw / 2, -lh / 2, lw, lh), true, true, false)
+		carta_pronta("levada", p.maos[0].mao[sel], Rect2(-lw / 2, -lh / 2, lw, lh), true, true, false)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if toque and arrasta and sel >= 0 and dentro_do_vale(mira()):
 		draw_dashed_line(mouse, mira(), Color(1, 1, 1, 0.5), 2.0, 6.0)
@@ -2828,7 +3042,7 @@ func desenha_mao(vs: Vector2) -> void:
 		var ent := 1.0 - pow(1.0 - clampf((4.0 - feed.t) / 0.2, 0.0, 1.0), 3)
 		var rf := Rect2(vs.x - 122, TOPO + 8 - 90.0 * (1.0 - ent) * 0.4 - 20.0 * (1.0 - clampf(feed.t / 0.3, 0.0, 1.0)), 60, 82)
 		caixa(rf.grow(3), Color(D.COR.ocaso, 0.9 * minf(ent, clampf(feed.t / 0.3, 0.0, 1.0))), Color(0.05, 0.03, 0.1, 0.9), 2, 8, false)
-		carta_mao(feed.chave, rf, true, false, false)
+		carta_pronta("feed", feed.chave, rf, true, false, false)
 	# primeira partida: enquanto a dica pede para escolher, uma seta pula em cima da primeira carta que dá para pagar
 	if sel < 0 and tela == "partida" and aviso.get("dica", "") == "inicio" and contagem <= 0 and vai <= 0:
 		for i in 4:
@@ -2839,6 +3053,45 @@ func desenha_mao(vs: Vector2) -> void:
 				seta.append(seta[0])
 				draw_polyline(seta, Color(0.05, 0.07, 0.07, 0.9), 2.0, true)
 				break
+
+## Um quadro da mão: vê o que mudou (carta que saiu ou entrou, essência que encheu ou foi paga, carta da fila que entrou no vale) e
+## move as molinhas.
+func anda_mao() -> void:
+	var dt := clampf(tv - mao_tv, 0.0, 0.05)
+	mao_tv = tv
+	if pausa or p.fim != null: p.na_fila[0] = null      # pausar ou acabar a partida desfaz a fila
+	var s = p.saiu_da_fila[0]
+	if s != null:
+		p.saiu_da_fila[0] = null
+		if s.jogou:
+			voos.append({"chave": s.chave, "de": mao_r[s.i].get_center(), "tam": mao_r[s.i].size, "ate": w2s(s.x, s.y), "t": 0.0, "max": 0.26})
+			if perfil.audio != 0: Input.vibrate_handheld(15)
+		else:
+			texto(s.x, acima(s.chave, s.y), motivo_recusa(s.chave, s.x, s.y), Color("#ff8a80"), 0.75); som.toca("nega")
+	for i in 4:
+		if p.maos[0].mao[i] != mao_ch[i]:
+			mao_ch[i] = p.maos[0].mao[i]; mao_t[i] = tv; mao_dada = false
+			ergue[i] = 0.0; ergue_v[i] = 0.0; brilho[i] = 0.0
+			pronta[i] = p.ess[0] >= D.carta(mao_ch[i]).custo      # se já chega paga, não pisca de novo
+		var alvo := 18.0 if sel == i else (5.0 if mao_sob == i else 0.0)
+		for q in 2:
+			ergue_v[i] += ((alvo - ergue[i]) * 900.0 - ergue_v[i] * 40.0) * dt * 0.5
+			ergue[i] += ergue_v[i] * dt * 0.5
+	if p.maos[0].prox != prox_ch:
+		prox_ch = p.maos[0].prox; prox_t = tv + 0.06
+	for i in range(maxi(0, floori(ess_antes)), mini(10, floori(p.ess[0]))): gomo_t[i] = tv
+	if p.ess[0] < ess_antes - 0.5: gasto = {"de": p.ess[0], "ate": ess_antes, "t": tv}
+	ess_antes = p.ess[0]
+
+## Começo da partida: as cartas da mão são dadas uma por uma, de baixo para cima.
+func zera_mao() -> void:
+	for i in 4:
+		mao_ch[i] = p.maos[0].mao[i]; mao_t[i] = tv + 0.1 + i * 0.07
+		ergue[i] = 0.0; ergue_v[i] = 0.0; pronta[i] = false; brilho[i] = 0.0
+	mao_dada = true
+	prox_ch = p.maos[0].prox; prox_t = tv + 0.4
+	gomo_t.fill(-9.0)
+	ess_antes = p.ess[0]; gasto = {}; mao_tv = tv
 
 var palco_r := Rect2()           # onde o palco do lobby foi desenhado (arrastar nele troca de rival)
 var nega_t := -9.0               # quando tentou jogar contra um rival trancado (o botão treme)

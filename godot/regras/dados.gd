@@ -16,6 +16,7 @@ const T_MARE := 25.0
 const ESS_MAX := 10.0
 const ESS_INICIO := 5.0
 const ESS_TEMPO := 2.8
+const FILA_FALTA := 2.0      # quanta essência pode faltar para uma carta esperar na fila em vez de ser recusada
 const T_NASCE := 0.7
 const T_FEITICO := 0.55
 const PONTES := [{"x": 3.5, "w": 2.0, "central": false}, {"x": 14.5, "w": 2.0, "central": false}, {"x": 9.0, "w": 2.0, "central": true}]
@@ -90,17 +91,59 @@ const DIFS := {
 	"normal": {"nome": "Normal", "regen": 1.0, "passo": 0.85, "erro": 0.1},
 	"dificil": {"nome": "Difícil", "regen": 1.15, "passo": 0.45, "erro": 0.0},
 }
+## Jeito de jogar do computador. O neutro não pende para lado nenhum (é o dos testes e o do seu lado na demonstração); cada rival
+## troca só o que tem de diferente.
+const JEITO := {
+	"espera": 2.2,       # segundos até a primeira carta
+	"inicio": 6.0,       # essência para o primeiro ataque
+	"limiar": 5.0,       # essência para os ataques seguintes: sorteia de limiar até limiar + folga
+	"folga": 3.0,
+	"abre": 0.0,         # antes deste segundo não ataca: só constrói ou põe uma guarda no fundo
+	"apoio": 0.0,        # essência para reforçar um ataque que já está andando (0 = a mesma do ataque)
+	"guarda": 0.0,       # essência que deixa sobrar ao atacar quando tem feitiço de dano na mão
+	"alterna": 0.0,      # chance de abrir o outro flanco em vez de reforçar o que já está atacando
+	"tanque": false,     # monta o ataque atrás do tanque, que sai do fundo
+	"fundo": false,      # as feras saem de trás dos totens
+	"obra": 0.0,         # vontade de ter sempre uma construção de pé
+	"barato": 0.0,       # quanto pesa o custo na escolha da carta de ataque
+	"veloz": 0.0,        # quanto gosta de fera rápida
+	"gosto": {},         # pontos a mais por carta no ataque
+	"enxerga": 19.5,     # até que altura do vale ele repara nas feras do outro lado (17 é a sua beira da fenda, 15 a dele)
+	"olha": 18.5,        # a partir de que altura uma fera inimiga vira ameaça e ele se defende
+	"reacao": 0.0,       # segundos entre ver a ameaça e responder
+	"defende": 0.9,      # quanto de defesa quer contra cada ameaça (1 = o mesmo custo)
+	"defesa": {},        # pontos a mais por carta na defesa
+	"vale": 0.95,        # quanto o feitiço precisa render, em relação ao custo
+	"grupo": 1,          # quantas feras quer pegar com um feitiço...
+	"sozinha": 0.0,      # ...a não ser que renda tantas vezes o custo
+	"mira": 0.0,         # 1 = mira onde a fera vai estar, 0 = onde está, abaixo de 0 = onde estava
+	"dupla": false,      # prende o grupo com o Enraizar e solta outro feitiço em cima
+	"fura": 0.0,         # quanto gosta de feitiço em quem segura o ataque dele
+	"exagera": 0.0,      # tropeço: chance de se assustar e gastar demais numa defesa
+	"distrai": 0.0,      # tropeço: chance de não reparar que a fera voa nem no elemento dela
+}
 ## nivel: nível mínimo das feras do rival (a tela sobe junto com o seu baralho, veja nivel_rival em jogo/principal.gd);
-## regen, quando existe: essência do rival no lugar da que vem da dificuldade.
+## regen, passo e erro, quando existem: valem no lugar dos que vêm da dificuldade. abertura: cartas da primeira mão dele.
+## jeito: o que ele tem de diferente do neutro. falas: o que ele diz no lugar de cada reação.
 const RIVAIS := [
-	{"id": "mossa", "nome": "Mossa", "titulo": "a Guardiã", "nivel": 1, "dif": "facil", "tema": "vale", "pressa": 1.5, "fala": "Defende com calma e espera você errar.",
-		"baralho": ["cascudo", "espinheiro", "coralina", "orvalha", "pedregao", "enraizar", "fagulhas", "seiva"]},
-	{"id": "fagul", "nome": "Fagul", "titulo": "o Afobado", "nivel": 1, "dif": "normal", "tema": "vulcao", "pressa": -1.0, "fala": "Ataca sem parar com feras baratas e rápidas.",
-		"baralho": ["fagulhas", "javabrasa", "zunivolt", "rolapedra", "bolhuda", "trovoada", "enraizar", "cogumago"]},
-	{"id": "bruma", "nome": "Dona Bruma", "titulo": "a Feiticeira", "nivel": 1, "regen": 1.05, "dif": "normal", "tema": "pantano", "pressa": 0.5, "fala": "Guarda essência para os feitiços e pune feras juntas.",
-		"baralho": ["geiser", "trovoada", "enraizar", "seiva", "cogumago", "bolhuda", "javabrasa", "coralina"]},
-	{"id": "cascalho", "nome": "Rei Cascalho", "titulo": "o Pesado", "nivel": 1, "regen": 1.05, "dif": "dificil", "tema": "neve", "pressa": 0.0, "fala": "Monta ataques grandes com tanque, cura e construções.",
-		"baralho": ["pedregao", "orvalha", "colmeia", "cinzalada", "cascudo", "geiser", "zunivolt", "espinheiro"]},
+	{"id": "mossa", "nome": "Mossa", "titulo": "a Guardiã", "nivel": 1, "dif": "facil", "passo": 0.6, "erro": 0.0, "tema": "vale", "fala": "Defende com calma e espera você errar.",
+		"falas": {"Boa jogada!": "Bem pensado.", "Uau!": "Que força!", "Haha!": "Paciência vence.", "Grrr!": "Eu aguento."},
+		"baralho": ["cascudo", "espinheiro", "coralina", "orvalha", "pedregao", "enraizar", "fagulhas", "seiva"], "abertura": ["espinheiro", "cascudo"],
+		"jeito": {"espera": 3.5, "abre": 22.0, "inicio": 9.5, "limiar": 9.0, "folga": 0.6, "apoio": 6.5, "fundo": true, "obra": 5.0, "olha": 20.0, "reacao": 1.7, "defende": 1.1,
+			"defesa": {"espinheiro": 3.0, "cascudo": 1.5}, "vale": 1.0, "mira": -1.0, "exagera": 0.35, "distrai": 0.3}},
+	{"id": "fagul", "nome": "Fagul", "titulo": "o Afobado", "nivel": 1, "regen": 1.01, "dif": "normal", "passo": 0.5, "erro": 0.0, "tema": "vulcao", "fala": "Ataca sem parar com feras baratas e rápidas.",
+		"falas": {"Boa jogada!": "Boa! De novo!", "Uau!": "Caramba!", "Haha!": "Rápido demais!", "Grrr!": "Não vale!"},
+		"baralho": ["fagulhas", "cogulinhos", "zunivolt", "dentuco", "javabrasa", "rolapedra", "trovoada", "enraizar"], "abertura": ["fagulhas", "cogulinhos"],
+		"jeito": {"espera": 0.8, "inicio": 2.0, "limiar": 3.8, "folga": 0.8, "alterna": 0.5, "barato": 0.5, "veloz": 1.0, "enxerga": 24.0, "olha": 15.0, "reacao": 0.5, "defende": 0.5, "vale": 1.0, "fura": 0.35}},
+	{"id": "bruma", "nome": "Dona Bruma", "titulo": "a Feiticeira", "nivel": 1, "dif": "normal", "erro": 0.0, "tema": "pantano", "fala": "Guarda essência para os feitiços e pune feras juntas.",
+		"falas": {"Boa jogada!": "Eu já previa...", "Uau!": "Curioso...", "Haha!": "Hihihi, caíram!", "Grrr!": "Isso terá volta..."},
+		"baralho": ["geiser", "trovoada", "enraizar", "seiva", "cogumago", "bolhuda", "javabrasa", "coralina"], "abertura": ["enraizar", "geiser", "bolhuda"],
+		"jeito": {"espera": 3.0, "abre": 8.0, "inicio": 7.0, "limiar": 6.0, "folga": 2.0, "guarda": 3.0, "fundo": true, "enxerga": 25.0, "reacao": 0.5, "vale": 0.9, "grupo": 2, "sozinha": 1.9, "mira": 1.0, "dupla": true}},
+	{"id": "cascalho", "nome": "Rei Cascalho", "titulo": "o Pesado", "nivel": 1, "regen": 1.01, "dif": "dificil", "tema": "neve", "fala": "Monta ataques grandes com tanque, cura e construções.",
+		"falas": {"Boa jogada!": "Nada mau.", "Uau!": "Hmpf!", "Haha!": "Esmaguei!", "Grrr!": "Minha muralha!"},
+		"baralho": ["pedregao", "orvalha", "colmeia", "cinzalada", "cascudo", "geiser", "zunivolt", "espinheiro"], "abertura": ["pedregao", "orvalha"],
+		"jeito": {"espera": 2.5, "inicio": 6.0, "limiar": 6.5, "folga": 1.0, "apoio": 3.0, "tanque": true, "obra": 3.0, "enxerga": 24.0, "reacao": 0.3,
+			"gosto": {"pedregao": 3.0}, "defesa": {"orvalha": -6.0, "cinzalada": -2.0}, "grupo": 2, "sozinha": 2.0, "mira": 1.0}},
 ]
 const NIVEL_MAX := 5
 const NIVEL_GANHO := 0.08

@@ -295,6 +295,14 @@ func _estalinhos(buf: PackedFloat32Array, n: int, de: float, ate: float, f0: flo
 		var f := rng.randf_range(f0, f1)
 		_nota(buf, f, 0.018, "triangle", vol * rng.randf_range(0.5, 1.0), f * 0.7, rng.randf_range(de, ate))
 
+## Sons do sistema da partida: a carta que fica esperando na fila e a carta do rival chegando no começo.
+func _monta_sons_sistema() -> void:
+	_faz("fila", func(b): _nota(b, 440, 0.09, "triangle", 0.06, 520); _nota(b, 660, 0.14, "sine", 0.045, 0, 0.08))
+	_faz("chega", func(b):
+		_sopro(b, 0.3, 0.07, 900)
+		_nota(b, 90, 0.26, "sine", 0.13, 48, 0.24)
+		_sopro(b, 0.12, 0.06, 320, 0.24))
+
 var cala_ate := 0              # até quando (ms) a música fica calada no fim da partida
 ## Cala a música por um tempo (o estrondo do Coração e a fanfarra tocam sozinhos); depois ela volta subindo devagar.
 func silencia(seg: float) -> void:

@@ -1,6 +1,6 @@
 ## Wee Beasts · regras e simulação de uma partida, e o rival do computador.
-## Passado linha a linha do protótipo (prototipo/js/jogo.js e ia.js). A partida anda em passos fixos e só usa o
-## sorteio com semente, então a mesma semente repete a mesma partida, aqui e no navegador.
+## Nasceu do protótipo (prototipo/js/jogo.js e ia.js); desde 22/12 o andar das feras e o jeito dos rivais são só daqui. A partida
+## anda em passos fixos e só usa o sorteio com semente, então a mesma semente repete a mesma partida em qualquer aparelho.
 ## Nada daqui desenha nem toca som: os acontecimentos que a tela mostra saem em `eventos`, que quem desenha esvazia.
 extends RefCounted
 
@@ -24,6 +24,8 @@ var feit: Array = []
 var ess := [D.ESS_INICIO, D.ESS_INICIO]
 var maos: Array = []
 var baralhos: Array = []
+var na_fila: Array = [null, null]         # por lado: carta pedida um pouco antes da essência, {chave, x, y}; entra sozinha quando der para pagar
+var saiu_da_fila: Array = [null, null]    # o que houve com ela, {chave, x, y, i, jogou}, para a tela mostrar (quem mostra esvazia)
 var mare := {"atual": "", "prox": "", "t": D.T_MARE}
 var ponte := 0.0
 var nv: Array = [1, 1]     # nível das cartas por lado: um número para todas, ou {carta: nível}
@@ -53,13 +55,16 @@ func _init(o: Dictionary = {}) -> void:
 		b0 = D.baralho_rival(rng) if demo else D.BARALHO_PADRAO.duplicate()
 		b1 = rival.baralho.duplicate() if rival != null else D.baralho_rival(rng)
 	baralhos = [b0, b1]
-	maos = [_nova_mao(b0), _nova_mao(b1)]
+	maos = [_nova_mao(b0), _nova_mao(b1, rival.get("abertura", []) if rival != null else [])]
 	var d: Array = o.get("difs", [D.DIFS.normal, D.DIFS[rival.dif] if rival != null else D.DIFS.normal])
-	if rival != null and rival.has("regen") and not o.has("difs"):   # rival com essência própria (as DIFS são constantes: copia antes)
+	if rival != null and not o.has("difs"):          # rival com essência, pressa de pensar ou distração próprias (as DIFS são constantes: copia antes)
 		d = [d[0], d[1].duplicate()]
-		d[1].regen = float(rival.regen)
-	var pressa: float = rival.pressa if rival != null else 0.0
-	ias = [{"t": 1.5, "limiar": 6.0, "pressa": 0.0, "dif": d[0]}, {"t": 2.2, "limiar": 6.0 + pressa, "pressa": pressa, "dif": d[1]}]
+		for q in ["regen", "passo", "erro"]:
+			if rival.has(q): d[1][q] = float(rival[q])
+	var j: Dictionary = D.JEITO.duplicate()
+	if rival != null: j.merge(rival.get("jeito", {}), true)
+	ias = [{"t": 1.5, "limiar": 6.0, "dif": d[0], "j": D.JEITO, "viu": {}, "combo": null, "flanco": 0},
+		{"t": j.espera, "limiar": j.inicio, "dif": d[1], "j": j, "viu": {}, "combo": null, "flanco": 1}]
 	mare.atual = D.sorteia_el(null, rng)
 	mare.prox = D.sorteia_el(mare.atual, rng)
 	for lado in [0, 1]:
@@ -84,8 +89,12 @@ func _ev(tipo: String, dados: Dictionary = {}) -> void:
 	dados["tipo"] = tipo
 	eventos.append(dados)
 
-func _nova_mao(b: Array) -> Dictionary:
+## abre: cartas que vêm na primeira mão (as que mostram o jeito do rival logo no começo).
+func _nova_mao(b: Array, abre: Array = []) -> Dictionary:
 	var e := D.embaralha(b.duplicate(), rng)
+	for i in abre.size():
+		var k := e.find(abre[i])
+		if k > i: e[k] = e[i]; e[i] = abre[i]
 	return {"mao": e.slice(0, 4), "prox": e[4], "fila": e.slice(5)}
 
 func _cria_estr(lado: int, tipo: String, x: float, y: float) -> Dictionary:
@@ -112,7 +121,12 @@ func cria_unid(chave: String, lado: int, x: float, y: float) -> Dictionary:
 		"dano": c.dano * m_n, "cad": c.cad, "alc": c.alc, "vel": c.vel, "proj": c.proj, "area": c.area,
 		"cd": 0.25, "nasce": D.T_NASCE, "pousou": false, "raiz": 0.0, "atord": 0.0, "alvo": null, "tAlvo": 0.0,
 		"anda": 0.0, "golpe": 0.0, "flash": 0.0, "tForte": 0.0, "dx": 0.0, "dy": 1.0 if lado else -1.0, "vivo": true,
-		"tG": null, "tMov": -1.0, "estr": false}
+		"tG": null, "tMov": -1.0, "estr": false,
+		# briga e caminho: está batendo; lugar em volta do alvo (de quem, direção e distância); rumo, quando contornou e quando olhou em
+		# volta; espera (negativa: pedindo passagem); passo para o lado que dá a uma aliada; faixa da ponte; e a última posição marcada,
+		# para notar que não sai do lugar
+		"luta": false, "vagaDe": -1, "vagaX": 0.0, "vagaY": 0.0, "vagaR": 0.0, "mx": 0.0, "my": 0.0, "tVira": -9.0, "rumo": LIVRE, "tRumo": 0.0,
+		"espera": 0.0, "abreX": 0.0, "abreY": 0.0, "tAbre": 0.0, "faixa": x, "tFaixa": -9.0, "marcaX": x, "marcaY": y, "tMarca": -9.0}
 	id += 1
 	return u
 
@@ -191,6 +205,24 @@ func joga_carta(lado: int, i: int, x: float, y: float) -> void:
 	_ev("anel", {"x": x, "y": y, "r0": 0.2, "r1": 1.3, "el": c.el, "dur": 0.35})
 	_gira(lado, i)
 	_ev("jogou", {"lado": lado, "chave": chave, "x": x, "y": y})
+
+## Pede uma carta que ainda não dá para pagar: fica esperando no lugar escolhido e entra sozinha no passo em que a essência chega.
+## Só uma por vez, só se faltar pouco (D.FILA_FALTA) e só onde ela já poderia cair.
+func poe_na_fila(lado: int, chave: String, x: float, y: float) -> bool:
+	if ess[lado] < D.carta(chave).custo - D.FILA_FALTA or not maos[lado].mao.has(chave) or not pode_colocar(lado, chave, x, y):
+		return false
+	na_fila[lado] = {"chave": chave, "x": x, "y": y}
+	return true
+
+func _anda_fila(lado: int) -> void:
+	var q: Dictionary = na_fila[lado]
+	var i: int = maos[lado].mao.find(q.chave)
+	if i >= 0 and ess[lado] < D.carta(q.chave).custo:
+		return
+	na_fila[lado] = null
+	var ok: bool = i >= 0 and pode_colocar(lado, q.chave, q.x, q.y)      # o lugar pode ter sido ocupado enquanto ela esperava
+	if ok: joga_carta(lado, i, q.x, q.y)
+	saiu_da_fila[lado] = {"chave": q.chave, "x": q.x, "y": q.y, "i": i, "jogou": ok}
 
 # ---------- dano e quedas ----------
 ## o: {proj: veio de tiro, ox e oy: de onde veio o golpe}
@@ -276,50 +308,318 @@ func _escolhe_alvo(u: Dictionary):
 			md = d; m = e
 	return m
 
-## Devolve {x, y}. Nada de Vector2 nas regras: no Godot ele guarda 32 bits e a partida sairia diferente da do navegador.
-func _destino(u: Dictionary, a: Dictionary) -> Dictionary:
+## Lugar em volta do alvo. Quem ataca o mesmo alvo se espalha num círculo em volta dele (os de perto encostados, os de longe no
+## alcance): cada fera fica com o ponto livre mais perto de onde já está. Todas indo para o centro do alvo faziam fila atrás da
+## primeira ou se amontoavam. Só raiz quadrada e contas simples: seno e cosseno mudam na última casa de um aparelho para outro.
+const VOLTA := [[1.0, 0.0], [0.9659258262890683, 0.25881904510252074], [0.8660254037844387, 0.5], [0.7071067811865476, 0.7071067811865476],
+	[0.5, 0.8660254037844387], [0.25881904510252074, 0.9659258262890683], [0.0, 1.0], [-0.25881904510252074, 0.9659258262890683], [-0.5, 0.8660254037844387],
+	[-0.7071067811865476, 0.7071067811865476], [-0.8660254037844387, 0.5], [-0.9659258262890683, 0.25881904510252074], [-1.0, 0.0]]      # cosseno e seno de 0 a 180 graus, de 15 em 15
+const CORPO := 1.2            # o corpo desenhado é mais largo que o raio: espaço que cada fera pede em volta do alvo, em raios
+func _acha_vaga(u: Dictionary, a: Dictionary) -> void:
+	var raio: float = a.r + u.r + u.alc * (0.5 if u.alc < 1.0 else 0.94)
+	var bx: float = u.x - a.x
+	var by: float = u.y - a.y
+	var L := hyp(bx, by)
+	if L < 1e-3:
+		bx = 0.0; by = 1.0 if u.lado == 0 else -1.0; L = 1.0
+	bx /= L; by /= L
+	var os := []                                      # quem já tem lugar em volta dele: [x, y, raio]; quem está batendo vale onde está
+	var pende := 0.0                                  # de que lado (esquerda ou direita do caminho) há mais gente
+	for e in unid:
+		if e.vagaDe != a.id or e.id == u.id or e.lado != u.lado or e.voa != u.voa or not e.vivo:
+			continue
+		if not e.luta and dist(e.x, e.y, a.x, a.y) - e.r > L - u.r + 0.1:
+			continue                                      # quem está mais longe do alvo não segura o lugar de quem chega antes
+		var ex: float = e.x if e.luta else a.x + e.vagaX * e.vagaR
+		var ey: float = e.y if e.luta else a.y + e.vagaY * e.vagaR
+		os.append([ex, ey, e.r])
+		pende += bx * (ey - a.y) - by * (ex - a.x)
+	var foge: bool = a.get("tMov", -9.0) > t - 0.2      # alvo andando: pega o lugar mais perto, sem dar volta
+	if u.vagaDe == a.id and u.vagaX * bx + u.vagaY * by > (0.9 if foge else 0.0):
+		var vx: float = a.x + u.vagaX * raio
+		var vy: float = a.y + u.vagaY * raio
+		if _cabe(u, vx, vy) and _vaga_livre(u, vx, vy, os, 1.1):
+			u.vagaR = raio
+			return                                        # a dela continua boa
+	var meia: bool = not u.voa and regiao(a.y) == 1    # alvo em cima da ponte: só dá para chegar por este lado
+	var s0 := -1.0 if pende > 0.0 else 1.0
+	for folga: float in ([1.02] if foge else [CORPO, 1.02]):
+		var chao := [false, false]                    # de cada lado: já passou por chão bom; se depois dele vem água, totem ou beirada, fecha
+		var fecha := [false, false]
+		for k in (6 if meia else 13):
+			for s: float in [s0, -s0]:
+				var il := 0 if s > 0.0 else 1
+				if fecha[il]:
+					continue
+				var cx: float = bx * VOLTA[k][0] - by * VOLTA[k][1] * s
+				var cy: float = by * VOLTA[k][0] + bx * VOLTA[k][1] * s
+				if not _cabe(u, a.x + cx * raio, a.y + cy * raio):
+					fecha[il] = chao[il]
+					continue
+				chao[il] = true
+				if k == 0: chao[1 - il] = true
+				if _vaga_livre(u, a.x + cx * raio, a.y + cy * raio, os, folga):
+					u.vagaDe = a.id; u.vagaX = cx; u.vagaY = cy; u.vagaR = raio
+					return
+				if k == 0 or k == 12:
+					break
+	u.vagaDe = -1                                     # roda cheia: vai chegando por trás de quem está batendo
+
+func _vaga_livre(u: Dictionary, x: float, y: float, os: Array, folga: float) -> bool:
+	for o in os:
+		var mn: float = (u.r + o[2]) * folga
+		if (x - o[0]) * (x - o[0]) + (y - o[1]) * (y - o[1]) < mn * mn:
+			return false
+	return true
+
+## A fera cabe neste ponto do chão: dentro do vale, fora da água (só em cima de uma ponte) e fora de totens e Corações.
+func _cabe(u: Dictionary, x: float, y: float) -> bool:
+	if x < u.r or x > D.W - u.r or y < u.r or y > D.H - u.r:
+		return false
 	if u.voa:
-		return {"x": a.x, "y": a.y}
+		return true
+	if y > D.FY0 and y < D.FY1:
+		for q in D.PONTES:
+			if (not q.central or ponte >= 1.0) and absf(x - q.x) <= maxf(0.05, q.w / 2 - u.r * 0.6) + 0.02:
+				return true
+		return false
+	for s in estr:
+		if s.vivo and dist(s.x, s.y, x, y) < (s.r + u.r) * 0.9:
+			return false
+	return true
+
+## Rumo livre mais perto do desejado: contorna quem está parado no caminho (aliadas, construções, totens e o próprio alvo) em vez
+## de empurrar. Guarda a direção em u.mx e u.my e devolve o que achou.
+enum {LIVRE, CONTORNA, SEM_PASSAGEM}
+var _ob: Array = []             # o que está perto de quem anda: [x e y em relação a ela, raios somados, distância]
+func _rumo(u: Dictionary, gx: float, gy: float, a: Dictionary) -> int:
+	var dx: float = gx - u.x
+	var dy: float = gy - u.y
+	var L := hyp(dx, dy)
+	if L < 0.02:
+		return SEM_PASSAGEM
+	var px: float = u.mx                              # o rumo de antes
+	var py: float = u.my
+	dx /= L; dy /= L
+	u.mx = dx; u.my = dy
+	_ob.clear()
+	var tapado := false
+	for e in unid:
+		var ox: float = e.x - u.x
+		if ox > 2.7 or ox < -2.7:
+			continue
+		var oy: float = e.y - u.y
+		if oy > 2.7 or oy < -2.7 or e.voa != u.voa or e.id == u.id or not e.vivo:
+			continue
+		if e.lado != u.lado:                          # inimiga que não é o alvo: força a passagem, como sempre
+			if e.id != a.id:
+				continue
+		elif u.soEstr and e.r < u.r * 0.8:            # o tanque e a investida abrem caminho entre as aliadas menores
+			continue
+		elif e.tMov > t - 0.07 and e.dx * dx + e.dy * dy > 0.5 and e.vel >= u.vel * 0.9:
+			continue                                      # vai para o mesmo lado e não é mais lenta: andam juntas
+		var ro: float = e.r + u.r
+		var d := hyp(ox, oy)
+		if d > ro + 1.1:
+			continue
+		_ob.append([ox, oy, ro, d])
+		if _no_caminho(ox, oy, ro, dx, dy, L):
+			tapado = true
+	if not u.voa:
+		for s in estr:
+			if not s.vivo:
+				continue
+			var ox: float = s.x - u.x
+			var oy: float = s.y - u.y
+			var ro: float = s.r * 0.9 + u.r
+			var d := hyp(ox, oy)
+			if d > ro + 1.1:
+				continue
+			_ob.append([ox, oy, ro, d])
+			if _no_caminho(ox, oy, ro, dx, dy, L):
+				tapado = true
+	if not tapado:
+		return LIVRE
+	var melhor := -9.0
+	var achou := false
+	var firme: bool = t - u.tVira < 0.5                # já está contornando: prefere seguir por onde ia, sem ziguezague
+	for o in _ob:                                     # rente a cada um dos que estão perto, pela esquerda e pela direita
+		var d: float = maxf(o[3], 1e-3)
+		var sb: float = minf(1.0, o[2] * 1.03 / d)
+		var cb := sqrt(1.0 - sb * sb)
+		var ux: float = o[0] / d
+		var uy: float = o[1] / d
+		for s: int in [1, -1]:
+			var cx := ux * cb - uy * sb * s
+			var cy := uy * cb + ux * sb * s
+			var nota: float = cx * dx + cy * dy
+			if nota < -0.5:
+				continue
+			if firme:
+				var segue := cx * px + cy * py
+				if segue < -0.3:                          # voltar por onde veio é sinal de que não há passagem: melhor esperar
+					continue
+				nota += 0.6 * segue
+			if nota <= melhor or not _cabe(u, u.x + cx * 0.35, u.y + cy * 0.35):
+				continue
+			var bom := true
+			for q in _ob:
+				if not is_same(q, o) and _no_caminho(q[0], q[1], q[2] * 0.98, cx, cy, 1.4):
+					bom = false; break
+			if bom:
+				melhor = nota; achou = true; u.mx = cx; u.my = cy
+	if achou:
+		u.tVira = t
+		return CONTORNA
+	return SEM_PASSAGEM
+
+## O caminho reto na direção (cx, cy), por L casas, encosta em quem está em (ox, oy) com raios somados ro?
+static func _no_caminho(ox: float, oy: float, ro: float, cx: float, cy: float, L: float) -> bool:
+	var ao := ox * cx + oy * cy
+	if ao <= 0.0:
+		return false
+	if ao > L:                                        # fica depois do fim: só atrapalha se o fim cair em cima dele
+		return (ox - cx * L) * (ox - cx * L) + (oy - cy * L) * (oy - cy * L) < ro * ro * 0.9
+	return absf(ox * cy - oy * cx) < ro * 0.96
+
+## Um passo do andar: vai para o seu lugar em volta do alvo (ou para a sua faixa da ponte, se ele está do outro lado da fenda),
+## contornando quem está parado. Sem passagem, espera um instante e depois pede licença: as aliadas chegam para o lado.
+func _anda(u: Dictionary, a: Dictionary, dt: float) -> void:
+	var gx: float = a.x
+	var gy: float = a.y
 	var ru := regiao(u.y)
 	var ra := regiao(a.y)
-	if ru == ra:
-		return {"x": a.x, "y": a.y}
-	var ps := pontes_ativas()
+	# alvo em cima da ponte e ela já na boca: vai direto nele, como se já estivesse em cima também
+	if not u.voa and ru != ra and not (ra == 1 and absf(u.y - (D.FY0 + D.FY1) / 2) < 1.6 and _cabe(u, u.x, (D.FY0 + D.FY1) / 2)):
+		var w := _destino(u, a)
+		gx = w.x; gy = w.y
+	elif u.vagaDe == a.id:
+		gx += u.vagaX * u.vagaR; gy += u.vagaY * u.vagaR
+	var v := _vel(u) * dt
+	if t - u.tMarca > 0.7:                            # quase não saiu do lugar em 0,7 s: também pede licença
+		if t - u.tMarca < 0.8 and dist(u.x, u.y, u.marcaX, u.marcaY) < u.vel * 0.17:
+			u.espera = -0.6
+		u.marcaX = u.x; u.marcaY = u.y; u.tMarca = t
+	var falta := hyp(gx - u.x, gy - u.y)
+	if u.espera >= 0.0:
+		if t >= u.tRumo:                              # olha em volta umas 12 vezes por segundo, não a cada passo
+			u.rumo = _rumo(u, gx, gy, a); u.tRumo = t + 0.075
+		elif u.rumo == LIVRE and falta > 1e-3:
+			u.mx = (gx - u.x) / falta; u.my = (gy - u.y) / falta
+		if u.rumo == SEM_PASSAGEM:
+			u.espera += dt
+			if u.espera > 0.4: u.espera = -0.6
+			return
+		u.espera = maxf(0.0, u.espera - dt)
+	else:
+		u.espera = minf(0.0, u.espera + dt); u.tRumo = 0.0
+		if falta > 1e-3: u.mx = (gx - u.x) / falta; u.my = (gy - u.y) / falta
+		_pede_passagem(u)
+	# vira aos poucos: a direção nova entra em uns três passos, para o caminho não quebrar em quinas
+	var dx: float = u.dx * 0.55 + u.mx * 0.45
+	var dy: float = u.dy * 0.55 + u.my * 0.45
+	var L := hyp(dx, dy)
+	if L < 0.3:                                       # quase meia-volta: vira de uma vez
+		dx = u.mx; dy = u.my; L = 1.0
+	u.dx = dx / L; u.dy = dy / L
+	v = minf(v, falta)
+	u.x += u.dx * v; u.y += u.dy * v
+	u.anda += v
+	u.tMov = t
+
+## As aliadas encostadas na frente dela dão um passo para o lado em que já estão (veja tAbre em _atualiza_unid).
+func _pede_passagem(u: Dictionary) -> void:
+	for e in unid:
+		if e.lado != u.lado or e.id == u.id or e.voa != u.voa or e.predio or not e.vivo:
+			continue
+		var ox: float = e.x - u.x
+		var oy: float = e.y - u.y
+		if ox * u.mx + oy * u.my <= 0.0 or hyp(ox, oy) > e.r + u.r + 0.4:
+			continue
+		var s := 1.0 if u.mx * oy - u.my * ox >= 0.0 else -1.0
+		e.abreX = -u.my * s; e.abreY = u.mx * s; e.tAbre = 0.35
+
+## Atiradoras e voadoras paradas uma atrás da outra abrem em linha: quem está tapada por outra vai aos poucos para o lado.
+func _abre_fila(u: Dictionary) -> void:
+	for e in unid:
+		if e.lado != u.lado or e.id == u.id or e.voa != u.voa or not e.luta or not e.vivo:
+			continue
+		var mn: float = u.r + e.r
+		var ox: float = u.x - e.x
+		if absf(ox) > mn * 1.15 or absf(u.y - e.y) > mn * 1.7:
+			continue
+		u.abreX = 0.5 if ox > 0.0 or (ox == 0.0 and u.id > e.id) else -0.5
+		u.abreY = 0.0; u.tAbre = 0.32
+		return
+
+## Para onde ir quando o alvo está do outro lado da fenda: a boca da ponte, na faixa escolhida, e depois reto até a outra margem.
+## Devolve {x, y}. Nada de Vector2 nas regras: no Godot ele guarda 32 bits e a partida sairia diferente da do navegador.
+func _destino(u: Dictionary, a: Dictionary) -> Dictionary:
+	var ru := regiao(u.y)
+	var ra := regiao(a.y)
+	if t - u.tFaixa > 0.3:
+		_escolhe_faixa(u, a, ru, ra)
 	if ru == 1:                                       # já está numa ponte: segue reto até o outro lado
-		var p: Dictionary = ps[0]
+		return {"x": u.faixa, "y": D.FY0 - 0.3 if ra == 0 else D.FY1 + 0.3}
+	var y_perto := D.FY1 + 0.3 if ru == 2 else D.FY0 - 0.3
+	if absf(y_perto - u.y) < 0.6 and _cabe(u, u.x, (D.FY0 + D.FY1) / 2):      # na boca da ponte: atravessa
+		return {"x": u.faixa, "y": D.FY0 - 0.3 if ru == 2 else D.FY1 + 0.3}
+	return {"x": u.faixa, "y": y_perto}
+
+## A ponte de menor caminho e, nela, a faixa (o x) por onde atravessar: perto do caminho reto e sem aliada parada na frente.
+func _escolhe_faixa(u: Dictionary, a: Dictionary, ru: int, ra: int) -> void:
+	u.tFaixa = t
+	var ps := pontes_ativas()
+	var p: Dictionary = ps[0]
+	var vai := -1.0 if ru == 2 or (ru == 1 and ra == 0) else 1.0      # para que lado do vale ela atravessa
+	var y_perto := D.FY1 + 0.3 if vai < 0.0 else D.FY0 - 0.3
+	var y_longe := D.FY0 - 0.3 if vai < 0.0 else D.FY1 + 0.3
+	var reto: float = u.x
+	if ru == 1:
 		for q in ps:
 			if absf(q.x - u.x) < absf(p.x - u.x):
 				p = q
-		var mm := maxf(0.05, p.w / 2 - u.r * 0.6)
-		return {"x": clampf(u.x, p.x - mm, p.x + mm), "y": D.FY0 - 0.3 if ra == 0 else D.FY1 + 0.3}
-	var y_perto := D.FY1 + 0.3 if ru == 2 else D.FY0 - 0.3
-	var y_longe := D.FY0 - 0.3 if ru == 2 else D.FY1 + 0.3
-	var melhor: Dictionary = ps[0]
-	var custo := 1e9
-	for p in ps:
-		var c := hyp(p.x - u.x, y_perto - u.y) + hyp(a.x - p.x, a.y - y_longe)
-		if c < custo:
-			custo = c; melhor = p
-	# já na boca da ponte (em qualquer ponto da largura dela, não só no meio): atravessa reto. Pelo ponto do meio, duas feras
-	# lado a lado ficavam se empurrando para sempre, nenhuma a menos de 0,4 dele
-	var mm := maxf(0.05, melhor.w / 2 - u.r * 0.6)
-	if absf(melhor.x - u.x) <= mm and absf(y_perto - u.y) < 0.4:
-		return {"x": u.x, "y": y_longe}
-	return {"x": melhor.x, "y": y_perto}
+	else:
+		var custo := 1e9
+		for q in ps:
+			var c := hyp(q.x - u.x, y_perto - u.y) + hyp(a.x - q.x, a.y - y_longe)
+			if c < custo:
+				custo = c; p = q
+		var f := clampf(absf(y_perto - u.y) / maxf(0.1, absf(a.y - u.y)), 0.0, 1.0)
+		reto = u.x + (a.x - u.x) * f
+	var mm := maxf(0.05, p.w / 2 - u.r * 0.6)
+	reto = clampf(reto, p.x - mm, p.x + mm)
+	if u.r >= 0.7:                                    # as grandes vão pelo meio: não sobra faixa ao lado delas
+		u.faixa = p.x
+		return
+	var outras := []                                  # aliadas na ponte ou chegando nela, dali para a frente
+	for e in unid:
+		if e.lado == u.lado and e.id != u.id and not e.voa and e.vivo and e.y > D.FY0 - 1.5 and e.y < D.FY1 + 1.5 and absf(e.x - p.x) < 1.6 and (e.y - u.y) * vai > -0.3:
+			outras.append(e)
+	# duas faixas, uma de cada lado do meio: quem vai na frente deixa lugar para outra lutar do lado dela
+	var melhor := 1e9
+	for k: float in [-1.0, -0.75, 0.75, 1.0]:
+		var x: float = p.x + mm * k
+		var c := absf(x - reto) * 0.6
+		for e in outras:
+			var falta: float = e.r + u.r - absf(e.x - x)
+			if falta > 0.03: c += (1.0 if e.luta or e.espera != 0.0 else 0.35) + falta
+		if c < melhor - 1e-6:
+			melhor = c; u.faixa = x
 
 func _prende(u: Dictionary) -> void:
 	u.x = clampf(u.x, u.r, D.W - u.r)
 	u.y = clampf(u.y, u.r, D.H - u.r)
 	if not u.voa and u.y > D.FY0 and u.y < D.FY1:
-		var p = null
-		for q in pontes_ativas():
-			if absf(u.x - q.x) <= q.w / 2 + 0.15:
-				p = q; break
-		if p != null:
-			var mm := maxf(0.05, p.w / 2 - u.r * 0.6)
+		var p: Dictionary = D.PONTES[0]
+		for q in D.PONTES:
+			if (not q.central or ponte >= 1.0) and absf(u.x - q.x) < absf(u.x - p.x):
+				p = q
+		var mm := maxf(0.05, p.w / 2 - u.r * 0.6)
+		if (u.py > D.FY0 and u.py < D.FY1) or absf(u.x - p.x) <= mm + 0.06:      # já vinha pela ponte: um empurrão não joga na água
 			u.x = clampf(u.x, p.x - mm, p.x + mm)
-		else:
-			u.y = D.FY0 if u.py <= D.FY0 else (D.FY1 if u.py >= D.FY1 else (D.FY0 if u.y < (D.FY0 + D.FY1) / 2 else D.FY1))
+		else:                                             # na beira da fenda: escorrega por ela até a boca da ponte
+			u.y = D.FY0 - 0.01 if u.py <= D.FY0 else D.FY1 + 0.01
 	u.py = u.y
 
 # ---------- simulação ----------
@@ -376,6 +676,7 @@ func _atualiza_unid(u: Dictionary, dt: float) -> void:
 		return
 	if u.raiz > 0: u.raiz -= dt
 	if u.cd > 0: u.cd -= dt
+	if u.tAbre > 0: u.tAbre -= dt
 	if u.cura:
 		u.tCura -= dt
 		if u.tCura <= 0:
@@ -385,28 +686,45 @@ func _atualiza_unid(u: Dictionary, dt: float) -> void:
 	if u.tAlvo <= 0 or u.alvo == null or not u.alvo.vivo:
 		u.alvo = _escolhe_alvo(u)
 		u.tAlvo = 0.3
+		if u.alvo == null:
+			u.vagaDe = -1
+		elif not u.predio:
+			if not (u.luta and u.vagaDe == u.alvo.id):
+				_acha_vaga(u, u.alvo)
+			elif u.alc > 1.0:
+				_abre_fila(u)
 	var a = u.alvo
 	if a == null:
+		u.luta = false
 		return
-	var d: float = dist(a.x, a.y, u.x, u.y) - a.r - u.r
-	if d <= u.alc:
+	var da := dist(a.x, a.y, u.x, u.y)
+	u.luta = da - a.r - u.r <= u.alc
+	if u.luta:
+		u.vagaDe = a.id; u.espera = 0.0
+		if not u.predio and da > 1e-3:
+			u.dx = (a.x - u.x) / da; u.dy = (a.y - u.y) / da      # de frente para quem ela bate
 		if u.cd <= 0:
 			_atacar(u, a)
 			u.cd = u.cad
+		if u.raiz > 0:
+			return
+		if u.tAbre > 0.0:                               # uma aliada quer passar: um passo para o lado, sem parar de bater
+			_passinho(u, u.abreX, u.abreY, u.vel * 0.8 * dt)
+		elif u.alc <= 1.0 and not a.estr and a.tMov > t - 0.1 and u.cd < u.cad * 0.7 and (a.x - u.x) * a.dx + (a.y - u.y) * a.dy > -0.2:
+			_passinho(u, a.dx, a.dy, minf(_vel(u), _vel(a)) * dt)      # o alvo vai embora andando: vai junto, em vez de ficar e correr atrás a cada golpe
 		return
 	if u.raiz > 0 or u.predio:
 		return
-	var w := _destino(u, a)
-	var dx: float = w.x - u.x
-	var dy: float = w.y - u.y
-	var L := hyp(dx, dy)
-	if L > 1e-3:
-		var v: float = u.vel * (1.25 if u.el == mare.atual else 1.0) * dt
-		var p := minf(1.0, v / L)
-		u.x += dx * p; u.y += dy * p
-		u.dx = dx / L; u.dy = dy / L
-		u.anda += v
-		u.tMov = t
+	_anda(u, a, dt)
+
+## Velocidade de agora: as feras do elemento da maré andam 25% mais.
+func _vel(u: Dictionary) -> float:
+	return u.vel * (1.25 if u.el == mare.atual else 1.0)
+
+## Anda um pouco na direção dada sem deixar de bater, se couber ali.
+func _passinho(u: Dictionary, dx: float, dy: float, q: float) -> void:
+	if _cabe(u, u.x + dx * q, u.y + dy * q):
+		u.x += dx * q; u.y += dy * q; u.anda += q; u.tMov = t
 
 func _atualiza_estr(s: Dictionary, dt: float) -> void:
 	if s.flash > 0: s.flash -= dt
@@ -421,7 +739,7 @@ func _atualiza_estr(s: Dictionary, dt: float) -> void:
 		a = null
 		var md := 1e9
 		for e in unid:
-			if e.lado == s.lado or not e.vivo:
+			if e.y - s.y > 7.5 or s.y - e.y > 7.5 or e.lado == s.lado or not e.vivo:      # o alcance mais o maior raio não passam de 7,5
 				continue
 			var d: float = dist(e.x, e.y, s.x, s.y) - e.r
 			if d <= s.alc and d < md:
@@ -519,12 +837,16 @@ func _separa() -> void:
 	var us := unid
 	for i in us.size():
 		var a: Dictionary = us[i]
+		var x: float = a.x
+		var y: float = a.y
 		for j in range(i + 1, us.size()):
 			var b: Dictionary = us[j]
-			if a.voa != b.voa or (a.predio and b.predio) or (a.soEstr and b.soEstr and a.lado != b.lado):
+			var dx: float = b.x - x
+			if dx > 1.7 or dx < -1.7:                     # os dois maiores raios somam 1,6: quase todos os pares param aqui
 				continue
-			var dx: float = b.x - a.x
-			var dy: float = b.y - a.y
+			var dy: float = b.y - y
+			if dy > 1.7 or dy < -1.7 or a.voa != b.voa or (a.predio and b.predio) or (a.soEstr and b.soEstr and a.lado != b.lado):
+				continue
 			var d := hyp(dx, dy)
 			var mn: float = a.r + b.r
 			if d >= mn:
@@ -533,9 +855,13 @@ func _separa() -> void:
 			var ny := dy / d if d > 1e-4 else 0.0
 			var ma: float = 1e6 if a.predio else a.r * a.r
 			var mb: float = 1e6 if b.predio else b.r * b.r
+			if a.lado == b.lado and a.luta != b.luta:      # quem está batendo segura o lugar; a aliada que chega é que cede
+				if a.luta: ma *= 6.0 if b.espera >= 0.0 and not b.soEstr else 1.0
+				else: mb *= 6.0 if a.espera >= 0.0 and not a.soEstr else 1.0
 			var emp := (mn - d) * 0.6
-			a.x -= nx * emp * mb / (ma + mb); a.y -= ny * emp * mb / (ma + mb)
+			x -= nx * emp * mb / (ma + mb); y -= ny * emp * mb / (ma + mb)
 			b.x += nx * emp * ma / (ma + mb); b.y += ny * emp * ma / (ma + mb)
+		a.x = x; a.y = y
 		if a.voa or a.predio:
 			continue
 		for s in estr:
@@ -570,6 +896,8 @@ func passo(dt: float) -> void:
 	var ganho := dt / D.ESS_TEMPO * (1.0 if fase == "partida" else 2.0)
 	ess[0] = minf(D.ESS_MAX, ess[0] + ganho * (ias[0].dif.regen if demo else 1.0))
 	ess[1] = minf(D.ESS_MAX, ess[1] + ganho * ias[1].dif.regen)
+	for lado in 2:
+		if na_fila[lado] != null: _anda_fila(lado)
 	mare.t -= dt
 	if mare.t <= 0:
 		mare.atual = mare.prox
@@ -604,16 +932,24 @@ func passo(dt: float) -> void:
 # ---------- rival do computador ----------
 ## Pensa sempre como se o próprio lado fosse o de cima (fy vira o vale quando ele joga embaixo).
 ## Só usa o sorteio da partida, para a mesma semente repetir as mesmas jogadas.
+## Cada rival joga do seu jeito: os números de `jeito` (JEITO e RIVAIS em dados.gd) mudam quando ataca, como se defende, para que
+## guarda essência e em que se atrapalha. Com o jeito neutro (testes e demonstração) nenhum deles pesa.
 func ia_pensa(lado: int, dt: float) -> void:
 	var ia: Dictionary = ias[lado]
+	var j: Dictionary = ia.j
 	ia.t -= dt
 	if ia.t > 0:
 		return
 	ia.t = ia.dif.passo * (0.8 + rng.next() * 0.4)
 	if rng.next() < ia.dif.erro:
 		return
-	var fy := func(y: float) -> float: return y if lado == 1 else D.H - y
 	var es: float = ess[lado]
+	var meus := []
+	var deles := []
+	for u in unid:
+		if u.vivo:
+			if u.lado == lado: meus.append(u)
+			elif _ia_viu(ia, j, u, _fy(lado, u.y)): deles.append(u)
 	var pode := []
 	for i in 4:
 		var k: String = maos[lado].mao[i]
@@ -622,26 +958,61 @@ func ia_pensa(lado: int, dt: float) -> void:
 			pode.append({"k": k, "i": i, "c": c})
 	if pode.is_empty():
 		return
-	var meus := []
-	var deles := []
-	for u in unid:
-		if u.vivo:
-			if u.lado == lado: meus.append(u)
-			else: deles.append(u)
-	var valor := func(u: Dictionary) -> float:
-		var c := D.carta(u.chave)
-		return c.custo / c.qtd
-	var joga := func(o: Dictionary, x: float, yy: float) -> bool:
-		x = clampf(x, 0.8, D.W - 0.8)
-		var y: float = fy.call(clampf(yy, 0.8, D.H - 0.8))
-		if not pode_colocar(lado, o.k, x, y):
-			x = clampf(x + (1.8 if x < D.W / 2 else -1.8), 0.8, D.W - 0.8)
-			if not pode_colocar(lado, o.k, x, y):
-				return false
-		joga_carta(lado, o.i, x, y)
-		return true
+	if _ia_feitico(lado, ia, j, pode, meus, deles):
+		return
+	if _ia_defesa(lado, ia, j, pode, meus, deles):
+		return
+	_ia_ataque(lado, ia, j, pode, meus, es)
 
-	# 1) feitiço quando compensa
+func _fy(lado: int, y: float) -> float:
+	return y if lado == 1 else D.H - y
+
+func _valor(u: Dictionary) -> float:
+	var c := D.carta(u.chave)
+	return c.custo / c.qtd
+
+func _ia_joga(lado: int, o: Dictionary, x: float, yy: float) -> bool:
+	x = clampf(x, 0.8, D.W - 0.8)
+	var y := _fy(lado, clampf(yy, 0.8, D.H - 0.8))
+	if not pode_colocar(lado, o.k, x, y):
+		x = clampf(x + (1.8 if x < D.W / 2 else -1.8), 0.8, D.W - 0.8)
+		if not pode_colocar(lado, o.k, x, y):
+			return false
+	joga_carta(lado, o.i, x, y)
+	return true
+
+## Tempo de reação: a fera do outro lado só entra na conta um instante depois de chegar perto (jeito.enxerga). No mesmo sorteio sai
+## se ele vai se atrapalhar com ela, para o tropeço ser um só do começo ao fim, como o de uma pessoa.
+func _ia_viu(ia: Dictionary, j: Dictionary, u: Dictionary, y: float) -> bool:
+	if j.reacao <= 0.0:
+		return true
+	if not ia.viu.has(u.id):
+		if y > j.enxerga:
+			return false
+		ia.viu[u.id] = {"t": t + j.reacao * (0.7 + rng.next() * 0.6), "sorte": rng.next()}
+	return t >= ia.viu[u.id].t
+
+## 1) feitiço quando compensa
+func _ia_feitico(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Array, deles: Array) -> bool:
+	if ia.combo != null:                              # já soltou o Enraizar: agora o feitiço de dano em cima de quem ficou preso
+		for o in pode:
+			var c: Dictionary = o.c
+			if not c.feitico or c.dano <= 0 or c.raiz or t < ia.combo.t:
+				continue
+			var sx := 0.0
+			var sy := 0.0
+			var n := 0
+			for e in deles:
+				if e.raiz > 0 and dist(e.x, e.y, ia.combo.x, ia.combo.y) <= c.raio + 0.6:
+					sx += e.x; sy += e.y; n += 1
+			if n > 0:
+				joga_carta(lado, o.i, sx / n, sy / n)
+				ia.combo = null
+				return true
+		if t > ia.combo.t + 1.0: ia.combo = null
+		else:
+			ia.t = 0.15
+			return true
 	for o in pode:
 		var c: Dictionary = o.c
 		if not c.feitico:
@@ -663,12 +1034,13 @@ func ia_pensa(lado: int, dt: float) -> void:
 				if fal > mc:
 					mc = fal; melhor_c = {"x": sx / n, "y": sy / n}
 			if melhor_c != null and mc >= c.curaArea * 1.3:
-				joga_carta(lado, o.i, melhor_c.x, melhor_c.y); return
+				joga_carta(lado, o.i, melhor_c.x, melhor_c.y); return true
 			continue
 		var na_estr: float = c.dano * (0.3 if c.raiz else 0.35) * (1.2 if c.el == mare.atual else 1.0) * (1.5 if fase == "folego" else 1.0)
 		for s in estr:
 			if s.lado != lado and s.vivo and s.hp <= na_estr:
-				joga_carta(lado, o.i, s.x, s.y); return    # totem por um fio
+				joga_carta(lado, o.i, s.x, s.y); return true    # totem por um fio
+		var dupla := _ia_dupla(lado, j, pode, c)          # dá para prender o grupo e acertar o outro feitiço em cima
 		var melhor = null
 		var mv := 0.0
 		for centro in deles:
@@ -683,157 +1055,238 @@ func ia_pensa(lado: int, dt: float) -> void:
 					continue
 				var peso: float
 				if c.raiz:                               # a raiz só segura quem anda: quem já parou para brigar vale um quarto
-					peso = (1.0 if fy.call(e.y) < D.FY1 else 0.3) * (0.25 if e.tMov < t - 0.2 else 1.0)
+					peso = (1.0 if _fy(lado, e.y) < D.FY1 else 0.3) * (0.25 if e.tMov < t - 0.2 else 1.0)
 				elif c.atordoa:
-					peso = minf(1.0, c.dano / e.hp) * 0.8 + (0.45 if fy.call(e.y) < D.FY1 + 2 else 0.15)
+					peso = minf(1.0, c.dano / e.hp) * 0.8 + (0.45 if _fy(lado, e.y) < D.FY1 + 2 else 0.15)
 				else:
 					peso = minf(1.0, c.dano / e.hp) + 0.2
-				v += valor.call(e) * (1.4 if D.FORTE[c.el] == e.el else 1.0) * peso
-				cx += e.x; cy += e.y; n += 1
+				if j.fura > 0.0 and _ia_brigando(meus, e): peso += j.fura      # abre caminho para as feras dele que já estão lá
+				v += _valor(e) * (1.4 if D.FORTE[c.el] == e.el else 1.0) * peso
+				# mira: 1 = onde ela vai estar quando o feitiço cair, 0 = onde está agora, abaixo de 0 = onde estava
+				var adi: float = j.mira * D.T_FEITICO * e.vel if j.mira != 0.0 and e.tMov > t - 0.15 else 0.0
+				cx += e.x + e.dx * adi; cy += e.y + e.dy * adi; n += 1
+			if dupla and n >= 2: v = maxf(v, c.custo * j.vale + n)
+			elif n < j.grupo and v < c.custo * j.sozinha: continue
 			if n and v > mv:
 				mv = v; melhor = {"x": cx / n, "y": cy / n}
-		if melhor != null and mv >= c.custo * 0.95:
-			joga_carta(lado, o.i, melhor.x, melhor.y); return
+		if melhor != null and mv >= c.custo * j.vale:
+			joga_carta(lado, o.i, melhor.x, melhor.y)
+			if dupla:
+				ia.combo = {"x": melhor.x, "y": melhor.y, "t": t + D.T_FEITICO + 0.1}
+				ia.t = 0.3
+			return true
+	return false
 
-	# 2) defesa: alguém entrou no meu lado
+## Dupla de feitiços: tem na mão o Enraizar (a carta c) e um feitiço de dano, com essência para os dois.
+func _ia_dupla(lado: int, j: Dictionary, pode: Array, c: Dictionary) -> bool:
+	if not j.dupla or not c.raiz:
+		return false
+	for o in pode:
+		if o.c.feitico and o.c.dano > 0 and not o.c.raiz and ess[lado] >= c.custo + o.c.custo - 0.3:
+			return true
+	return false
+
+func _ia_brigando(meus: Array, e: Dictionary) -> bool:
+	for m in meus:
+		if not m.predio and dist(m.x, m.y, e.x, e.y) < 3.0:
+			return true
+	return false
+
+## 2) defesa: alguém entrou no meu lado
+func _ia_defesa(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Array, deles: Array) -> bool:
 	var amea := []
 	for u in deles:
-		if not u.predio and fy.call(u.y) < D.FY1 + 1.5:
+		if not u.predio and _fy(lado, u.y) < j.olha:
 			amea.append(u)
-	if not amea.is_empty():
-		var p = null
-		var pv := -1e9
-		for u in amea:
-			var dmin := 1e9
-			for s in estr:
-				if s.vivo and s.lado == lado:
-					dmin = minf(dmin, dist(s.x, s.y, u.x, u.y))
-			var v: float = valor.call(u) * 1.5 - dmin * 0.6 + u.hp / u.hpMax
-			if v > pv:
-				pv = v; p = u
-		var defesa := 0.0
-		var forca := 0.0
-		for m in meus:
-			if not m.soEstr and (not p.voa or m.ar) and dist(m.x, m.y, p.x, p.y) < 5:
-				defesa += valor.call(m)
-		for u in amea:
-			if dist(u.x, u.y, p.x, p.y) < 4:
-				forca += valor.call(u)
-		if defesa < forca * 0.9:
-			var perto := 0
-			for u in amea:
-				if not u.voa and dist(u.x, u.y, p.x, p.y) < 2.2:
-					perto += 1
-			var tem_predio := false
-			for m in meus:
-				if m.predio: tem_predio = true
-			var b = null
-			var bs := -1e9
-			for o in pode:
-				var c: Dictionary = o.c
-				if c.feitico:
-					continue
-				var s: float = rng.next() - c.custo * 0.15
-				if c.soEstr: s -= 6
-				if p.voa and not c.ar: s -= 20
-				if D.FORTE[c.el] == p.el: s += 3
-				if D.FORTE[p.el] == c.el: s -= 2
-				if c.area and perto >= 2: s += 3
-				if p.hpMax > 1500 and o.k == "fagulhas": s += 2.5
-				if c.predio: s += -8.0 if tem_predio else (3.5 if p.soEstr else 1.0)   # construção atrai quem só ataca totens
-				if c.cura: s -= 3
-				if c.casco: s += 2.0 if D.carta(p.chave).proj else 0.8
-				if s > bs:
-					bs = s; b = o
-			if b != null and bs > -4:
-				var x: float
-				var yy: float
-				if b.c.predio:
-					x = p.x + (9 - p.x) * 0.45
-					yy = clampf(fy.call(p.y) - 3.5, 4.5, D.FY0 - 2)
-				else:
-					x = p.x + (rng.next() - 0.5) * 1.5
-					yy = clampf(fy.call(p.y) - (4.5 if b.c.alc > 2 else 2.2), 1.2, D.FY0 - 0.6)
-				if joga.call(b, x, yy):
-					return
-
-	# 3) ataque: juntou essência, empurra um flanco
-	var pressa := fase == "folego"
-	if es >= (minf(ia.limiar, 5.0) if pressa or (lado == 1 and unid.is_empty()) else ia.limiar) or es >= 9.6:
-		var frente = null
-		var f_melhor := -1e9
-		for m in meus:                                   # a fera mais avançada (a primeira, se empatar)
-			if not m.predio and fy.call(m.y) > 9 and fy.call(m.y) > f_melhor:
-				f_melhor = fy.call(m.y); frente = m
-		var he = null
-		var hd = null
+	if amea.is_empty():
+		return false
+	var p = null
+	var pv := -1e9
+	for u in amea:
+		var dmin := 1e9
 		for s in estr:
-			if s.lado != lado and s.tipo == "totem":
-				if he == null and s.x < D.W / 2: he = s
-				if hd == null and s.x > D.W / 2: hd = s
-		var esquerda: bool
+			if s.vivo and s.lado == lado:
+				dmin = minf(dmin, dist(s.x, s.y, u.x, u.y))
+		var v: float = _valor(u) * 1.5 - dmin * 0.6 + u.hp / u.hpMax
+		if v > pv:
+			pv = v; p = u
+	var defesa := 0.0
+	var forca := 0.0
+	for m in meus:
+		if not m.soEstr and (not p.voa or m.ar) and dist(m.x, m.y, p.x, p.y) < 5:
+			defesa += _valor(m)
+	for u in amea:
+		if dist(u.x, u.y, p.x, p.y) < 4:
+			forca += _valor(u)
+	var sorte: float = ia.viu[p.id].sorte if ia.viu.has(p.id) else 1.0
+	var afoito: bool = sorte < j.exagera              # tropeço: se assusta e gasta mais do que precisa nesta ameaça
+	var distraido: bool = sorte > 1.0 - j.distrai     # tropeço: não repara se ela voa nem no elemento dela
+	if defesa >= forca * j.defende * (2.4 if afoito else 1.0):
+		return false
+	var perto := 0
+	for u in amea:
+		if not u.voa and dist(u.x, u.y, p.x, p.y) < 2.2:
+			perto += 1
+	var tem_predio := false
+	for m in meus:
+		if m.predio: tem_predio = true
+	var b = null
+	var bs := -1e9
+	for o in pode:
+		var c: Dictionary = o.c
+		if c.feitico:
+			continue
+		var s: float = rng.next() - c.custo * 0.15
+		if c.soEstr: s -= 6
+		if not distraido:
+			if p.voa and not c.ar: s -= 20
+			if D.FORTE[c.el] == p.el: s += 3
+			if D.FORTE[p.el] == c.el: s -= 2
+		if c.area and perto >= 2: s += 3
+		if p.hpMax > 1500 and o.k == "fagulhas": s += 2.5
+		if c.predio: s += -8.0 if tem_predio else (3.5 if p.soEstr else 1.0)   # construção atrai quem só ataca totens
+		if c.cura: s -= 3
+		if c.casco: s += 2.0 if D.carta(p.chave).proj else 0.8
+		s += j.defesa.get(o.k, 0.0)
+		if s > bs:
+			bs = s; b = o
+	if b == null or bs <= -4:
+		return false
+	var x: float
+	var yy: float
+	if b.c.predio:
+		x = p.x + (9 - p.x) * 0.45
+		yy = clampf(_fy(lado, p.y) - 3.5, 4.5, D.FY0 - 2)
+	else:
+		x = p.x + (rng.next() - 0.5) * 1.5
+		yy = clampf(_fy(lado, p.y) - (4.5 if b.c.alc > 2 else 2.2), 1.2, D.FY0 - 0.6)
+	return _ia_joga(lado, b, x, yy)
+
+## 3) ataque: juntou essência, empurra um flanco
+func _ia_ataque(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Array, es: float) -> void:
+	var pressa := fase == "folego"
+	var frente = null
+	var f_melhor := -1e9
+	var tanque = null
+	for m in meus:                                   # a fera mais avançada (a primeira, se empatar)
+		if m.predio:
+			continue
+		if m.soEstr and m.hpMax > 1500: tanque = m
+		if _fy(lado, m.y) > 9 and _fy(lado, m.y) > f_melhor:
+			f_melhor = _fy(lado, m.y); frente = m
+	var limiar: float = j.apoio if frente != null and j.apoio > 0.0 else ia.limiar
+	var vazio: bool = lado == 1 and unid.is_empty()    # vale vazio: não fica parado esperando
+	var tem_pr := false
+	for m in meus:
+		if m.predio: tem_pr = true
+	if j.tanque:                                      # o ataque grande anda atrás do tanque
+		if tanque != null:
+			if _fy(lado, tanque.y) < 8.5 and es < 9.6:  # até ele chegar perto da ponte, junta essência
+				return
+			frente = tanque
+		else:                                         # sem tanque: guarda para ele se está na mão; se não, constrói e gira as cartas
+			frente = null
+			var na_mao: bool = maos[lado].mao.any(func(k): return D.carta(k).soEstr and D.carta(k).hp > 1500)
+			limiar = ia.limiar if tem_pr or na_mao else 5.0
+			vazio = vazio and not na_mao
+	var cedo: bool = t < j.abre and not pressa         # ainda não é hora de atacar: só construção ou uma guarda vinda do fundo
+	var constroi: bool = cedo and j.obra > 0.0 and not tem_pr and pode.any(func(o): return o.c.predio)
+	if not constroi:
+		if not (es >= (minf(limiar, 5.0) if pressa or vazio else limiar) or es >= 9.6):
+			return
+		if cedo and not vazio and es < 9.6:
+			return
+	if frente != null and j.alterna > 0.0 and rng.next() < j.alterna:
+		ia.flanco = 1 if frente.x < D.W / 2 else 0      # ataque pelos dois lados: abre o outro flanco em vez de reforçar este
+		frente = null
+	elif frente == null and j.alterna > 0.0:
+		ia.flanco = 1 - ia.flanco
+	var he = null
+	var hd = null
+	for s in estr:
+		if s.lado != lado and s.tipo == "totem":
+			if he == null and s.x < D.W / 2: he = s
+			if hd == null and s.x > D.W / 2: hd = s
+	var esquerda: bool
+	if frente != null:
+		esquerda = frente.x < D.W / 2
+	elif j.alterna > 0.0:
+		esquerda = ia.flanco == 0
+	else:
+		var ve: float = he.hp if he.vivo else 0.0
+		var vd: float = hd.hp if hd.vivo else 0.0
+		esquerda = rng.next() < 0.5 if ve == vd else ve < vd
+		if rng.next() < 0.25:
+			esquerda = not esquerda
+	var px := 3.5 if esquerda else 14.5
+	var aberto: bool = not (he if esquerda else hd).vivo   # totem caído: dá para chamar do outro lado da fenda
+	var reserva: float = j.guarda if _ia_tem_feitico(lado) and es < 9.6 and not pressa and not vazio else 0.0
+	var b = null
+	var bs := -1e9
+	for o in pode:
+		var c: Dictionary = o.c
+		if c.feitico or es - c.custo < reserva or (constroi and not c.predio):
+			continue
+		var s: float = rng.next() * 1.5
 		if frente != null:
-			esquerda = frente.x < D.W / 2
+			if c.alc > 2 and not c.predio: s += 3
+			if o.k == "fagulhas": s += 1
+			if c.cura: s += 3.5 if frente.hpMax >= 800 else 1.5
+			if c.casco: s += 2.5 if frente.hpMax < 800 else 0.5
+			if c.soEstr: s += 1
+			if c.predio: s -= 3
 		else:
-			var ve: float = he.hp if he.vivo else 0.0
-			var vd: float = hd.hp if hd.vivo else 0.0
-			esquerda = rng.next() < 0.5 if ve == vd else ve < vd
-			if rng.next() < 0.25:
-				esquerda = not esquerda
-		var px := 3.5 if esquerda else 14.5
-		var aberto: bool = not (he if esquerda else hd).vivo   # totem caído: dá para chamar do outro lado da fenda
-		var b = null
-		var bs := -1e9
-		for o in pode:
-			var c: Dictionary = o.c
-			if c.feitico:
-				continue
-			var s: float = rng.next() * 1.5
-			if frente != null:
-				if c.alc > 2 and not c.predio: s += 3
-				if o.k == "fagulhas": s += 1
-				if c.cura: s += 3.5 if frente.hpMax >= 800 else 1.5
-				if c.casco: s += 2.5 if frente.hpMax < 800 else 0.5
-				if c.soEstr: s += 1
-				if c.predio: s -= 3
-			else:
-				if o.k == "pedregao": s += 4
-				elif c.soEstr: s += 3
-				if c.casco: s += 2
-				if c.voa: s += 1
-				if c.cura: s -= 3
-				if c.predio:
-					if c.gera != "":
-						var tem_gera := false
-						for m in meus:
-							if D.carta(m.chave).gera != "": tem_gera = true
-						s += -4.0 if tem_gera else 2.5
-					else:
-						var tem_pr := false
-						for m in meus:
-							if m.predio: tem_pr = true
-						s += 0.5 if (es >= 9.5 and not tem_pr) else -4.0
-			if s > bs:
-				bs = s; b = o
-		if b != null and bs > -2:
-			var c: Dictionary = b.c
-			var x: float
-			var yy: float
+			if o.k == "pedregao": s += 4
+			elif c.soEstr: s += 3
+			if c.casco: s += 2
+			if c.voa: s += 1
+			if c.cura: s -= 3
 			if c.predio:
-				x = 9 + (rng.next() - 0.5) * 3; yy = 10.5 + rng.next()
-			elif frente != null:
-				x = frente.x + (rng.next() - 0.5) * 2
-				yy = fy.call(frente.y) - (-1.5 if (c.casco and frente.hpMax < 800) else (3.0 if c.alc > 2 else 1.5))
-				if yy > D.FY0 - 0.6:
-					yy = minf(yy, 22.5) if (aberto and yy > 17.8) else D.FY0 - 0.6
-				yy = maxf(1.5, yy)
-			elif aberto and b.k != "pedregao":
-				x = px + (rng.next() - 0.5); yy = 18.2 + rng.next() * 2
-			elif b.k == "pedregao":
-				x = px + rng.next() - 0.5; yy = 9 + rng.next() * 2
-			elif c.soEstr or c.voa:
-				x = px; yy = D.FY0 - 1.2
-			else:
-				x = px + (rng.next() - 0.5) * 2; yy = 9 + rng.next() * 3
-			if joga.call(b, x, yy):
-				ia.limiar = 4 + rng.next() * 2 if pressa else 5 + rng.next() * 3 + ia.pressa
+				if c.gera != "":
+					var tem_gera := false
+					for m in meus:
+						if D.carta(m.chave).gera != "": tem_gera = true
+					s += -4.0 if tem_gera else 2.5
+				else:
+					s += 0.5 if (es >= 9.5 and not tem_pr) else -4.0
+				if j.obra > 0.0 and not tem_pr: s += j.obra
+		s += j.gosto.get(o.k, 0.0) - c.custo * j.barato
+		if c.vel >= 1.5: s += j.veloz
+		if cedo and (c.soEstr or c.voa): s -= 6.0
+		if s > bs:
+			bs = s; b = o
+	if b == null or bs <= -2:
+		return
+	var c: Dictionary = b.c
+	var x: float
+	var yy: float
+	if c.predio:
+		x = 9 + (rng.next() - 0.5) * 3; yy = 10.5 + rng.next()
+	elif frente != null:
+		x = frente.x + (rng.next() - 0.5) * 2
+		yy = _fy(lado, frente.y) - (-1.5 if (c.casco and frente.hpMax < 800) else (3.0 if c.alc > 2 else 1.5))
+		if yy > D.FY0 - 0.6:
+			yy = minf(yy, 22.5) if (aberto and yy > 17.8) else D.FY0 - 0.6
+		yy = maxf(1.5, yy)
+	elif aberto and b.k != "pedregao":
+		x = px + (rng.next() - 0.5); yy = 18.2 + rng.next() * 2
+	elif j.tanque and c.soEstr and c.hp > 1500:        # o tanque sai de trás do próprio Coração: a essência do resto enche enquanto ele anda
+		x = px + (9 - px) * 0.3; yy = 2.2 + rng.next()
+	elif cedo or j.fundo:
+		x = px + (rng.next() - 0.5) * 2; yy = 2.6 + rng.next() * 1.4
+	elif b.k == "pedregao":
+		x = px + rng.next() - 0.5; yy = 9 + rng.next() * 2
+	elif c.soEstr or c.voa or j.alterna > 0.0:
+		x = px; yy = D.FY0 - 1.2
+	else:
+		x = px + (rng.next() - 0.5) * 2; yy = 9 + rng.next() * 3
+	if _ia_joga(lado, b, x, yy):
+		ia.limiar = 4 + rng.next() * 2 if pressa else j.limiar + rng.next() * j.folga
+
+## Há um feitiço de dano na mão (mesmo sem essência para ele ainda)?
+func _ia_tem_feitico(lado: int) -> bool:
+	for k in maos[lado].mao:
+		var c := D.carta(k)
+		if c.feitico and c.dano > 0:
+			return true
+	return false
