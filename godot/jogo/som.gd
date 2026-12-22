@@ -220,13 +220,13 @@ func toca(nome: String, el := "") -> void:
 
 ## Liga, troca ou desliga a música conforme o ajuste e a fase da partida; ela entra subindo de volume
 ## e, calada pelo fim da partida, some depressa em vez de cortar seco.
-func ajusta_musica(rapida: bool) -> void:
+func ajusta_musica(rapida: bool, dt := 1.0 / 60.0) -> void:
 	if audio != 2:
 		if musica.playing: musica.stop()
 		return
 	if Time.get_ticks_msec() < cala_ate:
 		if musica.playing:
-			musica.volume_db = move_toward(musica.volume_db, -40.0, 2.0)
+			musica.volume_db = move_toward(musica.volume_db, -40.0, 120.0 * dt)
 			if musica.volume_db <= -40.0: musica.stop()
 		return
 	var alvo := mus_corrida if rapida else mus_calma
@@ -235,4 +235,4 @@ func ajusta_musica(rapida: bool) -> void:
 		musica.stream = alvo
 		musica.volume_db = -30.0
 		musica.play()
-	musica.volume_db = move_toward(musica.volume_db, -6.0, 0.35)
+	musica.volume_db = move_toward(musica.volume_db, -6.0, 21.0 * dt)
