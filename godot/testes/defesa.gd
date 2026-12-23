@@ -10,7 +10,7 @@ func confere(nome: String, ok: bool, extra = "") -> void:
 	if ok: certos += 1
 	else: errados += 1; print("ERRO: ", nome, " ", extra)
 func nova():
-	var p = Partida.new({})
+	var p = Partida.new({"semente": 20261222})      # semente fixa: o teste repete igual toda vez
 	for ia in p.ias:
 		if ia != null: ia.t = 1e9
 	return p

@@ -628,7 +628,7 @@ func le_eventos() -> void:
 						for i in 7: faisca(1.5 + i * 2.5, 16.0, fase_cor, 5, 2.6)
 				else:      # os totens que sobraram enfraquecem: um anel em cada um, e nos Corações
 					for s in p.estr:
-						if s.hp > 0: anel(s.x, s.y, 0.4, 2.7 if s.tipo == "totem" else 3.3, fase_cor, 0.9)
+						if s.hp > 0: anel(s.x, s.y, 1.2, 3.7 if s.tipo == "totem" else 4.3, fase_cor, 1.1)      # nasce já fora da base de pedra, que esconderia o começo
 			"jogou":
 				imp_chegada(e)
 				if e.lado == 1:

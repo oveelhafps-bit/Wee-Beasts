@@ -20,8 +20,9 @@ Este guia serve para qualquer pessoa ou assistente continuar sem estragar o que 
 1. (feito em 22/12) Explosão, água, folhas, choque, poeira e fumaça quadro a quadro, do Blender.
 2. (feito em 22/12) Onda de choque que distorce o chão.
 3. (feito em 22/12) Efeito próprio para cada fera especial.
-4. (feito em parte em 22/12) Feitiços com resto no chão: falta o das raízes secando e o da onda.
+4. (feito em 22/12) Feitiços com resto no chão, incluindo as raízes secando e o chão molhado da onda (cor própria no vulcão e na neve).
 5. (feito em 22/12) Queda do totem e do Coração com luz e poeira; totem machucado solta fumaça e pega fogo.
+6. (feito em 22/12) Virada de fase no vale: maré alta (borda azul, onda no cristal, respingos na fenda) e último fôlego (borda laranja que pulsa, anel em cada totem).
 
 ## Regras
 - Nada de Pokémon nem Clash Royale (nomes, visual, personagens). As torres chamam-se **totens**. Tudo grátis, sem serviço pago.
