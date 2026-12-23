@@ -4061,13 +4061,25 @@ var troca_dir := 0               # de que lado o rival novo entra no palco (-1 e
 var troca_rival_t := -9.0        # quando o rival do palco trocou
 var rival_antes := 0             # o rival que estava no palco antes da troca (o fundo dele some aos poucos)
 ## Fundo do lobby cobrindo a tela sem esticar: corta os lados (tela alta) ou em cima e embaixo (tela larga).
+## O palco pintado de cada arena. Em PEDESTAL, onde fica o disco de pedra na pintura (fração da imagem): ele vai parar embaixo dos
+## pés do rival, e a pintura respira (aproxima e afasta bem devagar) em volta desse ponto.
+const PEDESTAL := {"vale": Vector2(0.51, 0.62), "pantano": Vector2(0.52, 0.617), "vulcao": Vector2(0.51, 0.59), "neve": Vector2(0.52, 0.545)}
 func palco_fundo(tema: String, vs: Vector2, a: float) -> void:
 	var tx := _t("palcos/" + tema)
 	var tz := tx.get_size()
-	var w := minf(tz.x, tz.y * vs.x / vs.y)
-	var h := minf(tz.y, tz.x * vs.y / vs.x)
-	draw_texture_rect_region(tx, Rect2(Vector2.ZERO, vs), Rect2((tz.x - w) / 2, (tz.y - h) / 2, w, h), Color(1, 1, 1, a))
+	var ped: Vector2 = PEDESTAL.get(tema, Vector2(0.5, 0.6))
+	var k := maxf(vs.x / tz.x, vs.y / tz.y) * (1.24 + 0.02 * sin(tv * 0.35))
+	var alvo := Vector2(vs.x / 2, vs.y * 0.45 + 6)
+	var canto := alvo - ped * tz * k
+	canto.x = clampf(canto.x, vs.x - tz.x * k, 0.0)
+	canto.y = minf(canto.y, 0.0)
+	draw_texture_rect(tx, Rect2(canto, tz * k), false, Color(1, 1, 1, a))
 
+## Sinal de "feito", desenhado: no navegador do celular a letra ✓ não existe na fonte e saía um quadradinho.
+func visto(c: Vector2, s := 1.0, cor := Color.WHITE, larg := 3.0) -> void:
+	draw_polyline(PackedVector2Array([c + Vector2(-5.5, 0.5) * s, c + Vector2(-1.5, 4.5) * s, c + Vector2(6, -4.5) * s]), cor, larg * s, true)
+
+const COR_TEMA := {"vale": Color("#8be07a"), "vulcao": Color("#ff8a4a"), "pantano": Color("#5fe0d0"), "neve": Color("#9fd0ff")}
 func degrade(r: Rect2, de: Color, ate: Color) -> void:
 	draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([de, de, ate, ate]))
 
@@ -4376,7 +4388,7 @@ func desenha_menu(vs: Vector2) -> void:
 	clima_lobby(vs, rv.tema, entra, false)
 	degrade(Rect2(0, BARRA, vs.x, vs.y * 0.17), Color(0.02, 0.05, 0.08, 0.5), Color(0.02, 0.05, 0.08, 0.0))
 	degrade(Rect2(0, vs.y * 0.66, vs.x, vs.y * 0.12), Color(0.02, 0.04, 0.06, 0.0), Color(0.02, 0.04, 0.06, 0.88))
-	draw_rect(Rect2(0, vs.y * 0.78, vs.x, vs.y * 0.22), Color(0.02, 0.04, 0.06, 0.88))
+	degrade(Rect2(0, vs.y * 0.78, vs.x, vs.y * 0.22), Color(0.02, 0.04, 0.06, 0.88), Color(0.07, 0.03, 0.14, 0.97))
 	desenha_topo(vs)
 	var lg := _t("marca/logo")
 	var lh := minf(minf(vs.y * 0.125, vs.x * 0.62 * lg.get_height() / lg.get_width()), vs.y * 0.245 - BARRA - 14)      # com o recorte da câmera, encolhe para não entrar no rival
@@ -4393,22 +4405,43 @@ func desenha_menu(vs: Vector2) -> void:
 	var forca := 1.0
 	if troca_rival_t > cutucou:      # quem acabou de entrar no palco pousa com um pulinho
 		cutucou = troca_rival_t; forca = 0.3
+	var cor_t: Color = COR_TEMA.get(rv.tema, Color.WHITE)
+	if livre:      # holofote: raios e clarão atrás do rival, um anel de runas girando no disco e centelhas subindo
+		var meio_r := rc + desliza + Vector2(0, -alt_r * 0.48)
+		raios_menu(meio_r, alt_r * 1.5, Color(cor_t.lightened(0.6), 0.36 * entra), tv * 0.1)
+		raios_menu(meio_r, alt_r * 1.15, Color(1, 0.95, 0.75, 0.24 * entra), -tv * 0.07 + 0.3)
+		brilho_menu(meio_r, alt_r * 1.15, Color(cor_t, (0.26 + 0.08 * sin(tv * 1.8)) * entra))
+		var rx_p := alt_r * 0.66
+		var ry_p := alt_r * 0.17
+		aro(rc + desliza + Vector2(0, 5), rx_p, ry_p, Color(cor_t.lightened(0.3), (0.65 + 0.3 * sin(tv * 2.2)) * entra), 5.0, 0)
+		for q in 10:
+			var ang := tv * 0.7 + q * TAU / 10.0
+			var pr_ := rc + desliza + Vector2(cos(ang) * rx_p, 5 + sin(ang) * ry_p)
+			brilho_menu(pr_, 9.0 + 3.0 * sin(tv * 3.0 + q), Color(cor_t.lightened(0.5), 0.85 * entra))
+		for q in 9:
+			var sf := fmod(tv * (0.28 + (q % 3) * 0.07) + q * 0.111, 1.0)
+			brilho_menu(rc + desliza + Vector2(sin(q * 2.1 + tv * 0.8) * rx_p * 0.9, 4 - sf * alt_r * 1.2), 7.0 * sin(sf * PI), Color(cor_t.lightened(0.6), 0.8 * sin(sf * PI) * entra))
 	fera_lobby(rosto, rc + desliza + Vector2(0, 2), alt_r, 7, Color(1, 1, 1, entra) if livre else Color(0.12, 0.14, 0.2, 0.95 * entra), cutucou, livre, forca)
 	botoes.append({"r": Rect2(rc.x - alt_r * 0.5, rc.y - alt_r * 0.95, alt_r, alt_r * 0.95), "f": cutuca_fera.bind("rival", rosto), "fera": true})
 	if entra < 1: clima_lobby(vs, tema_antes, 1.0 - entra, true)
 	clima_lobby(vs, rv.tema, entra, true)
 	# placa do nome embaixo dele, com a dificuldade numa etiqueta colorida
 	var faixa := Rect2(vs.x / 2 - 285 + desliza.x, rc.y + 22, 570, 86)
-	caixa(faixa, Color(0.05, 0.05, 0.1, 0.86), Color(D.COR.ocaso, 0.9), 3, 16)
+	caixa(faixa, Color(0.05, 0.05, 0.1, 0.88), Color(cor_t if livre else Color(0.6, 0.6, 0.65), 0.95), 3, 16)
+	degrade(faixa.grow_individual(-5, -4, -5, -40), Color(cor_t.darkened(0.35), 0.5 if livre else 0.0), Color(cor_t.darkened(0.35), 0.0))
+	verniz(faixa, 16.0, cor_t.lightened(0.3))
+	if livre: lustro(faixa.grow(-4), fmod(tv + 1.0, 5.0) / 1.0, 0.12, 110.0)
 	escreve(rv.nome + ", " + rv.titulo, faixa.position + Vector2(285, 26), 32, Color("#f1e4ff") if livre else Color(1, 1, 1, 0.55), true, true)
 	escreve(rv.fala if livre else "Vença " + D.RIVAIS[rival_ver - 1].nome + " para liberar", faixa.position + Vector2(285, 56), 19, Color(0.93, 0.95, 1.0, 0.95) if livre else Color("#ffd54f"), false)
 	var cor_d: Color = {"facil": Color("#3fae5a"), "normal": Color("#e09a1e"), "dificil": Color("#d8423e")}[rv.dif]
 	var nvr := nivel_rival(rival_ver)
-	var txt_d: String = D.DIFS[rv.dif].nome + (" · nível %d" % nvr if nvr > 1 else "") + (" ✓" if perfil.venceu.get(rv.id, false) else "")
-	var wd := fonte.get_string_size(txt_d, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 32
+	var txt_d: String = D.DIFS[rv.dif].nome + (" · nível %d" % nvr if nvr > 1 else "") 
+	var ja_venceu: bool = perfil.venceu.get(rv.id, false)
+	var wd := fonte.get_string_size(txt_d, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 32 + (22.0 if ja_venceu else 0.0)
 	var etq := Rect2(faixa.get_center().x - wd / 2, faixa.end.y - 9, wd, 30)
 	caixa(etq, cor_d, Color(1, 1, 1, 0.5), 2, 15)
-	escreve(txt_d, etq.get_center() + Vector2(0, -1), 18, Color.WHITE)
+	escreve(txt_d, etq.get_center() + Vector2(-11.0 if ja_venceu else 0.0, -1), 18, Color.WHITE)
+	if ja_venceu: visto(Vector2(etq.end.x - 20, etq.get_center().y), 1.0)
 	if not livre and tv - nega_t < 0.6: contorno(faixa.grow(3), Color("#ffd54f", 1.0 - (tv - nega_t) / 0.6), 3, 19)
 	desenha_novo_rival(faixa)
 	for lado in [-1, 1]:
@@ -4432,6 +4465,10 @@ func desenha_menu(vs: Vector2) -> void:
 		var l: Vector2 = lugares[i]
 		var alt_f: float = (vs.y - rec_c - rec_b) * 0.098 * (0.86 + 0.28 * clampf(D.carta(meu[i]).r, 0.34, 0.8)) * lerpf(0.88, 1.06, l.y)
 		var pf := Vector2(vs.x * (0.5 + l.x), chao_y - (1.0 - l.y) * vs.y * 0.045)
+		var cor_f: Color = D.COR[D.carta(meu[i]).el]      # cada fera do time num disco de luz da cor do elemento dela
+		disco(pf + Vector2(0, 3), alt_f * 0.46, alt_f * 0.12, Color(0.02, 0.02, 0.06, 0.4))
+		aro(pf + Vector2(0, 3), alt_f * 0.42, alt_f * 0.105, Color(cor_f.lightened(0.3), 0.5 + 0.3 * sin(tv * 2.4 + i * 1.3)), 2.5, 0)
+		brilho_menu(pf + Vector2(0, 2), alt_f * 0.5, Color(cor_f, 0.28), 0.3)
 		fera_lobby(meu[i], pf, alt_f, i, Color.WHITE, cutucada.t if cutucada.k == meu[i] else -9.0)
 		botoes.append({"r": Rect2(pf.x - alt_f * 0.48, pf.y - alt_f, alt_f * 0.96, alt_f + 8), "f": cutuca_fera.bind(meu[i], meu[i]), "fera": true})
 		topo_time = minf(topo_time, pf.y - alt_f)
@@ -4455,6 +4492,11 @@ func desenha_menu(vs: Vector2) -> void:
 	if livre:
 		var pulso := 0.5 + 0.5 * sin(tv * 3.2)
 		var sb := mola_menu(bb)
+		raios_menu(bb.get_center(), bb.size.x * 0.66, Color(1, 0.82, 0.4, 0.13 + 0.09 * pulso), tv * 0.22)
+		brilho_menu(bb.get_center(), bb.size.x * 0.62, Color(0.6, 0.35, 1.0, 0.3 + 0.1 * pulso), 0.42)
+		for q in 10:      # centelhas subindo de trás do botão
+			var sq := fmod(tv * (0.35 + (q % 3) * 0.08) + q * 0.1, 1.0)
+			brilho_menu(Vector2(bb.position.x + bb.size.x * fmod(0.05 + q * 0.097, 1.0), bb.position.y + 10 - sq * 46.0), 6.0 * sin(sq * PI), Color(1, 0.9, 0.55, 0.85 * sin(sq * PI)))
 		caixa(Rect2(bb.get_center() - bb.size * sb / 2, bb.size * sb).grow(3 + pulso * 3), Color(1, 0.8, 0.3, 0.16 + 0.14 * pulso), Color(1, 0.86, 0.42, 0.55 + 0.35 * pulso), 3, 24, false)
 		botao_vivo(bb, "", batalha, Color("#7a3fd0"))
 		# de tempos em tempos uma luz atravessa o botão
@@ -4469,6 +4511,11 @@ func desenha_menu(vs: Vector2) -> void:
 				var c0 := Color(1, 1, 1, 0.0 if q == 0 else 0.26); var c1 := Color(1, 1, 1, 0.26 if q == 0 else 0.0)
 				draw_polygon(PackedVector2Array([Vector2(x0, dentro.position.y), Vector2(x1, dentro.position.y), Vector2(x1, dentro.end.y), Vector2(x0, dentro.end.y)]), PackedColorArray([c0, c1, c1, c0]))
 		escreve_em("Batalhar!", bb.get_center() + Vector2(0, -2.0 if sb > 0.95 else 1.0), 40, Color("#fff6d8"), sb, true)
+		for sl: float in [-1.0, 1.0]:      # um losango dourado girando de cada lado da palavra
+			var cl := bb.get_center() + Vector2(sl * bb.size.x * 0.36, -3)
+			var gl := absf(cos(tv * 2.0))
+			brilho_menu(cl, 20, Color(1, 0.9, 0.5, 0.6))
+			draw_colored_polygon(PackedVector2Array([cl + Vector2(0, -12), cl + Vector2(9 * gl + 1, 0), cl + Vector2(0, 12), cl + Vector2(-9 * gl - 1, 0)]), Color("#ffd98a"))
 	else:
 		# trancado: tocar faz o botão tremer (com o cadeado) e a faixa do rival piscar
 		var dn := tv - nega_t
@@ -4556,9 +4603,10 @@ func cartao_missao(r: Rect2, m: Dictionary, i: int) -> void:
 	var area := Vector2(r.size.x - 18, r.size.y - 64)
 	var tam := letra_que_cabe(fonte_texto, txt, area, 22 if alto else 19, 15)
 	texto_quebrado(r.position + Vector2(10, 34 + tam * 0.9), txt, area.x, tam, Color(1, 1, 1, 0.65 if feita else 0.95))
-	var num: String = "✓ +%d" % perfil.MISSAO_PREMIO if feita else "%s/%s" % [Perfil.milhar(floori(andou + 0.01)), Perfil.milhar(meta)]
+	var num: String = "    +%d" % perfil.MISSAO_PREMIO if feita else "%s/%s" % [Perfil.milhar(floori(andou + 0.01)), Perfil.milhar(meta)]
 	var nw := fonte.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	linha_txt(fonte, Vector2(r.end.x - 10 - nw, r.end.y - 10), num, 18, verde if feita else Color(1, 1, 1, 0.9))
+	if feita: visto(Vector2(r.end.x - 10 - nw + 8, r.end.y - 16), 0.9, verde)
 	var barra := Rect2(r.position.x + 10, r.end.y - 21, r.size.x - 34 - nw, 9)
 	caixa_lisa(barra, Color(1, 1, 1, 0.14), 4)
 	if andou > 0.0: caixa_lisa(Rect2(barra.position, Vector2(maxf(9.0, barra.size.x * minf(1.0, andou / meta)), 9)), verde if feita else Color("#ffd54f"), 4)
@@ -5093,7 +5141,7 @@ func desenha_ligas(vs: Vector2) -> void:
 		if i > li: icone("cadeado", c + Vector2(22, 20), 30.0)
 		elif feita:
 			bola(c + Vector2(24, 22), 12, Color("#08090c")); bola(c + Vector2(24, 22), 10, Color("#2fae5e"))
-			escreve("✓", c + Vector2(24, 21), 17, Color.WHITE, false)
+			visto(c + Vector2(24, 22), 0.9)
 		if entra < 1.0: continue
 		var a_placa := clampf((abriu - i * 0.09 - 0.3) / 0.25, 0, 1)
 		# ---- a plaquinha: nome e, embaixo, uma informação por linha
