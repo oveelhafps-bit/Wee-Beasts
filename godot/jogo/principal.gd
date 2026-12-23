@@ -4430,7 +4430,10 @@ func desenha_menu(vs: Vector2) -> void:
 	# placa do nome embaixo dele, com a dificuldade numa etiqueta colorida
 	var fw := minf(570.0, vs.x - 172.0)
 	var faixa := Rect2(vs.x / 2 - fw / 2 + desliza.x, rc.y + 22, fw, 86)
-	placa_rica(faixa, cor_t if livre else Color(0.55, 0.56, 0.62), livre)
+	peca_larga(_t("ui/placa_rival"), faixa.grow_individual(30, 10, 30, 10), 0.16, Color.WHITE if livre else Color(0.62, 0.62, 0.68))      # a placa pintada, com folhas douradas nas pontas
+	if livre:
+		degrade(faixa.grow_individual(-12, -6, -12, -30), Color(cor_t, 0.3), Color(cor_t, 0.0))
+		lustro(faixa.grow(-8), fmod(tv + 1.0, 5.0) / 1.0, 0.12, 110.0)
 	var etq_r := Rect2(faixa.get_center().x - 46, faixa.position.y - 14, 92, 26)      # a etiqueta "RIVAL" presa no alto da placa
 	caixa(etq_r, cor_t.darkened(0.45), Color(cor_t.lightened(0.2), 0.95), 2, 13)
 	escreve("RIVAL", etq_r.get_center() + Vector2(0, -1), 15, Color("#fff6d8"), false)
@@ -4510,20 +4513,10 @@ func desenha_menu(vs: Vector2) -> void:
 		for q in 10:      # centelhas subindo de trás do botão
 			var sq := fmod(tv * (0.35 + (q % 3) * 0.08) + q * 0.1, 1.0)
 			brilho_menu(Vector2(bb.position.x + bb.size.x * fmod(0.05 + q * 0.097, 1.0), bb.position.y + 10 - sq * 46.0), 6.0 * sin(sq * PI), Color(1, 0.9, 0.55, 0.85 * sin(sq * PI)))
-		caixa(Rect2(bb.get_center() - bb.size * sb / 2, bb.size * sb).grow(3 + pulso * 3), Color(1, 0.8, 0.3, 0.16 + 0.14 * pulso), Color(1, 0.86, 0.42, 0.55 + 0.35 * pulso), 3, 24, false)
-		for sa: float in [-1.0, 1.0]:      # aletas douradas saindo de trás do botão
-			var xa := bb.get_center().x + sa * (bb.size.x * sb / 2 - 4)
-			var ya := bb.get_center().y
-			for qa in 2:
-				var la := 30.0 - qa * 12.0 + pulso * 3.0
-				var ha := 30.0 - qa * 9.0
-				draw_colored_polygon(PackedVector2Array([Vector2(xa, ya - ha), Vector2(xa + sa * la, ya - ha * 0.25), Vector2(xa + sa * la * 0.7, ya), Vector2(xa + sa * la, ya + ha * 0.25), Vector2(xa, ya + ha)]), Color("#08090c") if qa == 0 else Color("#ffd98a"))
-		botao_vivo(bb, "", batalha, Color("#7a3fd0"))
 		var bd := Rect2(bb.get_center() - bb.size * sb / 2, bb.size * sb)
-		contorno(bd.grow(-6), Color(1, 0.88, 0.55, 0.5), 2, 18)
-		for qc in 4:
-			var cg := Vector2(bd.position.x + 17 if qc % 2 == 0 else bd.end.x - 17, bd.position.y + 15 if qc < 2 else bd.end.y - 21)
-			draw_colored_polygon(PackedVector2Array([cg + Vector2(0, -6), cg + Vector2(6, 0), cg + Vector2(0, 6), cg + Vector2(-6, 0)]), Color(1, 0.9, 0.6, 0.9))
+		brilho_menu(bb.get_center(), bb.size.x * 0.5, Color(1, 0.82, 0.4, 0.22 + 0.2 * pulso), 0.3)
+		peca_larga(_t("ui/botao_batalha"), bd.grow_individual(22, 14, 22, 10), 0.3)      # o botão pintado: moldura dourada, esmalte roxo e pedras
+		botoes.append({"r": bb, "f": batalha})
 		# de tempos em tempos uma luz atravessa o botão
 		var lz := fmod(tv, 3.6) / 0.7
 		if lz < 1.0:
@@ -4546,7 +4539,8 @@ func desenha_menu(vs: Vector2) -> void:
 		var dn := tv - nega_t
 		var bl := bb
 		bl.position.x += sin(dn * 50.0) * 8.0 * maxf(0.0, 1.0 - dn / 0.35)
-		caixa(bl, Color("#2a2533"), Color(1, 1, 1, 0.15), 2, 22)
+		peca_larga(_t("ui/botao_batalha"), bl.grow_individual(22, 14, 22, 10), 0.3, Color(0.42, 0.4, 0.5))      # o mesmo botão pintado, apagado
+		caixa(bl.grow_individual(-34, -14, -34, -18), Color(0.05, 0.04, 0.1, 0.45), Color(0, 0, 0, 0), 0, 18)
 		var tw := fonte_titulo.get_string_size("Trancado", HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		var cad := bl.get_center() + Vector2(-(tw + 34) / 2 + 11, -4)
 		icone("cadeado", cad + Vector2(0, 1), 30.8, Color(1, 1, 1, 0.8))
@@ -4587,6 +4581,21 @@ func desenha_menu(vs: Vector2) -> void:
 	elif novo_rival_i >= 0 and novo_rival_t < 0.0: anuncia_rival()
 	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass, "mudo": true}]      # já está indo para a partida
 
+## Peça pintada larga (botão, placa) esticada sem deformar os enfeites: as pontas e o miolo ficam na proporção da pintura e só
+## os dois trechos lisos entre eles esticam. `ponta` é a fração da largura da pintura que cada ponta ocupa.
+func peca_larga(tp: Texture2D, r: Rect2, ponta: float, mod := Color.WHITE) -> void:
+	var tz := tp.get_size()
+	var k := r.size.y / tz.y
+	var miolo := 0.1
+	var fixo := (ponta * 2 + miolo) * tz.x * k
+	var liso := maxf(1.0, (r.size.x - fixo) / 2)
+	var cortes: Array[float] = [0.0, ponta, 0.5 - miolo / 2, 0.5 + miolo / 2, 1.0 - ponta, 1.0]
+	var x := r.position.x
+	for q in 5:
+		var w: float = liso if q % 2 == 1 else (cortes[q + 1] - cortes[q]) * tz.x * k
+		draw_texture_rect_region(tp, Rect2(x, r.position.y, w + 0.5, r.size.y), Rect2(cortes[q] * tz.x, 0, (cortes[q + 1] - cortes[q]) * tz.x, tz.y), mod)
+		x += w
+
 ## Placa de destaque do lobby: cantos chanfrados, moldura dourada dupla, fundo na cor pedida escurecendo para baixo, pedras nas
 ## pontas e uma luz que atravessa.
 func placa_rica(r: Rect2, cor: Color, viva: bool) -> void:
@@ -4614,11 +4623,11 @@ func botao_redondo(c: Vector2, raio: float, cor: Color, f: Callable, rotulo: Str
 	if chama:
 		raios_menu(c, raio * 1.7, Color(1, 0.9, 0.5, 0.3), tv * 0.4)
 		brilho_menu(c, raio * 1.6, Color(cor.lightened(0.3), 0.4 + 0.15 * sin(tv * 3.0)))
-	bola(c + Vector2(0, 4), raio * s + 4, Color(0.02, 0.02, 0.06, 0.6))
-	bola(c, raio * s + 3, Color("#08090c"))
-	bola(c, raio * s, Color("#ffd98a"))
-	bola(c, raio * s - 4, cor)
-	disco(c - Vector2(0, raio * 0.38) * s, raio * 0.72 * s, raio * 0.42 * s, Color(1, 1, 1, 0.14))
+	bola(c + Vector2(0, 5), raio * s + 5, Color(0.02, 0.02, 0.06, 0.5))
+	var lm := raio * s * 2.62      # o medalhão pintado: aro dourado entalhado com pedras
+	draw_texture_rect(_t("ui/medalha"), Rect2(c - Vector2(lm, lm) / 2, Vector2(lm, lm)), false)
+	bola(c, raio * s * 0.86, Color(cor, 0.5))
+	disco(c - Vector2(0, raio * 0.36) * s, raio * 0.6 * s, raio * 0.34 * s, Color(1, 1, 1, 0.12))
 	var pl := Rect2(c.x - raio * 0.95, c.y + raio * 0.78, raio * 1.9, 24)
 	caixa(pl, Color(0.04, 0.03, 0.09, 0.9), Color("#ffd98a", 0.8), 2, 12)
 	escreve(rotulo, pl.get_center() + Vector2(0, -1), 16, Color("#fff6d8"), false)
