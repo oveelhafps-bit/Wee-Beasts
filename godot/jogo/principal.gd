@@ -4454,7 +4454,10 @@ func desenha_menu(vs: Vector2) -> void:
 		var alvo: int = rival_ver + lado
 		if alvo < 0 or alvo >= D.RIVAIS.size(): continue
 		var br := Rect2(Vector2(10 if lado < 0 else vs.x - 74, rc.y + 22), Vector2(64, 86))      # as setas ladeiam a placa: troca de rival como quem vira página
-		var sm := botao_vivo(br, "", ve_rival.bind(alvo), Color("#203432"))
+		var sm := mola_menu(br)
+		var lmd := 78.0 * sm      # a seta mora num medalhão pintado, igual aos do baú e das missões
+		bola(br.get_center() + Vector2(0, 4), lmd * 0.4, Color(0.02, 0.02, 0.06, 0.5))
+		draw_texture_rect(_t("ui/medalha"), Rect2(br.get_center() - Vector2(lmd, lmd) / 2, Vector2(lmd, lmd)), false)
 		botoes.append({"r": br.grow_individual(12, 30, 12, 30), "f": ve_rival.bind(alvo)})      # área de toque maior que o desenho
 		var cs := br.get_center() + Vector2(lado * 2.0 * absf(sin(tv * 2.4)), 0.0 if sm < 0.95 else -3.0)      # a seta aponta o caminho de leve
 		var seta := PackedVector2Array()
@@ -5161,8 +5164,8 @@ func desenha_abas(vs: Vector2) -> void:
 		if tela == abas[i][1]: alvo = i * w
 	aba_x = alvo if aba_x < 0 else lerpf(aba_x, alvo, minf(1.0, get_process_delta_time() * 16.0))
 	var ra := Rect2(aba_x + 6, y0 + 4, w - 12, ha - 12)
-	caixa(ra, liga_cor().darkened(0.6), Color(liga_cor(), 0.95), 2, 16)
-	verniz(ra, 16.0, liga_cor().lightened(0.3))
+	draw_texture_rect(_t("ui/aba"), ra.grow_individual(5, 13, 5, 5), false)      # a aba aberta é uma peça pintada: esmalte roxo, moldura dourada e uma pedra no alto
+	lustro(ra.grow(-8), fmod(tv + 2.0, 4.5) / 0.9, 0.16, 60.0)
 	raios_menu(Vector2(ra.get_center().x, ra.position.y + 26), 52, Color(1.0, 0.92, 0.6, 0.3), tv * 0.5)
 	for i in abas.size():
 		var ativa: bool = tela == abas[i][1]
