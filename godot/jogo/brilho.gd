@@ -29,7 +29,7 @@ func _tx(pontos: Array) -> GradientTexture2D:
 func _process(_dt: float) -> void:
 	visible = j != null and j.p != null and j.tela == "partida" and not j.pausa
 	if not visible: return
-	var vs: Vector2 = j.get_viewport_rect().size
+	var vs: Vector2 = j.area_jogo()
 	position = Vector2(0, j.TOPO)
 	size = Vector2(vs.x, vs.y - j.TOPO - j.MAO)
 	queue_redraw()
