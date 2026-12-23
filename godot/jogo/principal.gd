@@ -2813,8 +2813,7 @@ func desenha_vale() -> void:
 		# o aviso de que vai cair: o chão acende na cor do elemento, um anel fecha até a borda no instante da queda e saem faíscas do elemento
 		var kq := 1.0 - clampf(f.t / D.T_FEITICO, 0.0, 1.0)
 		elipse(cf_c, cf.raio * esc, cf.raio * esc, Color(D.COR[cf.el], 0.08 + 0.2 * kq * kq))
-		var ra: float = cf.raio * (1.6 - 0.6 * kq) * esc
-		elipse(cf_c, ra, ra, Color(D.COR[cf.el].lightened(0.55), 0.15 + 0.75 * kq), 2.0 + 2.0 * kq)
+		aro(cf_c, cf.raio * esc, cf.raio * esc, Color(D.COR[cf.el].lightened(0.55), 0.15 + 0.75 * kq), 3.0, 0, 1.6 - 0.6 * kq)
 		if not pausa and leveza.nivel < 2 and randf() < (0.3 + 0.5 * kq) * (0.5 if leveza.nivel == 1 else 1.0):
 			var af := randf() * TAU
 			var df: float = sqrt(randf()) * cf.raio * 0.9
@@ -3482,7 +3481,7 @@ func encaixa(ps: Pose, q: int) -> Transform2D:
 
 ## Anel do pé das feras: uma malha por tamanho, feita uma vez e só pintada depois (tipo 0 inteiro, 1 tracejado, 2 a metade da frente).
 var _aros := {}
-func aro(c: Vector2, rx: float, ry: float, cor: Color, w: float, tipo: int) -> void:
+func aro(c: Vector2, rx: float, ry: float, cor: Color, w: float, tipo: int, aumento := 1.0) -> void:      # aumento: anel que cresce ou fecha usa a MESMA malha esticada (tamanho novo a cada quadro enchia e esvaziava a lista)
 	var k := Vector4(roundf(rx * 4), roundf(ry * 4), roundf(w * 8), tipo)
 	if not _aros.has(k):
 		if _aros.size() > 150: _aros.clear()      # a janela mudou de tamanho muitas vezes
@@ -3501,7 +3500,7 @@ func aro(c: Vector2, rx: float, ry: float, cor: Color, w: float, tipo: int) -> v
 					var z := i * 4 - 4 + o
 					ix.append_array([z, z + 1, z + 4, z + 1, z + 5, z + 4])
 		_aros[k] = malha(v, ix, cs)
-	draw_mesh(_aros[k], null, Transform2D(0.0, c), cor)
+	draw_mesh(_aros[k], null, Transform2D(0.0, Vector2(aumento, aumento), 0.0, c), cor)
 
 func malha(v: PackedVector2Array, ix: PackedInt32Array, cs := PackedColorArray()) -> ArrayMesh:
 	var a := []
@@ -5508,18 +5507,24 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	var hq := 50.0
 	var filas := ceili(nums.size() / 3.0)
 	while filas > 1 and fundo - y < filas * hq + 4: filas -= 1
+	# sobra pequena demais para a fera (ela pede uns 100): os quadrinhos crescem e ocupam, em vez de ficar um vão entre o texto e os números
+	var txt0: String = c.desc + (" Cada %s: vida 000, golpe 000." % D.carta(c.divide).nome if c.divide != "" else "")
+	var vao: float = fundo - y - filas * hq - fonte_texto.get_multiline_string_size(txt0, HORIZONTAL_ALIGNMENT_LEFT, lw, 21).y - 14
+	var mais := 0.0
+	if vao > 4.0 and (vao < 100.0 or c.feitico or not livre): mais = minf(vao / filas, 26.0)
+	hq += mais
 	fundo -= filas * hq
 	var lq := (lw - 12) / 3.0
 	for i in mini(nums.size(), filas * 3):
 		var q: Array = nums[i]
 		var rq := Rect2(x + (i % 3) * (lq + 6), fundo + (i / 3) * hq, lq, hq - 5)
 		caixa_lisa(rq, Color(1, 1, 1, 0.06), 8)
-		linha_txt(fonte_texto, rq.position + Vector2(9, 18), q[0], 18, Color(0.89, 0.94, 0.9, 0.8), lq - 12)
+		linha_txt(fonte_texto, rq.position + Vector2(9, 18 + mais * 0.3), q[0], 18, Color(0.89, 0.94, 0.9, 0.8), lq - 12)
 		var sobe: bool = modo_melhora and livre and nv < D.NIVEL_MAX and q.size() > 2      # no modo de melhorar: o valor de agora e o do próximo nível
 		var v: String = q[1] + (" › " + q[2] if sobe else "")
-		var tam := 21
+		var tam := 21 + roundi(mais * 0.2)
 		while tam > 14 and fonte.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > lq - 14: tam -= 1
-		linha_txt(fonte, rq.position + Vector2(9, 39), v, tam, Color("#9dffb0") if sobe else Color.WHITE)
+		linha_txt(fonte, rq.position + Vector2(9, 39 + mais * 0.7), v, tam, Color("#9dffb0") if sobe else Color.WHITE)
 	# o que ela faz (e o que solta ao cair), no espaço que sobrou
 	var txt: String = c.desc
 	if c.divide != "":
