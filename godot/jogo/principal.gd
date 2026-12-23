@@ -115,7 +115,14 @@ func ajusta_letras() -> void:
 	for x: Font in [fonte, fonte_texto, fonte_titulo]:
 		while x is FontVariation: x = x.base_font
 		x.oversampling = quer
-		for i in x.get_cache_count(): x.clear_size_cache(i)      # as folhas do tamanho de antes
+	solta_letras()      # as folhas do tamanho de antes
+
+## Joga fora as folhas de letras já feitas (cada tamanho usado guarda pelo menos uma): a tela nova refaz só as que usa. Só com a fenda
+## fechada, entre o lobby e a partida; nas trocas de aba o jogador veria as letras sendo refeitas.
+func solta_letras() -> void:
+	for x: Font in [fonte, fonte_texto, fonte_titulo]:
+		while x is FontVariation: x = x.base_font
+		for i in x.get_cache_count(): x.clear_size_cache(i)
 
 ## Confere o save antes de o perfil ler. Se ele estragou (o celular apagou no meio da gravação), volta a cópia do fim da última partida;
 ## se um campo veio com o tipo errado, ele sai do arquivo e o perfil usa o valor de começo, em vez de parar no meio da leitura.
@@ -236,6 +243,7 @@ func comeca() -> void:
 		if l.begins_with("baralho ") or l.begins_with("liga ") or l.begins_with("regra ") or l == "ficha": solta_lugar(l)
 	for k: String in tex.keys():
 		if k.begins_with("palcos/") or k == "marca/logo": tex.erase(k)
+	solta_letras()      # as letras do Baralho, das Ligas, do Guia e do painel do fim também não ficam
 	som.toca("tic"); som.toca("chega")
 	acum = 0.0; pausa = false; sel = -1; arrasta = false
 	textos.clear(); parts.clear(); fx.clear(); recuo.clear(); forte_cd.clear(); dano_acum.clear(); dano_cd.clear(); feed = {}
@@ -1426,12 +1434,24 @@ func imp_brota(q: Dictionary, dt: float) -> void:
 
 # ---------- entrada ----------
 var dedo_mouse := -1          # o dedo que o Godot está transformando em mouse
+## O dedo que não virou mouse também aperta: o botão de cima que estiver embaixo dele responde. Numa carta da mão ele só escolhe (o arrasto
+## continua sendo do primeiro dedo), e nem isso se o primeiro já carrega uma carta: ela viraria outra no meio do gesto.
+func toca_outro_dedo(pos: Vector2) -> bool:
+	for k in range(botoes.size() - 1, -1, -1):
+		var b: Dictionary = botoes[k]
+		if not b.r.has_point(pos): continue
+		if b.f.get_method() == &"pega_carta":
+			if not arrasta: escolhe(b.f.get_bound_arguments()[0])
+		else: b.f.call()
+		return true
+	return false
 func _unhandled_input(ev: InputEvent) -> void:
 	if tela == "menu": arrasta_palco(ev)
 	if ev is InputEventScreenTouch:      # o Godot só transforma em mouse o primeiro dedo: o outro polegar no vale também joga
 		if ev.pressed and dedo_mouse < 0: dedo_mouse = ev.index
 		elif ev.index == dedo_mouse:
 			if not ev.pressed: dedo_mouse = -1
+		elif ev.pressed and toca_outro_dedo(ev.position): pass      # o outro polegar numa carta ou num botão
 		elif ev.pressed and tela == "partida" and not pausa and dentro_do_vale(ev.position) and not botoes.any(func(b): return b.r.has_point(ev.position)) and (sel >= 0 or retoma_da_fila()):
 			arrasta = false
 			solta(ev.position)
@@ -1576,6 +1596,7 @@ func liga_na_saida() -> void:
 		som.toca("liga"); vibra("nivel")
 
 func proxima_partida() -> void:
+	if fenda_fecha: return      # já está saindo: o segundo Enter não repete a moeda
 	liga_na_saida()
 	if not bau.is_empty() and bau.fase == "fechado": som.toca("moeda")    # saiu sem abrir: as moedas já entraram
 	var novo: int = premio.get("liberou_i", -1)
@@ -1604,6 +1625,7 @@ func vai_menu() -> void:
 		novo_rival_t = -9.0; novo_rival_i = novo
 		premio.erase("liberou_i")
 	tela = "menu"
+	if p != null: solta_letras()      # vindo da partida (fenda fechada): as letras dela e do painel do fim saem; troca de aba não passa aqui
 	p = null
 	pausa = false
 	sair_conf = false
@@ -2538,7 +2560,10 @@ func botao(r: Rect2, txt: String, f: Callable, cor := Color("#2a5a4c")) -> void:
 var cursor_mao := false
 func cursor_maozinha() -> void:
 	if toque: return
-	var mao := botoes.any(func(b): return b.r.has_point(mouse))
+	var mao := false
+	for k in range(botoes.size() - 1, -1, -1):      # só a área de cima conta; a que não faz nada fica com a seta
+		if botoes[k].r.has_point(mouse):
+			mao = not botoes[k].has("mudo"); break
 	if mao != cursor_mao:
 		cursor_mao = mao
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if mao else Input.CURSOR_ARROW)
@@ -4047,8 +4072,13 @@ var fenda: Node2D                # por cima de tudo, com desenho próprio
 var fenda_q := 0.0               # 0 aberta, 1 fechada
 var fenda_fecha := false         # ainda fechando: a tela de baixo já não responde
 var _fenda_formas := []          # [tamanho da tela, metade de cima, metade de baixo, beirada]
+var _fenda_tw: Tween             # o movimento da fenda em curso
+var _fenda_n := 0                # qual passagem é a dona da fenda (a de antes desiste de abrir)
 func pela_fenda(f: Callable) -> void:
 	if fenda_fecha: return
+	_fenda_n += 1
+	var n := _fenda_n
+	if _fenda_tw != null: _fenda_tw.kill()      # ainda abrindo da passagem anterior: fecha de onde está, sem pular
 	if fenda == null:
 		fenda = Node2D.new()
 		fenda.z_index = 50
@@ -4058,12 +4088,15 @@ func pela_fenda(f: Callable) -> void:
 	som.toca("fenda")
 	var de := tela
 	var ida := create_tween()
-	ida.tween_method(_move_fenda, 0.0, 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_fenda_tw = ida
+	ida.tween_method(_move_fenda, fenda_q, 1.0, maxf(0.01, 0.18 * (1.0 - fenda_q))).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await ida.finished
 	fenda_fecha = false
 	if tela == de: f.call()
 	for i in 3: await get_tree().process_frame      # a tela nova carrega as imagens dela com a fenda fechada
-	create_tween().tween_method(_move_fenda, 1.0, 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if n != _fenda_n: return      # outra passagem tomou a fenda nesse meio-tempo: é ela que abre
+	_fenda_tw = create_tween()
+	_fenda_tw.tween_method(_move_fenda, 1.0, 0.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
 func _move_fenda(q: float) -> void:
 	fenda_q = q
@@ -4232,12 +4265,12 @@ func desenha_menu(vs: Vector2) -> void:
 	if revela.is_empty() and not perfil.novas.is_empty() and not fenda_fecha: abre_revela()
 	if not revela.is_empty(): desenha_revela(vs)
 	elif novo_rival_i >= 0 and novo_rival_t < 0.0: anuncia_rival()
-	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass}]      # já está indo para a partida
+	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass, "mudo": true}]      # já está indo para a partida
 
 ## Vai para a partida pela fenda. Com o baralho incompleto não há partida: comeca() leva direto para a tela de baralho.
 func batalha() -> void:
 	if perfil.baralho.size() != 8: comeca(); return
-	solta_imagens()
+	if tela != "fim": solta_imagens()      # na revanche o painel do fim ainda desenha o vale: quem limpa é o prepara_imagens, com a fenda fechada
 	pela_fenda(comeca)
 
 ## Solta da memória da placa a arte das cartas que não estão no seu baralho (a grade e as ligas já guardam cada carta pronta numa
@@ -4582,7 +4615,7 @@ func desenha_ajustes(vs: Vector2) -> void:
 	var pn := Rect2(vs.x / 2 - 310, vs.y / 2 - alt / 2, 620, alt)
 	base_menu = Transform2D(0.0, Vector2(e, e), 0.0, pn.get_center()) * Transform2D(0.0, -pn.get_center())      # cresce em volta do meio; o toque já vale no lugar final
 	draw_set_transform_matrix(base_menu)
-	botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": fecha_ajustes}, {"r": pn, "f": func(): pass}]      # tocar fora fecha
+	botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": fecha_ajustes}, {"r": pn, "f": func(): pass, "mudo": true}]      # tocar fora fecha
 	caixa(pn, Color(0.07, 0.06, 0.13, 0.98), Color("#b77cff", 0.9), 4, 22)
 	escreve("Ajustes", Vector2(vs.x / 2, pn.position.y + 52), 46, Color("#fff1d0"), true, true)
 	var y := pn.position.y + 104
@@ -5698,7 +5731,7 @@ func desenha_fim(vs: Vector2) -> void:
 	letra_x = 1.0
 	base_menu = Transform2D.IDENTITY
 	draw_set_transform_matrix(base_menu)
-	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass}]      # já está saindo: nada mais responde
+	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass, "mudo": true}]      # já está saindo: nada mais responde
 
 ## Abre o painel do fim: a fanfarra pelo resultado e o baú da vitória.
 func abre_fim() -> void:
@@ -5798,7 +5831,12 @@ func linha_moedas(lr: Rect2, a: float, t: float) -> void:
 	if agora > 0: caixa_lisa(Rect2(br.position, Vector2(maxf(6.0, br.size.x * minf(1.0, float(agora) / preco)), 6)), Color(verde if da else dourado, a), 3)
 	var s2 := "dá para melhorar!" if da else "próxima melhoria %s/%s" % [Perfil.milhar(agora), Perfil.milhar(preco)]
 	escreve(s2, Vector2(br.get_center().x, lr.get_center().y - 6), 14, Color(verde if da else Color.WHITE, (0.8 + 0.2 * sin(tv * 5.0) if da else 0.7) * a), false)
-	if da and a >= 1.0 and tv - fim_t0 > 0.6: botoes.append({"r": lr.grow_individual(5, 26, 5, 5), "f": pela_fenda.bind(melhora_do_fim)})
+	if da and a >= 1.0 and tv - fim_t0 > 0.6: botoes.append({"r": lr.grow_individual(5, 26, 5, 5), "f": sai_para_melhora})
+
+## A linha das moedas do painel do fim: sai como os outros dois botões, com a fanfarra da liga nova se o escudo ainda não bateu.
+func sai_para_melhora() -> void:
+	liga_na_saida()
+	pela_fenda(melhora_do_fim)
 
 ## Do painel do fim direto para a melhoria de cartas.
 func melhora_do_fim() -> void:

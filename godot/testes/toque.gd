@@ -57,6 +57,24 @@ func _initialize() -> void:
 	fila.append([3, func(): toca(0, onde_fica(j.continua), true)])
 	fila.append([3, func(): toca(0, onde_fica(j.continua), false)])
 	fila.append([4, func(): confere("pausar no meio do arrasto não joga", jogadas() == 0 and not j.pausa)])
+	# um dedo apoiado no vale, sem carta: o outro polegar escolhe carta e aperta o botão de pausa
+	fila.append([3, func(): limpa()])
+	fila.append([4, func(): toca(0, j.w2s(1, 30.5), true)])
+	fila.append([3, func(): toca(1, carta(1, 0.5), true)])
+	fila.append([2, func(): toca(1, carta(1, 0.5), false)])
+	fila.append([3, func(): confere("com um dedo apoiado, o outro escolhe carta", j.sel == 1 and jogadas() == 0)])
+	fila.append([2, func(): toca(1, onde_fica(j.alterna_pausa), true)])
+	fila.append([2, func(): toca(1, onde_fica(j.alterna_pausa), false)])
+	fila.append([3, func(): confere("com um dedo apoiado, o outro pausa", j.pausa and jogadas() == 0)])
+	fila.append([2, func(): j.pausa = false])
+	fila.append([3, func(): toca(0, j.w2s(1, 30.5), false)])
+	# o primeiro dedo já carrega uma carta: o outro dedo em outra carta não troca a que está sendo levada
+	fila.append([3, func(): limpa()])
+	fila.append([4, func(): toca(0, carta(0, 0.5), true)])
+	fila.append([3, func(): toca(1, carta(2, 0.5), true)])
+	fila.append([2, func(): toca(1, carta(2, 0.5), false)])
+	fila.append([3, func(): confere("o outro dedo não troca a carta que o primeiro carrega", j.sel == 0 and j.arrasta and jogadas() == 0)])
+	fila.append([2, func(): toca(0, carta(0, 0.5), false)])
 	casos_da_fila()
 
 ## Mão conhecida: Coralina (3), Cogumago (4), Pedregão (6) e Fagulhas (2). Com 2,5 de essência faltam 0,5, 1,5 e 3,5.

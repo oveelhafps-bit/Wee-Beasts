@@ -64,14 +64,27 @@ func _initialize() -> void:
 	recorte()
 	fichas()
 	partida()
+	saidas()
 	voltar()
+
+## No PC, com os Ajustes abertos: seta em cima do corpo do painel (não faz nada), mãozinha no botão e fora do painel (fecha).
+func mao_no_painel() -> void:
+	var mudo: Array = j.botoes.filter(func(b): return b.has("mudo"))
+	var era: Vector2 = j.mouse
+	var viu := []
+	j.toque = false
+	for pos: Vector2 in [mudo[0].r.position + Vector2(mudo[0].r.size.x / 2, 52) if not mudo.is_empty() else Vector2(-9, -9), botao(j.fecha_ajustes), Vector2(tela().x / 2, j.rec_c + 30)]:
+		j.mouse = pos; j.cursor_maozinha(); viu.append(j.cursor_mao)
+	j.mouse = era; j.toque = true; j.cursor_maozinha()
+	confere("mãozinha só no que responde: seta no corpo do painel dos ajustes", mudo.size() == 1 and viu == [false, true, true], viu)
 
 func recorte() -> void:
 	q(0.5, func(): fora_do_recorte("lobby"))
 	toque(0.0, func(): return botao(j.abre_ajustes))
 	q(0.4, func():
 		confere("a engrenagem abre os ajustes", j.ajustes)
-		fora_do_recorte("ajustes"))
+		fora_do_recorte("ajustes")
+		mao_no_painel())
 	toque(0.0, func(): return Vector2(tela().x / 2, j.rec_c + 30))
 	q(0.1, func(): confere("tocar fora fecha os ajustes", not j.ajustes and j.tela == "menu"))
 	for i: int in [2, 3, 0]:
@@ -144,6 +157,42 @@ func machuca() -> void:
 	c.hp -= 10.0
 	j.p.eventos.append({"tipo": "dano", "alvo": c, "valor": 10.0, "el": "fogo", "forte": false, "lado_atk": 1, "ox": c.x, "oy": c.y - 1.0})
 	j.le_eventos()
+
+func tem_fundo() -> bool: return j.tex.keys().any(func(k): return k.begins_with("fundos/"))
+
+## Quantos tamanhos de letra têm folha guardada nas três fontes.
+func tamanhos_de_letra() -> int:
+	var soma := 0
+	for x in [j.fonte, j.fonte_texto, j.fonte_titulo]:
+		while x is FontVariation: x = x.base_font
+		for i in x.get_cache_count(): soma += x.get_size_cache_list(i).size()
+	return soma
+
+## As saídas do painel do fim: a revanche não solta o vale à vista e a partida nova começa sem as letras dos menus; a linha das moedas
+## sai com a fanfarra da liga nova; e pedir a fenda de novo com ela ainda abrindo fecha de onde está.
+func saidas() -> void:
+	var v := {"letras": 0, "fenda": 0.0}
+	q(1.5, func(): v.letras = tamanhos_de_letra())
+	toque(0.0, func(): return botao(j.proxima_partida))
+	q(0.03, func(): confere("Jogar de novo não solta o vale com o painel ainda na tela", j.tela == "fim" and j.fenda_fecha and tem_fundo(), [j.tela, j.fenda_fecha, tem_fundo()]))
+	q(1.2, func():
+		confere("a partida nova começa sem as letras dos menus", j.tela == "partida" and tamanhos_de_letra() < v.letras, [j.tela, v.letras, tamanhos_de_letra()])
+		j.contagem = 0.0; j.vai = 0.0; j.p.ias[1].t = 1e9
+		j.perfil.moedas = 9000; j.perfil.trofeus = 280; j.perfil.liga_max = 0      # esta vitória sobe para a Prata e dá para melhorar
+		j.p.encerra(0, "coracao"))
+	q(4.0, func():      # volta o painel para 0,9 s: a linha das moedas já responde e o escudo da liga nova ainda não bateu
+		j.fim_t0 = j.tv - 0.9; j.fim_liga_passo = 0; j.vibrou = {}; j.vibra_cd = 0.0)
+	toque(0.1, func(): return botao(j.sai_para_melhora))
+	q(0.03, func(): confere("sair pela linha das moedas toca a fanfarra da liga nova", j.premio.subiu == "Prata" and j.fim_liga_passo == 3 and j.vibrou.get("nivel", 0) == 1 and j.fenda_fecha, [j.premio.subiu, j.fim_liga_passo, j.vibrou, j.fenda_fecha]))
+	q(1.2, func():
+		confere("e leva às melhorias do baralho", j.tela == "baralho" and j.modo_melhora and j.p == null, [j.tela, j.modo_melhora])
+		j.festa_nv = {}; j.pela_fenda(j.vai_menu))
+	q(0.36, func(): v.fenda = j.fenda_q; j.perfil.novas = []; j.revela = {}; j.batalha())      # a fenda ainda abre sobre o lobby
+	q(0.03, func(): confere("Batalhar com a fenda abrindo fecha de onde ela está", j.tela == "menu" and v.fenda > 0.3 and v.fenda < 1.0 and j.fenda_q >= v.fenda, [j.tela, v.fenda, j.fenda_q]))
+	q(1.2, func():
+		confere("e a partida abre com a fenda toda aberta", j.tela == "partida" and j.fenda_q == 0.0 and not j.fenda_fecha, [j.tela, j.fenda_q])
+		j.contagem = 0.0; j.vai = 0.0; j.p.ias[1].t = 1e9; j.p.encerra(0, "coracao"))
+	q(3.6, func(): pass)
 
 func volta_do_aparelho() -> void: j.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 
