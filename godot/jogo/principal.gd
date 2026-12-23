@@ -2645,24 +2645,31 @@ func contorno(r: Rect2, cor: Color, larg := 2, raio := 10) -> void:
 ## botão com relevo (peça do Kenney UI Pack, CC0) pintado na cor pedida; afunda quando o ponteiro está em cima
 var _sb_botao: StyleBoxTexture
 var _sb_baixo: StyleBoxTexture      # a mesma peça pela metade, para botões de menos de 52 de altura (II, !, som e reações)
+var _sb_pintado := []
 func botao(r: Rect2, txt: String, f: Callable, cor := Color("#2a5a4c")) -> void:
-	if _sb_botao == null:
-		_sb_botao = StyleBoxTexture.new()
-		_sb_botao.texture = _t("ui/botao")
-		_sb_botao.set_texture_margin_all(22)
-		_sb_botao.texture_margin_bottom = 28
-		var im := _t("ui/botao").get_image()
-		im.resize(48, 48, Image.INTERPOLATE_LANCZOS)
-		_sb_baixo = StyleBoxTexture.new()
-		_sb_baixo.texture = ImageTexture.create_from_image(im)
-		_sb_baixo.set_texture_margin_all(11)
-		_sb_baixo.texture_margin_bottom = 14
+	if _sb_pintado.is_empty():      # o botão pintado em três tamanhos, cada um com a face (que recebe a cor) e o aro dourado por cima
+		for q in 3:
+			var par := []
+			for nome: String in ["ui/botao_face", "ui/botao_aro"]:
+				var sbp := StyleBoxTexture.new()
+				if q == 0: sbp.texture = _t(nome)
+				else:
+					var imp := _t(nome).get_image()
+					if imp.is_compressed(): imp.decompress()
+					imp.resize(imp.get_width() >> q, imp.get_height() >> q, Image.INTERPOLATE_LANCZOS)
+					sbp.texture = ImageTexture.create_from_image(imp)
+				sbp.set_texture_margin_all(36 >> q)
+				par.append(sbp)
+			_sb_pintado.append(par)
 	# com o dedo, o botão só acende enquanto está apertado (senão o último lugar tocado ficava aceso)
 	var sobre := r.has_point(mouse) and (not toque or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 	var desce := 3.0 if sobre and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0.0
-	var sb := _sb_baixo if r.size.y < 52 else _sb_botao
-	sb.modulate_color = cor.lightened(0.3 if sobre else 0.18)
-	draw_style_box(sb, Rect2(r.position + Vector2(0, desce), r.size))
+	var qual := 0 if minf(r.size.x, r.size.y) >= 74 else (1 if minf(r.size.x, r.size.y) >= 38 else 2)
+	var onde := Rect2(r.position + Vector2(0, desce), r.size)
+	_sb_pintado[qual][0].modulate_color = Color(cor.lightened(0.34 if sobre else 0.2), cor.a)
+	draw_style_box(_sb_pintado[qual][0], onde)
+	_sb_pintado[qual][1].modulate_color = Color(1, 1, 1, cor.a)
+	draw_style_box(_sb_pintado[qual][1], onde)
 	if txt != "":
 		escreve(txt, r.get_center() + Vector2(0, -3 + desce), 22, Color.WHITE)
 	botoes.append({"r": r, "f": f})
@@ -6188,7 +6195,12 @@ func desenha_fim(vs: Vector2) -> void:
 		var pq := pulo_lobby(fposmod(tv * 1.5 + i * 0.23, 1.0)) if v == 0 else Vector3(0, 1.0 - 0.012 * sin(tv * 2.3), 1.0 + 0.017 * sin(tv * 2.3))
 		var pf := Vector2(cx + [0.0, -140.0, 140.0][i], y - 8 + 40.0 * (1.0 - ef) - pq.x * 15.0)
 		draw_set_transform_matrix(base_menu * Transform2D(0.0, Vector2(pq.y, pq.z), 0.0, pf))
-		rosto_fera("g/" + festa[i], Vector2(0, -alt_f * 0.5), alt_f, Color(1, 1, 1, ef))
+		if tem_pintada(festa[i]):      # as mesmas feras pintadas do lobby
+			var tpf := _t("feras/p/" + festa[i])
+			var tzf := tpf.get_size()
+			var kf := alt_f * 1.1 / maxf(tzf.y, tzf.x * 0.78)
+			draw_texture_rect(tpf, Rect2(-tzf.x * kf / 2, -tzf.y * kf, tzf.x * kf, tzf.y * kf), false, Color(1, 1, 1, ef))
+		else: rosto_fera("g/" + festa[i], Vector2(0, -alt_f * 0.5), alt_f, Color(1, 1, 1, ef))
 		draw_set_transform_matrix(base_menu)
 	caixa(painel, Color(0.07, 0.06, 0.13, 0.97), Color(cor, 0.9), 4, 22)
 	caixa(painel.grow(-6), Color(0, 0, 0, 0), Color(1, 1, 1, 0.07), 1, 14, false)
