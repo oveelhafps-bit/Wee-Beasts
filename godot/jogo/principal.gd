@@ -789,6 +789,7 @@ func imp_na_fera(e: Dictionary) -> void:
 			casco_ja[a.id] = true
 			var oc := imp_lugar(a, 1.7)
 			texto(oc.x, oc.y, "Casco!", Color("#dfe6e2"), 0.5)
+			imp_pede("casco", 2)
 	imp_por = a.id if de == "feitico" else -1
 	if de == "feitico":
 		if a.vivo: fx.append({"tipo": "luz", "u": a, "cor": cor.lightened(0.45), "t": 0.24, "max": 0.24})
@@ -1295,6 +1296,7 @@ func som_do_evento(e: Dictionary) -> void:
 		"cura": imp_pede("cura", 0)
 		"queda": som.toca("queda")
 		"mare": som.toca("mare", e.el)
+		"fase": som.toca("fase_alta" if e.fase == "alta" else "fase_folego")
 		"feitico": imp_pede("f_" + e.chave, 3)
 		"fim":
 			if e.vencedor >= 0 and e.motivo != "desistiu": imp_pede("acabou_bem" if e.vencedor == 0 else "acabou_mal", 3)

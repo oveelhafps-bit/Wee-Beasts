@@ -1089,6 +1089,10 @@ func _valor(u: Dictionary) -> float:
 func _ia_joga(lado: int, o: Dictionary, x: float, yy: float) -> bool:
 	x = clampf(x, 0.8, D.W - 0.8)
 	var y := _fy(lado, clampf(yy, 0.8, D.H - 0.8))
+	if ias[lado].j.esquiva and not o.c.feitico:      # não põe fera embaixo de um feitiço que já vem caindo: espera ele cair
+		for f in feit:
+			var cf := D.carta(f.chave)
+			if f.lado != lado and cf.dano > 0 and dist(f.x, f.y, x, y) <= cf.raio + o.c.r + 0.4: return false
 	if not pode_colocar(lado, o.k, x, y):
 		x = clampf(x + (1.8 if x < D.W / 2 else -1.8), 0.8, D.W - 0.8)
 		if not pode_colocar(lado, o.k, x, y):
@@ -1327,6 +1331,15 @@ func _ia_ataque(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Arr
 			var na_mao: bool = maos[lado].mao.any(func(k): return D.carta(k).soEstr and D.carta(k).hp > 1500)
 			limiar = ia.limiar if tem_pr or na_mao else 5.0
 			vazio = vazio and not na_mao
+	# conta a essência do outro lado: ele acabou de gastar quase tudo e não tem como responder, então o ataque sai já, pelo flanco menos guardado
+	var pune: bool = j.pune > 0.0 and ess[1 - lado] <= j.pune and es >= 4.0 and t >= j.abre
+	if pune:
+		limiar = minf(limiar, 4.0)
+		if frente == null:
+			var guarda := [0.0, 0.0]
+			for e in unid:
+				if e.vivo and e.lado != lado: guarda[1 if e.x > D.W / 2 else 0] += _valor(e)
+			if guarda[0] != guarda[1]: ia.flanco = 1 if guarda[1] < guarda[0] else 0
 	var cedo: bool = t < j.abre and not pressa         # ainda não é hora de atacar: só construção ou uma guarda vinda do fundo
 	var constroi: bool = cedo and j.obra > 0.0 and not tem_pr and pode.any(func(o): return o.c.predio)
 	if not constroi:

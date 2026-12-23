@@ -127,6 +127,8 @@ const JEITO := {
 	"fura": 0.0,         # quanto gosta de feitiço em quem segura o ataque dele
 	"exagera": 0.0,      # tropeço: chance de se assustar e gastar demais numa defesa
 	"distrai": 0.0,      # tropeço: chance de não reparar que a fera voa nem no elemento dela
+	"pune": 0.0,         # conta a sua essência: com ela neste valor ou menos, ataca na hora pelo flanco menos guardado (0 = não conta)
+	"esquiva": false,    # não põe fera embaixo de um feitiço seu que já vem caindo
 }
 ## nivel: nível mínimo das feras do rival (a tela sobe junto com o seu baralho, veja nivel_rival em jogo/principal.gd);
 ## regen, passo e erro, quando existem: valem no lugar dos que vêm da dificuldade. abertura: cartas da primeira mão dele.
@@ -144,12 +146,12 @@ const RIVAIS := [
 	{"id": "bruma", "nome": "Dona Bruma", "titulo": "a Feiticeira", "nivel": 1, "regen": 1.0, "dif": "normal", "erro": 0.0, "tema": "pantano", "fala": "Guarda essência para os feitiços e pune feras juntas.",
 		"falas": {"Boa jogada!": "Eu já previa...", "Uau!": "Curioso...", "Haha!": "Hihihi, caíram!", "Grrr!": "Isso terá volta..."},
 		"baralho": ["geiser", "trovoada", "enraizar", "seiva", "cogumago", "bolhuda", "javabrasa", "coralina"], "abertura": ["enraizar", "geiser", "bolhuda"],
-		"jeito": {"espera": 3.0, "abre": 8.0, "inicio": 7.0, "limiar": 6.0, "folga": 2.0, "guarda": 3.0, "fundo": true, "enxerga": 25.0, "reacao": 0.5, "vale": 0.9, "grupo": 2, "sozinha": 1.9, "mira": 1.0, "dupla": true}},
+		"jeito": {"espera": 3.0, "abre": 8.0, "inicio": 7.0, "limiar": 6.0, "folga": 2.0, "guarda": 3.0, "fundo": true, "enxerga": 25.0, "reacao": 0.5, "vale": 0.9, "grupo": 2, "sozinha": 1.9, "mira": 1.0, "dupla": true, "pune": 2.5, "esquiva": true}},
 	{"id": "cascalho", "nome": "Rei Cascalho", "titulo": "o Pesado", "nivel": 1, "regen": 1.01, "dif": "dificil", "tema": "neve", "fala": "Monta ataques grandes com tanque, cura e construções.",
 		"falas": {"Boa jogada!": "Nada mau.", "Uau!": "Hmpf!", "Haha!": "Esmaguei!", "Grrr!": "Minha muralha!"},
 		"baralho": ["pedregao", "orvalha", "colmeia", "cinzalada", "cascudo", "geiser", "zunivolt", "espinheiro"], "abertura": ["pedregao", "orvalha"],
 		"jeito": {"espera": 2.5, "inicio": 6.0, "limiar": 6.5, "folga": 1.0, "apoio": 3.0, "tanque": true, "obra": 3.0, "enxerga": 24.0, "reacao": 0.3,
-			"gosto": {"pedregao": 3.0}, "defesa": {"orvalha": -6.0, "cinzalada": -2.0}, "grupo": 2, "sozinha": 2.0, "mira": 1.0}},
+			"gosto": {"pedregao": 3.0}, "defesa": {"orvalha": -6.0, "cinzalada": -2.0}, "grupo": 2, "sozinha": 2.0, "mira": 1.0, "esquiva": true}},
 ]
 const NIVEL_MAX := 5
 const NIVEL_GANHO := 0.08

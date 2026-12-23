@@ -102,5 +102,33 @@ func _init() -> void:
 	print("Fagul: %d Enraizar em 16 partidas, %d bons (2 ou mais feras, ou uma ao alcance dele), %d em fera solta ou em ninguém; %d prenderam uma fera só" % [usos, bons, soltas, uma])
 	confere("Fagul usa o Enraizar", usos >= 16, usos)
 	confere("o Enraizar do Fagul vale a pena em pelo menos 4 de cada 5 vezes", bons * 5 >= usos * 4, [bons, usos])
+	# esquiva: a Dona Bruma não põe fera embaixo de um feitiço seu que vem caindo; a Mossa não repara
+	for q in [[2, false], [0, true]]:
+		var pe = nova(q[0], 5)
+		pe.ess[1] = 10.0
+		pe.feit.append({"chave": "geiser", "lado": 0, "x": 5.0, "y": 8.0, "t": D.T_FEITICO})
+		var oe := {"k": "coralina", "i": 0, "c": D.carta("coralina")}
+		pe.maos[1].mao[0] = "coralina"
+		confere("%s %s fera embaixo do feitiço que cai" % [D.RIVAIS[q[0]].nome, "põe" if q[1] else "não põe"], pe._ia_joga(1, oe, 5.0, 8.0) == q[1])
+		if not q[1]: confere("e põe fora do círculo dele", pe._ia_joga(1, oe, 13.0, 8.0))
+	# pune: com o jogador sem essência, a Dona Bruma ataca com 4 de essência (sem isso, espera juntar 6 ou mais)
+	var punidas := [0, 0]
+	for v in 2:
+		for s in 12:
+			var pp = nova(2, 300 + s)
+			for i in 30 * 12: pp.passo(D.PASSO)
+			pp.ias[0].t = 1e9      # o computador do seu lado para de jogar
+			for u in pp.unid: u.vivo = false
+			pp.unid.clear()
+			pp.ess[0] = 0.5 if v == 0 else 9.0
+			pp.ess[1] = 4.6
+			var antes: int = pp.stats.cartas[1]
+			for i in 30 * 2:
+				pp.ess[0] = 0.5 if v == 0 else 9.0
+				pp.ess[1] = minf(pp.ess[1], 4.6)
+				pp.passo(D.PASSO)
+			if pp.stats.cartas[1] > antes: punidas[v] += 1
+	print("Bruma com 4,6 de essência: atacou %d de 12 vezes com o jogador zerado, %d de 12 com ele cheio" % punidas)
+	confere("Dona Bruma aproveita quando o jogador gastou tudo", punidas[0] >= 8 and punidas[0] > punidas[1] + 3, punidas)
 	print("rival: %d certos, %d errados" % [certos, errados])
 	quit(1 if errados > 0 else 0)

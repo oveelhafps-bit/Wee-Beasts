@@ -55,10 +55,10 @@ func _monta_canais() -> void:
 ## não somem embaixo da música.
 const AJUSTE := {"queda": -3.0, "feitico": -4.0, "melhora_grande": -2.0, "melhora": -1.0, "clique": 4.0, "nega": 2.0, "aviso": 3.0, "fila": 2.0, "chacoalha": 3.0, "moeda": 2.0, "forte": 1.5}
 ## Quem abaixa a música enquanto passa, e por quantos ms.
-const ABAIXA := {"queda": 900, "acabou_bem": 1100, "acabou_mal": 1100, "vitoria": 900, "derrota": 1000, "empate": 900, "liga": 800, "melhora": 1100, "melhora_grande": 2300, "revela": 900, "bau_abre": 600, "aviso": 500, "vai": 400,
+const ABAIXA := {"fase_alta": 900, "fase_folego": 1100, "queda": 900, "acabou_bem": 1100, "acabou_mal": 1100, "vitoria": 900, "derrota": 1000, "empate": 900, "liga": 800, "melhora": 1100, "melhora_grande": 2300, "revela": 900, "bau_abre": 600, "aviso": 500, "vai": 400,
 	"f_geiser": 450, "f_trovoada": 450, "f_enraizar": 450, "f_maremoto": 600, "f_seiva": 450}
 ## Os que não podem faltar: com todos os tocadores ocupados, tomam o lugar do som mais antigo.
-const NAO_FALTA := ["queda", "acabou_bem", "acabou_mal", "vitoria", "derrota", "empate", "liga", "aviso", "vai", "tic", "melhora", "melhora_grande", "revela", "bau_abre"]
+const NAO_FALTA := ["fase_alta", "fase_folego", "queda", "acabou_bem", "acabou_mal", "vitoria", "derrota", "empate", "liga", "aviso", "vai", "tic", "melhora", "melhora_grande", "revela", "bau_abre"]
 
 ## Saiu do jogo (outro aplicativo, outra aba, tela apagada): cala tudo, e na volta continua de onde estava.
 var _calado := false
@@ -326,6 +326,16 @@ func _monta_sons_efeitos() -> void:
 		_nota(b, 120, 0.35, "sine", 0.16, 60); _rajada(b, 0.75, 0.2, 420, 1900, 0.16); _rajada(b, 0.5, 0.1, 2600, 700, 0.02, 0.3); _estalinhos(b, 9, 0.1, 0.8, 1500, 3200, 0.06), 1)
 	_faz_em("crepita", -42.0, func(b):
 		_rajada(b, 0.9, 0.05, 700, 500, 0.25); _estalinhos(b, 8, 0.0, 0.85, 1200, 3400, 0.07), 3)
+	# a virada da partida: na maré alta a água sobe (sopro que cresce e três notas subindo); no último fôlego, dois tambores e um sino grave
+	_faz_em("fase_alta", -32.0, func(b):
+		_rajada(b, 0.9, 0.14, 300, 2400, 0.5); _nota(b, 110, 0.5, "sine", 0.12, 165)
+		_nota(b, 392, 0.22, "triangle", 0.07, 0, 0.25); _nota(b, 523, 0.22, "triangle", 0.07, 0, 0.42); _nota(b, 784, 0.55, "triangle", 0.08, 0, 0.59); _nota(b, 1568, 0.4, "sine", 0.025, 0, 0.62), 1)
+	_faz_em("fase_folego", -31.5, func(b):
+		_nota(b, 92, 0.28, "sine", 0.2, 55); _rajada(b, 0.12, 0.12, 900, 250); _nota(b, 92, 0.34, "sine", 0.22, 50, 0.3); _rajada(b, 0.14, 0.14, 900, 220, 0.003, 0.3)
+		_acorde(b, [220.0, 277.0, 330.0], 1.0, 0.06, 0.58); _nota(b, 880, 0.8, "sine", 0.03, 0, 0.6), 1)
+	# o casco aparando um tiro: toque seco e oco, sem brilho
+	_faz_em("casco", -37.0, func(b):
+		_nota(b, 240 + rng.randf() * 40, 0.07, "triangle", 0.14, 150); _nota(b, 520, 0.04, "sine", 0.05, 380); _rajada(b, 0.04, 0.08, 1400, 600), 2)
 	_faz_em("rojao", -35.5, func(b):
 		_nota(b, 150 + rng.randf() * 40, 0.16, "sine", 0.16, 62); _rajada(b, 0.1, 0.2, 2600, 700); _rajada(b, 0.55, 0.07, 3800, 1800, 0.02, 0.07); _estalinhos(b, 7, 0.1, 0.5, 2200, 4200, 0.035), 2)
 
@@ -476,7 +486,7 @@ func _monta_musica(rapida: bool) -> AudioStreamWAV:
 
 # ---------- uso ----------
 ## Sons que se repetem muito numa briga grande esperam um pouco (ms) antes de tocar de novo, para não tomarem os tocadores.
-const ESPERA := {"golpe": 70, "golpe_grande": 70, "morte": 60, "estalo": 60, "forte": 90, "tiro_totem": 90, "cura": 160, "tiro": 60,
+const ESPERA := {"casco": 120, "golpe": 70, "golpe_grande": 70, "morte": 60, "estalo": 60, "forte": 90, "tiro_totem": 90, "cura": 160, "tiro": 60,
 	"bate_fogo": 85, "bate_agua": 85, "bate_planta": 85, "bate_eletrico": 85, "bate_pedra": 85, "bate_cristal": 110, "pancada": 110, "pedrinhas": 140,
 	"tiro_fogo": 90, "tiro_agua": 90, "tiro_planta": 90, "tiro_eletrico": 90, "tiro_pedra": 90, "estouro_fogo": 110, "estouro_planta": 110, "choque": 120,
 	"morre_fogo": 90, "morre_agua": 90, "morre_planta": 90, "morre_eletrico": 90, "morre_pedra": 90, "pousinho": 80, "baque": 120, "vento": 150, "ergue": 200, "crepita": 850, "rojao": 120}
