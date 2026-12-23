@@ -5397,6 +5397,7 @@ func roda_elementos(cx: Vector2, raio: float, no: float) -> void:
 
 var chegou_carta := {}           # carta -> hora em que ela apareceu na grade, ou entrou e saiu do baralho (ela salta)
 ## Montar o baralho e melhorar cartas: grade com todas as cartas, as do baralho marcadas.
+var lugar_b := {}      # onde cada carta da tela do baralho está agora (elas deslizam entre a bandeja e a coleção)
 func desenha_baralho(vs: Vector2) -> void:
 	fundo_vivo(vs, Color("#e0a63c") if modo_melhora else Color("#3ad6a0"), "melhora" if modo_melhora else "baralho")
 	var y0 := rec_c
@@ -5414,25 +5415,83 @@ func desenha_baralho(vs: Vector2) -> void:
 	media = media / n if n > 0 else 0.0
 	var topo := "Preço em verde: suas moedas já pagam" if modo_melhora else "%d de 8 cartas · custo médio %s" % [n, str(snappedf(media, 0.1)).replace(".", ",")]
 	escreve(topo, Vector2(vs.x / 2, y0 + 76), 19, Color(0.89, 0.94, 0.9, 0.95), false)
-	var todas: Array = D.todas()
+	# primeiro as cartas do baralho, na ordem em que entraram, numa bandeja; embaixo, a coleção (o resto)
+	var todas: Array = perfil.baralho.duplicate()
+	for k0: String in D.todas():
+		if not perfil.baralho.has(k0): todas.append(k0)
 	var pad := 10.0
+	var sep := 40.0      # o vão entre a bandeja e a coleção, com o título dela
 	# a grade com a maior carta que deixa, embaixo dela, 384 px para o aviso e a ficha e 170 para os botões
-	var topo_g := y0 + 94
-	var area_h := vs.y - rec_b - topo_g - 170 - 384
-	var cols := 5
+	var topo_g := y0 + 100
+	var faixa_r := 52.0      # a faixa do resumo, embaixo das cartas da bandeja
+	var area_h := vs.y - rec_b - topo_g - 170 - 384 - sep - faixa_r
+	var fora: int = todas.size() - n
+	var cols := 8
 	var w := 0.0
-	for q in range(4, 13):
-		var cabe := minf(minf((vs.x - pad * (q + 1)) / q, 150.0), (area_h / ceilf(todas.size() / float(q)) - pad) / 1.42)
+	for q: int in [4, 8, 9, 10, 11, 12]:      # 4 ou 8 para a bandeja ficar com fileiras cheias
+		var fileiras := ceilf(8.0 / q) + maxf(1.0, ceilf(fora / float(q)))
+		var cabe := minf(minf((vs.x - pad * (q + 1)) / q, 150.0), (area_h / fileiras - pad) / 1.42)
 		if cabe > w + 0.5:
 			w = cabe; cols = q
 	var h := w * 1.42
 	var gx := (vs.x - (cols * w + (cols - 1) * pad)) / 2
-	var linhas := ceili(todas.size() / float(cols))
+	var fil_b := ceili(8.0 / cols)                           # fileiras da bandeja (sempre 8 lugares)
+	var fil_c := maxi(1, ceili(fora / float(cols)))          # e da coleção
+	var linhas := fil_b + fil_c
 	var passo := h + pad + clampf(area_h / linhas - h - pad, 0.0, 16.0)      # a altura que sobrar vai primeiro para o vão entre as fileiras
+	var topo_c := topo_g + fil_b * passo + sep - 8 + faixa_r
+	# ---- a bandeja do baralho: madeira escura com debrum dourado, e os lugares vazios esperando carta
+	var cb := mini(cols, 8)
+	var bandeja := Rect2(gx - 8, topo_g - 8, cb * w + (cb - 1) * pad + 16, (fil_b - 1) * passo + h + 16 + faixa_r)
+	var cor_b := Color("#e0a63c") if modo_melhora else Color("#ffd98a")
+	caixa(bandeja, Color(0.16, 0.09, 0.05, 0.86), Color(cor_b, 0.9), 3, 16)
+	verniz(bandeja, 16.0, cor_b)
+	lustro(bandeja.grow(-4), fmod(tv, 6.0) / 1.2, 0.08, 120.0)
+	for q in range(n, 8):
+		var rv := Rect2(gx + (q % cols) * (w + pad), topo_g + (q / cols) * passo, w, h)
+		var ov := oct(rv.grow(-3), w * 0.07); ov.append(ov[0])
+		draw_colored_polygon(oct(rv.grow(-3), w * 0.07), Color(0, 0, 0, 0.3))
+		draw_polyline(ov, Color(1, 0.9, 0.6, 0.35 + 0.25 * sin(tv * 3.0 + q)), 2.0, true)
+		escreve("+", rv.get_center() + Vector2(0, -2), roundi(w * 0.42), Color(1, 0.9, 0.6, 0.5 + 0.3 * sin(tv * 3.0 + q)), false)
+	# a faixa do resumo: custo médio à esquerda (ou quantas cartas faltam) e, à direita, quantas cartas de cada elemento
+	var rs := Rect2(bandeja.position.x + 8, bandeja.end.y - faixa_r - 2, bandeja.size.x - 16, faixa_r - 6)
+	caixa_lisa(rs, Color(0, 0, 0, 0.34), 12)
+	contorno(rs, Color(cor_b, 0.3), 1, 12)
+	var ym := rs.get_center().y
+	if n < 8:
+		linha_txt(fonte_titulo, Vector2(rs.position.x + 14, ym + 9), "Falta 1 carta" if n == 7 else "Faltam %d cartas" % (8 - n), 24, Color("#ffd54f", 0.75 + 0.25 * sin(tv * 4.0)))
+	else:
+		linha_txt(fonte, Vector2(rs.position.x + 14, ym + 7), "Custo médio", 20, Color(0.93, 0.95, 0.9, 0.9))
+		var xm := rs.position.x + 30 + fonte.get_string_size("Custo médio", HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		brilho_menu(Vector2(xm + 22, ym), 30, Color("#c77dff", 0.4 + 0.12 * sin(tv * 2.4)))
+		linha_txt(fonte_titulo, Vector2(xm, ym + 11), str(snappedf(media, 0.1)).replace(".", ","), 30, Color("#f0d9ff"))
+	var conta_el := {}
+	for kb: String in perfil.baralho: conta_el[D.carta(kb).el] = int(conta_el.get(D.carta(kb).el, 0)) + 1
+	var vao := minf(rs.size.x * 0.52 / 5.0, 58.0)
+	for q in 5:
+		var el_q: String = ELS_FUNDO[q]
+		var ce := Vector2(rs.end.x - 30 - (4 - q) * vao, ym + sin(tv * 2.0 + q) * 1.5)
+		var tem: int = conta_el.get(el_q, 0)
+		bola(ce, 16, Color("#08090c")); bola(ce, 14, D.COR[el_q].darkened(0.5 if tem > 0 else 0.82))
+		glifo(el_q, ce, 19, D.COR[el_q].lightened(0.3) if tem > 0 else Color(0.45, 0.45, 0.5))
+		if tem > 0:
+			bola(ce + Vector2(14, 11), 9, Color("#08090c"))
+			escreve(str(tem), ce + Vector2(14, 10), 15, Color.WHITE, false)
+	# o título da coleção, com um traço que some para a direita
+	linha_txt(fonte_titulo, Vector2(gx + 2, topo_c - 9), "Coleção", 22, Color("#f6e9bd"))
+	var lt := gx + 12 + fonte_titulo.get_string_size("Coleção", HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+	for q in 12: draw_rect(Rect2(lt + (vs.x - gx - lt) * q / 12.0, topo_c - 17, (vs.x - gx - lt) / 12.0 + 1, 2), Color(1, 0.9, 0.6, 0.6 * (1.0 - q / 12.0)))
+	var desliza := minf(1.0, get_process_delta_time() * 13.0)
 	for i in todas.size():
 		var k: String = todas[i]
 		var c := D.carta(k)
 		var r := Rect2(gx + (i % cols) * (w + pad), topo_g + (i / cols) * passo, w, h)
+		if i >= n: r = Rect2(gx + ((i - n) % cols) * (w + pad), topo_c + ((i - n) / cols) * passo, w, h)
+		# a carta desliza até o lugar dela quando entra ou sai do baralho
+		var onde: Vector2 = lugar_b.get(k, r.position)
+		onde = onde.lerp(r.position, desliza) if onde.distance_to(r.position) < vs.y else r.position
+		lugar_b[k] = onde
+		var ra := Rect2(onde, r.size)
 		var dentro: bool = perfil.baralho.has(k)
 		var livre: bool = perfil.liberada(k)
 		var nv: int = perfil.nivel(k)
@@ -5441,8 +5500,8 @@ func desenha_baralho(vs: Vector2) -> void:
 			draw_colored_polygon(oct(r, r.size.x * 0.07), Color(0.0, 0.0, 0.0, 0.5))
 			continue
 		var sm := mola_menu(r) * (0.72 + 0.28 * (1.0 - pow(1.0 - clampf((tv - float(chegou_carta.get(k, tv))) / 0.16, 0, 1), 3)))
-		var rm := Rect2(r.get_center() - r.size * sm / 2 + Vector2(0, sin(tv * 1.7 + i * 0.9) * (2.2 if livre else 0.0)), r.size * sm)
-		if dentro and livre and not modo_melhora: brilho_menu(rm.get_center(), r.size.y * 0.78, Color(0.45, 1.0, 0.62, 0.2 + 0.1 * sin(tv * 2.4 + i)), 1.0)
+		var rm := Rect2(ra.get_center() - r.size * sm / 2 + Vector2(0, sin(tv * 1.7 + i * 0.9) * (2.2 if livre else 0.0)), r.size * sm)
+		if dentro and livre and not modo_melhora: brilho_menu(rm.get_center(), r.size.y * 0.78, Color(1.0, 0.85, 0.45, 0.2 + 0.1 * sin(tv * 2.4 + i)), 1.0)
 		carta_pronta("baralho " + k, k, rm, livre, dentro, true, nv, r.size)
 		if not _lugares.has("baralho " + k): continue      # na primeira vez as cartas chegam duas por quadro, cada uma crescendo no lugar dela
 		if not chegou_carta.has(k): chegou_carta[k] = tv
@@ -5450,11 +5509,7 @@ func desenha_baralho(vs: Vector2) -> void:
 		if livre and not modo_melhora:
 			if dentro:
 				var o := oct(rm.grow(2.5), r.size.x * 0.07 + 1.5); o.append(o[0])
-				draw_polyline(o, Color("#7dffa0"), 3.0, true)
-				var b := Vector2(rm.end.x - 16, rm.position.y + 17)
-				bola(b, 14, Color("#0b1a12"))
-				bola(b, 12, Color("#2fae5e"))
-				draw_polyline(PackedVector2Array([b + Vector2(-5.5, 0.5), b + Vector2(-1.5, 4.5), b + Vector2(6, -4.5)]), Color.WHITE, 3.0, true)
+				draw_polyline(o, Color("#ffd98a"), 2.5, true)
 				lustro(rm.grow(-r.size.x * 0.08), fmod(tv - i * 0.11, 4.2) / 0.6, 0.24, r.size.x * 0.4)      # uma luz corre pelas oito do baralho, uma atrás da outra
 				var fk := sin(fmod(tv * 0.7 + i * 0.29, 1.0) * PI)      # e uma faísca pisca num canto de cada uma
 				var fp := rm.position + rm.size * Vector2(0.2 + 0.6 * fmod(i * 0.37 + floorf(tv * 0.7 + i * 0.29) * 0.61, 1.0), 0.25 + 0.4 * fmod(i * 0.53 + floorf(tv * 0.7 + i * 0.29) * 0.37, 1.0))
@@ -5466,13 +5521,13 @@ func desenha_baralho(vs: Vector2) -> void:
 			draw_polyline(realce, Color(1, 0.95, 0.7, 0.55 + 0.35 * sin(tv * 6)), 3.0, true)
 		if not livre:
 			draw_colored_polygon(oct(rm, r.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.55))
-			var cad := r.get_center() + Vector2(0, -10)
+			var cad := ra.get_center() + Vector2(0, -10)
 			icone("cadeado", cad + Vector2(0, 1), 30.8)
 			escreve("Liga " + perfil.LIGAS[int(c.liga)][1], cad + Vector2(0, 32), 15 if w < 120 else 17, Color("#ffd54f"))
-		elif modo_melhora: etiqueta_preco(r.get_center() + Vector2(0, 8), perfil.custo_nivel(k))
+		elif modo_melhora: etiqueta_preco(ra.get_center() + Vector2(0, 8), perfil.custo_nivel(k))
 		if r.has_point(mouse) and not modo_melhora: foco_k = k      # vendo os preços a ficha tem o botão de comprar: ela só troca com clique, não com o ponteiro passando
 		botoes.append({"r": r, "f": ficha_baralho.bind(k)})
-	var y := topo_g + linhas * passo + 2
+	var y := topo_c + fil_c * passo + 2
 	# coluna do meio para o aviso, a ficha e os botões (na tela deitada não se esticam de ponta a ponta)
 	var col_w := minf(vs.x - pad * 2, 880.0)
 	var col_x := (vs.x - col_w) / 2
@@ -5504,7 +5559,7 @@ func desenha_baralho(vs: Vector2) -> void:
 	var bw := (col_w - pad * 2) / 3
 	var by := vs.y - rec_b - 170
 	if foco_k != "":
-		desenha_guia(Rect2(col_x, y2, col_w, minf(by - 10 - y2, 420.0)), foco_k)
+		desenha_guia(Rect2(col_x, y2, col_w, minf(by - 10 - y2, 500.0)), foco_k)
 	botao_vivo(Rect2(col_x, by, bw, 72), "Padrão", baralho_padrao, Color("#203432")); folga_toque(4)
 	botao_vivo(Rect2(col_x + bw + pad, by, bw, 72), "Sortear", baralho_sorteado, Color("#203432")); folga_toque(4)
 	botao_vivo(Rect2(col_x + (bw + pad) * 2, by, bw, 72), "Ver baralho" if modo_melhora else "Ver preços", alterna_melhora, Color("#5a4a1c")); folga_toque(4)      # "Melhorar" é só o botão da ficha, que gasta as moedas
