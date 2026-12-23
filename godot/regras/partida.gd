@@ -120,7 +120,7 @@ func cria_unid(chave: String, lado: int, x: float, y: float) -> Dictionary:
 	var c := D.carta(chave)
 	var m_n := nv_mult(lado, chave)
 	var vida: float = floorf(c.hp * m_n + 0.5)           # Math.round do protótipo
-	var u := {"id": id, "chave": chave, "lado": lado, "x": x, "y": y, "py": y, "r": c.r, "hp": vida, "hpMax": vida, "el": c.el,
+	var u := {"id": id, "chave": chave, "lado": lado, "veioX": x, "x": x, "y": y, "py": y, "r": c.r, "hp": vida, "hpMax": vida, "el": c.el,
 		"voa": c.voa, "ar": c.ar, "soEstr": c.soEstr, "predio": c.predio, "vida": c.vida, "casco": c.casco,
 		"cura": c.cura * m_n, "raioCura": c.raioCura, "tCura": 1.0,
 		"dano": c.dano * m_n, "cad": c.cad, "alc": c.alc, "vel": c.vel, "proj": c.proj, "area": c.area,
@@ -341,6 +341,8 @@ func encerra(vencedor: int, motivo: String) -> void:
 ## O alvo de agora conta como se estivesse APEGO casas mais perto, na distância e nas linhas (a da visão, a da defesa e a beira da fenda):
 ## entre dois inimigos à mesma distância, ou com um na beira do que ela enxerga, a fera ficava trocando de alvo a cada olhada.
 const APEGO := 0.8
+const PUXA := 6.0             # até onde uma construção chama a fera que só ataca totens
+const FLANCO := 4.0           # quanto o totem do outro flanco fica "mais longe" para a fera mandada por este
 func _escolhe_alvo(u: Dictionary):
 	var m = null
 	var md := 1e9
@@ -380,16 +382,20 @@ func _escolhe_alvo(u: Dictionary):
 				if d < D.DEFESA_PERTO and d < md:
 					md = d; m = e
 			if m != null: return m
-		for e in unid:                                # construções contam como alvo para quem só ataca totens
-			if e.lado == u.lado or not e.vivo or not e.predio:
+		for e in unid:                                # construções contam como alvo para quem só ataca totens, mas só de perto:
+			if e.lado == u.lado or not e.vivo or not e.predio:      # de qualquer distância, uma construção no meio arrastava para o outro flanco a fera mandada por este
 				continue
 			var d := dist(e.x, e.y, u.x, u.y)
-			if d < md:
+			if d < PUXA + (APEGO if e.id == fica else 0.0) and d < md:
 				md = d; m = e
+		if m != null: return m
+	# entre os totens, o do flanco por onde a fera foi mandada vale como se estivesse mais perto: quem você põe na esquerda ataca pela esquerda
+	var meu_flanco := 0 if absf(u.veioX - D.W / 2) < 1.0 else signi(int(signf(u.veioX - D.W / 2)))
 	for e in estr:
 		if e.lado == u.lado or not e.vivo:
 			continue
 		var d := dist(e.x, e.y, u.x, u.y)
+		if e.tipo == "totem" and meu_flanco != 0 and signf(e.x - D.W / 2) != meu_flanco: d += FLANCO
 		if d < md:
 			md = d; m = e
 	return m

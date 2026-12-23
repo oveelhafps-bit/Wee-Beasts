@@ -219,4 +219,32 @@ func _init() -> void:
 		for e in pe2.eventos:
 			if e.tipo == "elo": elos += 1
 		confere("choque em cadeia só sai de alvo que estava de pé", (viz.hp < viz.hpMax) == (not caiu) and (elos > 0) == (not caiu), [caiu, viz.hp, elos])
+	# o caso do Junior (23/12): Javabrasa mandada pela esquerda, Espinheiro do rival no meio do campo dele: ela ia até ele e acabava no totem da direita
+	for lado in 2:
+		for esq_j in [true, false]:
+			var pj_j = nova()
+			var fy_j := func(y: float) -> float: return y if lado == 0 else D.H - y
+			poe(pj_j, "espinheiro", 1 - lado, 10.2 if esq_j else 7.8, fy_j.call(10.0)).hp = 1e6
+			var jb_j := poe(pj_j, "javabrasa", lado, 4.5 if esq_j else 13.5, fy_j.call(27.0))
+			var saiu_j := false; var bateu_j = null
+			for i in 30 * 45:
+				pj_j.passo(D.PASSO)
+				if (jb_j.x > 9.0) == esq_j and jb_j.vivo: saiu_j = true
+				for e in pj_j.eventos:
+					if e.tipo == "corte" and e.de.id == jb_j.id and bateu_j == null: bateu_j = e.alvo
+				pj_j.eventos.clear()
+				if bateu_j != null: break
+			confere("Javabrasa mandada pela %s (lado %d) fica no flanco dela" % ["esquerda" if esq_j else "direita", lado], not saiu_j, jb_j.x)
+			confere("...e bate no totem desse flanco", bateu_j != null and bateu_j.get("tipo", "") == "totem" and (bateu_j.x < 9.0) == esq_j, bateu_j.get("tipo", "?") if bateu_j != null else "nada")
+	# construção perto do caminho ainda chama quem só ataca totens
+	var pc_j = nova()
+	var esp_c := poe(pc_j, "espinheiro", 1, 6.0, 11.0)
+	var jc_j := poe(pc_j, "javabrasa", 0, 4.0, 14.5)
+	for i in 20: pc_j.passo(D.PASSO)
+	confere("construção perto ainda chama a Javabrasa", jc_j.alvo != null and jc_j.alvo.id == esp_c.id)
+	# fera comum posta à esquerda do meio vai no totem da esquerda, mesmo com o da direita quase à mesma distância
+	var pm_j = nova()
+	var cm_j := poe(pm_j, "cascudo", 0, 8.0, 15.0)
+	for i in 20: pm_j.passo(D.PASSO)
+	confere("fera posta à esquerda do meio mira o totem da esquerda", cm_j.alvo != null and cm_j.alvo.x < 9.0, cm_j.alvo.x if cm_j.alvo != null else -1.0)
 	print("defesa: %d certos, %d errados" % [certos, errados]); quit()
