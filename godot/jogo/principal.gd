@@ -371,7 +371,7 @@ func _process(delta: float) -> void:
 				sel = -1; arrasta = false; menu_reacao = false
 				var cab := cabeca_final()
 				var dur := final_t - (0.325 if final_t > 1.1 else 0.0)    # a câmera lenta também segura o relógio da faixa
-				aviso = {"titulo": cab[0], "sub": cab[1], "t": dur, "max": dur + 0.2}
+				aviso = {"titulo": cab[0], "sub": cab[1], "t": dur, "max": dur + 0.2, "fim": true}
 				som.silencia(final_t + 2.8)
 				aquecer = festa_do_fim().map(func(k): return "feras/g/" + k)      # quase sempre já estão prontas (aquece_fim)
 				if premio.bau > 0: aquecer.append_array(["ui/bau", "ui/bau_aberto"])
@@ -478,6 +478,7 @@ void fragment() {
 	COLOR = soma / 20.0 * cor;
 }
 """
+const MARGEM_TEMA := {"vale": Color("#1d3a30"), "vulcao": Color("#3a2019"), "pantano": Color("#27351f"), "neve": Color("#22344a")}      # a cor de cada arena, já escura
 var margens: Node2D
 var _margens_d := []                 # o que as margens mostram agora: [tamanho, sobra, imagem, nível de leveza]
 var _margens_foco: ShaderMaterial
@@ -517,7 +518,11 @@ func desenha_margens() -> void:
 		var x0 := -sobra if lado == 0 else vs.x
 		var r := Rect2(x0, 0, sobra, vs.y)
 		margens.draw_rect(r, Color("#0b1412"))
-		if tx != null:      # a imagem cobre a janela inteira sem esticar; cada margem mostra o pedaço dela
+		if _margens_d[3] > 0:      # sem o fora de foco a imagem nítida parecia um segundo vale ao lado do de verdade: só um degradê escuro na cor do tema
+			var tema: Color = MARGEM_TEMA.get(String(_margens_d[2]).get_file(), MARGEM_TEMA.vale)
+			var x1 := x0 + sobra
+			margens.draw_polygon(PackedVector2Array([Vector2(x0, 0), Vector2(x1, 0), Vector2(x1, vs.y), Vector2(x0, vs.y)]), PackedColorArray([tema, tema, Color("#0b1412"), Color("#0b1412")]))
+		elif tx != null:      # a imagem cobre a janela inteira sem esticar; cada margem mostra o pedaço dela
 			var tz := tx.get_size()
 			var w := minf(tz.x, tz.y * larg / vs.y)
 			var h := minf(tz.y, tz.x * vs.y / larg)
@@ -779,7 +784,7 @@ func imp_na_fera(e: Dictionary) -> void:
 		imp_fx("estrela", x, y, a.r * 0.9 + 0.3, a.r * 1.5 + 0.6, 0.12, Color.WHITE, fx[-1].g)
 	if e.get("casco", false):      # o casco segurou parte do tiro: lascas cinza voltam para o lado de quem atirou e, na primeira vez, a palavra
 		if leveza.nivel < 2: imp_solta("lasca", x, y, a.y + 0.3, 3 if leveza.nivel == 0 else 2, 5.0, -d, Color("#e3e9e4"), 1.5)
-		if not casco_ja.has(a.id) and a.vivo:
+		if not casco_ja.has(a.id) and a.vivo and not e.forte:      # no golpe forte a palavra fica para o próximo tiro: "Forte!" e "Casco!" juntos se contradizem
 			casco_ja[a.id] = true
 			var oc := imp_lugar(a, 1.7)
 			texto(oc.x, oc.y, "Casco!", Color("#dfe6e2"), 0.5)
@@ -1158,7 +1163,7 @@ func imp_lugar(a: Dictionary, larg: float, cima := 0.0, corpos := false, sobe :=
 			ocupado.append(Rect2(u.x - lb / 2, u.y - u.r * 2.75 - (0.7 if u.voa else 0.0) - (0.2 if u.predio else 0.0) - 0.18, lb, 0.36))
 		if corpos and u.nasce <= 0.0 and absf(u.x - ax) < 3.5: ocupado.append(Rect2(u.x - u.r, u.y - u.r * 2.6 - (0.7 if u.voa else 0.0), u.r * 2, u.r * 2.8))
 	for s in p.estr:
-		if s.vivo and absf(s.x - ax) < 4.0: ocupado.append(Rect2(s.x - 1.4, (s.y + (1.32 if s.tipo == "totem" else 1.62) + barra_desce.get(s.id, Vector3.ZERO).x if s.lado == 0 else maxf(s.y - 2.95, 0.45)) - 0.32, 2.8, 0.64))
+		if s.vivo and absf(s.x - ax) < 4.0: ocupado.append(Rect2(s.x - 1.4, (s.y + (1.32 if s.tipo == "totem" else 1.62) if s.lado == 0 else maxf(s.y - 2.95, 0.45)) - 0.32, 2.8, 0.64))
 	for q in textos:
 		if absf(q.x - ax) < 3.5: ocupado.append(Rect2(q.x - q.s.length() * 0.15, q.y - 0.25, q.s.length() * 0.3, 0.5))
 	var melhor := Vector2(clampf(ax, larg / 2, D.W - larg / 2), maxf(yb - 0.52, 0.6))
@@ -1513,9 +1518,12 @@ func imp_brota(q: Dictionary, dt: float) -> void:
 
 # ---------- entrada ----------
 var dedo_mouse := -1          # o dedo que o Godot está transformando em mouse
+var _emul_q := -1             # quadro e lugar do último clique que o Godot fez de um toque
+var _emul_pos := Vector2.ZERO
 ## O dedo que não virou mouse também aperta: o botão de cima que estiver embaixo dele responde. Numa carta da mão ele só escolhe (o arrasto
 ## continua sendo do primeiro dedo), e nem isso se o primeiro já carrega uma carta: ela viraria outra no meio do gesto.
 func toca_outro_dedo(pos: Vector2) -> bool:
+	if tela == "menu" and palco_t > -9.0 and tv - palco_t < 1.5: return true      # o primeiro dedo arrasta o palco (ainda pode trocar de rival): o outro não aperta nada do lobby
 	for k in range(botoes.size() - 1, -1, -1):
 		var b: Dictionary = botoes[k]
 		if not b.r.has_point(pos): continue
@@ -1528,7 +1536,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if position.x != 0.0 and (ev is InputEventMouse or ev is InputEventScreenTouch): ev = make_input_local(ev)      # janela larga: o jogo é a coluna do meio
 	if tela == "menu": arrasta_palco(ev)
 	if ev is InputEventScreenTouch:      # o Godot só transforma em mouse o primeiro dedo: o outro polegar no vale também joga
-		if ev.pressed and dedo_mouse < 0: dedo_mouse = ev.index
+		if ev.pressed and _emul_q == Engine.get_process_frames() and _emul_pos.distance_squared_to(ev.position) < 1.0:
+			dedo_mouse = ev.index; _emul_q = -1      # este toque já respondeu como clique: uma resposta só, mesmo com dedo_mouse fora de passo
+		elif ev.pressed and dedo_mouse < 0: dedo_mouse = ev.index
 		elif ev.index == dedo_mouse:
 			if not ev.pressed: dedo_mouse = -1
 		elif ev.pressed and toca_outro_dedo(ev.position): pass      # o outro polegar numa carta ou num botão
@@ -1542,6 +1552,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		mouse = ev.position
 	elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		mouse = ev.position
+		if toque:      # o Godot manda o clique emulado antes do toque que o gerou: é ele que diz qual dedo é o mouse
+			if ev.pressed: _emul_q = Engine.get_process_frames(); _emul_pos = ev.position
+			else: dedo_mouse = -1
 		if ev.pressed:
 			for k in range(botoes.size() - 1, -1, -1):   # o que foi desenhado por último está por cima e ganha o toque
 				if botoes[k].r.has_point(ev.position):
@@ -1774,28 +1787,32 @@ func abre_baralho() -> void:
 	som.toca("clique")
 
 func dica_baralho() -> String:
-	if modo_melhora: return "Toque numa carta para ver o que muda no próximo nível." if toque else "Clique numa carta para subir o nível dela."
+	if modo_melhora: return "Toque numa carta para ver o preço e o que muda no próximo nível." if toque else "Clique numa carta para ver o preço e o que muda. O botão Melhorar da ficha é que compra."
 	return "Toque numa carta para ver a ficha dela." if toque else "Clique numa carta para pôr ou tirar do baralho."
 
 func ficha_baralho(k: String) -> void:
 	var c := D.carta(k)
+	# vendo os preços, a grade nunca compra (nem no PC, nem no segundo toque): mostra a ficha, e o botão "Melhorar" dela, com o preço, é que gasta
+	if modo_melhora:
+		toque_k = ""; foco_k = k; som.toca("clique")
+		var preco: int = perfil.custo_nivel(k)
+		if not perfil.liberada(k): info = perfil.troca(k)          # trancada: só o aviso da liga, não muda nada
+		elif preco < 0: info = c.nome + " já está no nível máximo."
+		elif perfil.moedas < preco: info = "Faltam %s moedas para melhorar %s." % [Perfil.milhar(preco - perfil.moedas), c.nome]
+		else: info = "Melhorar %s custa %s moedas: use o botão da ficha." % [c.nome, Perfil.milhar(preco)]
+		return
 	# com o dedo não há "passar por cima": o primeiro toque mostra a ficha e diz o que o segundo vai fazer
 	if toque and toque_k != k:
 		toque_k = k; foco_k = k; som.toca("clique")
-		var preco: int = perfil.custo_nivel(k)
 		if not perfil.liberada(k): info = perfil.troca(k)          # trancada: só o aviso da liga, não muda nada
-		elif modo_melhora and preco < 0: info = c.nome + " já está no nível máximo."
-		elif modo_melhora and perfil.moedas < preco: info = "Faltam %s moedas para melhorar %s." % [Perfil.milhar(preco - perfil.moedas), c.nome]
-		elif modo_melhora: info = "Toque de novo para melhorar %s por %s moedas." % [c.nome, Perfil.milhar(preco)]
 		elif perfil.baralho.has(k): info = "Toque de novo para tirar %s do baralho." % c.nome
 		elif perfil.baralho.size() >= 8: info = "O baralho já tem 8 cartas. Tire uma para trocar."
 		else: info = "Toque de novo para pôr %s no baralho." % c.nome
 		return
 	toque_k = ""
-	if modo_melhora: compra_nivel(k)
-	else: poe_ou_tira(k)
+	poe_ou_tira(k)
 
-## Sobe o nível da carta com as moedas: segundo toque na grade (no modo de melhorar) ou o botão da ficha.
+## Sobe o nível da carta com as moedas: só pelo botão "Melhorar" da ficha, que mostra o preço.
 func compra_nivel(k: String) -> void:
 	var c := D.carta(k)
 	toque_k = ""
@@ -2226,7 +2243,7 @@ func _draw() -> void:
 		var y := ori.y + D.H * esc * 0.42
 		# a faixa cheia dura 1,2 s; depois o fundo apaga e as duas linhas encolhem: ela fica na boca das pontes, onde as feras se encontram.
 		# As duas primeiras dicas (escolher a carta e o lugar) ficam inteiras: ainda não há briga para tapar
-		var kf := 1.0 if aviso.get("dica", "") in ["inicio", "escolheu"] else clampf((aviso.t - (aviso.max - 1.6)) / 0.4, 0, 1)
+		var kf := 1.0 if aviso.has("fim") or aviso.get("dica", "") in ["inicio", "escolheu"] else clampf((aviso.t - (aviso.max - 1.6)) / 0.4, 0, 1)
 		if kf > 0.0:
 			draw_rect(Rect2(0, y - 48, vs.x, 98), Color(0.03, 0.05, 0.06, 0.45 * a * kf))
 			escreve(aviso.titulo, Vector2(vs.x / 2, y - 10), 38, Color(1, 0.95, 0.8, a * kf), true, true)
@@ -2833,6 +2850,7 @@ func desenha_vale() -> void:
 		var lq := area_jogo().x
 		if mq * 2 < lq: pq.x = clampf(pq.x, mq, lq - mq)
 		if q.has("placa"):
+			pq.y = maxf(pq.y, TOPO + tq * 0.68 + 6.0)      # a plaquinha para de subir antes de entrar por baixo do placar
 			var rq := Rect2(pq.x - mq - 3, pq.y - tq * 0.68, mq * 2 + 6, tq * 1.4)
 			caixa_lisa(rq.grow(2), Color(D.COR.ocaso, 0.75 * al), int(tq * 0.45) + 2)
 			caixa_lisa(rq, Color(0.07, 0.05, 0.12, 0.9 * al), int(tq * 0.45))
@@ -3113,39 +3131,32 @@ func desenha_estr(s: Dictionary) -> void:
 ## ataca fica bem na frente da peça e taparia a barra. Por um fio (menos de um quarto), ela pisca em vermelho.
 var alerta_totem := {}        # id do totem -> hora em que começou a apanhar
 var ult_apanhou := {}         # id do totem -> última vez que apanhou (o aviso só volta depois de 4 s quieto)
-var barra_desce := {}         # id da sua peça -> Vector3(quanto a barra saiu do lugar, quando foi medido, para onde vai): ela sai de cima da fera que você chamou atrás
-const BARRA_SAI: Array[float] = [0.0, -0.35, 0.45, -0.65, 0.75]      # para cima fica sobre a base da própria peça; para baixo, no chão atrás dela
+var barra_desce := {}         # id da sua peça -> Vector3(quanto a barra apagou, de 0 a 1; quando foi medido; para onde vai): ela fica no lugar de sempre e deixa ver a fera que você chamou atrás
+const BARRA_APAGA := 0.35     # alfa da barra com uma fera sua embaixo dela
 func vida_estr(s: Dictionary) -> void:
 	var f: float = s.hp / s.hpMax
 	# nas suas peças, aos pés (quem ataca chega por trás); nas do rival, em cima do cristal: as suas feras batem bem na frente dos pés
 	var by: float = s.y + (1.32 if s.tipo == "totem" else 1.62) if s.lado == 0 else maxf(s.y - 2.95, 0.45)
+	var alfa := 1.0
 	if s.lado == 0:
-		# só as suas feras contam: dos lugares possíveis, o que tapa menos corpo (o mais perto do lugar de sempre no empate); ela só troca de
-		# lugar quando o novo tapa bem menos, e vai até lá em uns 0,15 s
+		# só as suas feras contam. A barra não muda de lugar (pulava várias vezes com uma fera só passando): enquanto houver corpo de fera sua
+		# embaixo dela, fica translúcida, indo e voltando em 0,2 s; para voltar, a fera precisa sair com uma folga, e assim não pisca na beirada
 		var bd: Vector3 = barra_desce.get(s.id, Vector3(0.0, tv, 0.0))
-		var perto: Array[Rect2] = []
+		var rb := Rect2(s.x - 1.35, by - 0.3, 2.7, 0.6).grow(0.12 if bd.z > 0.5 else 0.0)
+		var tapa := 0.0
 		for u in p.unid:
-			if u.lado == 0 and u.vivo and absf(u.x - s.x) < 1.4 + u.r * 1.1 and absf(u.y - by) < 3.0:
-				perto.append(Rect2(u.x - u.r * 1.1, u.y - u.r * 2.6 - (0.7 if u.voa else 0.0), u.r * 2.2, u.r * 2.6 + 0.15))
-		var menos := 1e9
-		var alvo := 0.0
-		for c: float in BARRA_SAI:
-			var tapa := 0.0
-			for b in perto: tapa += Rect2(s.x - 1.35, by + c - 0.3, 2.7, 0.6).intersection(b).get_area()
-			if c == 0.0 and tapa < 0.01: break      # o lugar de sempre está livre: volta para ele
-			if not is_equal_approx(c, bd.z): tapa += 0.06      # trocar de lugar custa um pouco: a barra não fica indo e voltando
-			if tapa < menos - 0.001: menos = tapa; alvo = c
-		bd = Vector3(move_toward(bd.x, alvo, clampf(tv - bd.y, 0.0, 0.1) * 5.0), tv, alvo)
+			if tapa == 0.0 and u.lado == 0 and u.vivo and rb.intersects(Rect2(u.x - u.r * 1.1, u.y - u.r * 2.6 - (0.7 if u.voa else 0.0), u.r * 2.2, u.r * 2.6 + 0.15)): tapa = 1.0
+		bd = Vector3(move_toward(bd.x, tapa, clampf(tv - bd.y, 0.0, 0.1) * 5.0), tv, tapa)
 		barra_desce[s.id] = bd
-		by += bd.x
+		alfa = lerpf(1.0, BARRA_APAGA, smoothstep(0.0, 1.0, bd.x))
 	var onde := w2s(s.x, by)
 	var cor_v: Color = Color("#e0b84a") if s.lado == 0 else D.COR.ocaso
 	if f < 0.25: cor_v = cor_v.lerp(Color("#ff4f4f"), 0.5 + 0.5 * sin(tv * 9))
 	var al: float = tv - float(alerta_totem.get(s.id, -99.0))      # acabou de começar a apanhar: a moldura pulsa por um instante
-	if f < 0.25: caixa_lisa(Rect2(w2s(s.x - 1.35, by - 0.28), Vector2(2.7, 0.56) * esc).grow(6), Color(1, 0.3, 0.3, 0.45 + 0.45 * sin(tv * 9)), int(0.28 * esc) + 6)      # a moldura toda pisca: o pedaço cheio fica pequeno demais
-	elif al < 1.4: caixa_lisa(Rect2(w2s(s.x - 1.35, by - 0.28), Vector2(2.7, 0.56) * esc).grow(6), Color(1, 0.35, 0.3, (1.0 - al / 1.4) * (0.55 + 0.45 * sin(al * 14))), int(0.28 * esc) + 6)
-	barra(s.x, by, 2.7, f, cor_v, 0.56)
-	escreve(str(ceili(s.hp)), onde, int(0.5 * esc), Color.WHITE)
+	if f < 0.25: caixa_lisa(Rect2(w2s(s.x - 1.35, by - 0.28), Vector2(2.7, 0.56) * esc).grow(6), Color(1, 0.3, 0.3, (0.45 + 0.45 * sin(tv * 9)) * alfa), int(0.28 * esc) + 6)      # a moldura toda pisca: o pedaço cheio fica pequeno demais
+	elif al < 1.4: caixa_lisa(Rect2(w2s(s.x - 1.35, by - 0.28), Vector2(2.7, 0.56) * esc).grow(6), Color(1, 0.35, 0.3, (1.0 - al / 1.4) * (0.55 + 0.45 * sin(al * 14)) * alfa), int(0.28 * esc) + 6)
+	barra(s.x, by, 2.7, f, Color(cor_v, alfa), 0.56)
+	escreve(str(ceili(s.hp)), onde, int(0.5 * esc), Color(1, 1, 1, lerpf(alfa, 1.0, 0.3)))      # o número apaga menos: é ele que se lê
 
 func barra(x: float, y: float, larg: float, f: float, cor: Color, alt := 0.26) -> void:
 	var r := Rect2(w2s(x - larg / 2, y - alt / 2), Vector2(larg, alt) * esc)
@@ -4283,12 +4294,14 @@ func desenha_menu(vs: Vector2) -> void:
 	var lugares := [Vector2(0, 1.0), Vector2(-0.19, 0.9), Vector2(0.19, 0.9), Vector2(-0.36, 0.55), Vector2(0.36, 0.55)]
 	var chao_y := pal.end.y - 14
 	var nome_em := Vector2.ZERO       # a fera tocada há pouco mostra o nome em cima dela
+	var topo_time := INF              # onde começa a área de toque da fera mais alta: a das bolinhas para ali
 	for i in range(meu.size() - 1, -1, -1):
 		var l: Vector2 = lugares[i]
 		var alt_f: float = (vs.y - rec_c - rec_b) * 0.098 * (0.86 + 0.28 * clampf(D.carta(meu[i]).r, 0.34, 0.8)) * lerpf(0.88, 1.06, l.y)
 		var pf := Vector2(vs.x * (0.5 + l.x), chao_y - (1.0 - l.y) * vs.y * 0.045)
 		fera_lobby(meu[i], pf, alt_f, i, Color.WHITE, cutucada.t if cutucada.k == meu[i] else -9.0)
 		botoes.append({"r": Rect2(pf.x - alt_f * 0.48, pf.y - alt_f, alt_f * 0.96, alt_f + 8), "f": cutuca_fera.bind(meu[i], meu[i]), "fera": true})
+		topo_time = minf(topo_time, pf.y - alt_f)
 		if cutucada.k == meu[i]: nome_em = pf - Vector2(0, alt_f)
 	if nome_em != Vector2.ZERO: placa_fera(cutucada.k, nome_em, tv - cutucada.t, vs)
 	# bolinhas: quantos rivais existem, quais você venceu e quais estão trancados (tocar numa leva até o rival)
@@ -4303,7 +4316,7 @@ func desenha_menu(vs: Vector2) -> void:
 		elif perfil.venceu.get(D.RIVAIS[i].id, false): bola(cb, 6, Color("#9dffb0"))
 		elif perfil.rival_liberado(i): bola(cb, 6, Color(1, 1, 1, 0.7))
 		else: bola(cb, 5, Color(1, 1, 1, 0.18))
-		if i != rival_ver: botoes.append({"r": Rect2(cb - Vector2(36, 32), Vector2(72, 76)), "f": ve_rival.bind(i)})      # a área de toque é bem maior que a bolinha
+		if i != rival_ver: botoes.append({"r": Rect2(cb - Vector2(36, 32), Vector2(72, clampf(topo_time - cb.y, 16.0, 44.0) + 32)), "f": ve_rival.bind(i)})      # a área de toque é bem maior que a bolinha, mas não desce sobre as feras do time
 	# ---- botão de batalha
 	var bb := Rect2(vs.x * 0.16, pal.end.y + 18, vs.x * 0.68, 84)
 	if livre:
@@ -4595,7 +4608,7 @@ func arrasta_palco(ev: InputEvent) -> void:
 		palco_de = ev.position
 	elif palco_t > -9.0:
 		var d: Vector2 = ev.position - palco_de
-		var rapido := tv - palco_t < 1.5
+		var rapido := tv - palco_t < 1.5 and not fenda_fecha      # já indo para a partida: o rival não troca mais
 		palco_t = -9.0
 		if rapido and absf(d.x) > 60 and absf(d.x) > absf(d.y):
 			ve_rival(clampi(rival_ver + (1 if d.x < 0 else -1), 0, D.RIVAIS.size() - 1))
@@ -5241,7 +5254,7 @@ func desenha_baralho(vs: Vector2) -> void:
 				bola(b, 14, Color("#0b1a12"))
 				bola(b, 12, Color("#2fae5e"))
 				draw_polyline(PackedVector2Array([b + Vector2(-5.5, 0.5), b + Vector2(-1.5, 4.5), b + Vector2(6, -4.5)]), Color.WHITE, 3.0, true)
-		if toque_k == k:   # tocada uma vez com o dedo: brilho esperando o segundo toque
+		if toque_k == k or (modo_melhora and foco_k == k):   # tocada uma vez com o dedo: brilho esperando o segundo toque; vendo os preços, a carta que está na ficha
 			var realce := oct(rm.grow(6), r.size.x * 0.07 + 4.5); realce.append(realce[0])
 			draw_polyline(realce, Color(1, 0.95, 0.7, 0.55 + 0.35 * sin(tv * 6)), 3.0, true)
 		if not livre:
@@ -5250,7 +5263,7 @@ func desenha_baralho(vs: Vector2) -> void:
 			icone("cadeado", cad + Vector2(0, 1), 30.8)
 			escreve("Liga " + perfil.LIGAS[int(c.liga)][1], cad + Vector2(0, 32), 15 if w < 120 else 17, Color("#ffd54f"))
 		elif modo_melhora: etiqueta_preco(r.get_center() + Vector2(0, 8), perfil.custo_nivel(k))
-		if r.has_point(mouse): foco_k = k
+		if r.has_point(mouse) and not modo_melhora: foco_k = k      # vendo os preços a ficha tem o botão de comprar: ela só troca com clique, não com o ponteiro passando
 		botoes.append({"r": r, "f": ficha_baralho.bind(k)})
 	var y := topo_g + linhas * passo + 2
 	# coluna do meio para o aviso, a ficha e os botões (na tela deitada não se esticam de ponta a ponta)
@@ -5460,7 +5473,7 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	linha_txt(fonte, Vector2(x + 24, y + 17), "%s · %s · nível %d" % [D.EL[c.el], c.papel, nv], 20, cor.lightened(0.15), lw - 24)
 	y += 25
 	# de baixo para cima: os botões (no celular), forte e fraca, os números; o que ela faz ocupa o que sobrar
-	var com_botao := toque or celular()
+	var com_botao := toque or celular() or (modo_melhora and tela == "baralho")      # vendo os preços o botão "Melhorar" existe também no PC: é o único lugar que gasta moedas
 	if com_botao:
 		fundo -= 62
 		botoes_ficha(Rect2(x, fundo, lw, 62), k, livre)
@@ -5540,7 +5553,7 @@ func numeros_ficha(k: String, nv: int) -> Array:
 	l.append(["Acerta", acerta])
 	return l
 
-## Os botões da ficha no celular: pôr ou tirar do baralho e melhorar pelo preço. Na carta trancada, onde ela se libera.
+## Os botões da ficha (no celular; no PC, só vendo os preços): pôr ou tirar do baralho e melhorar pelo preço. Na carta trancada, onde ela se libera.
 func botoes_ficha(r: Rect2, k: String, livre: bool) -> void:
 	if not livre:
 		var lg: Array = perfil.LIGAS[int(D.carta(k).liga)]

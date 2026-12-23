@@ -129,6 +129,12 @@ func toca(pos: Vector2, aperta: bool) -> void:
 	ev.index = 0; ev.position = root.get_final_transform() * pos; ev.pressed = aperta
 	Input.parse_input_event(ev)
 
+func clica(pos: Vector2) -> void:
+	for apertado in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT; ev.pressed = apertado; ev.position = pos; ev.global_position = pos
+		root.push_input(ev, true)
+
 func arrasta(pos: Vector2) -> void:
 	var ev := InputEventScreenDrag.new()
 	ev.index = 0; ev.position = root.get_final_transform() * pos
@@ -174,18 +180,30 @@ func telas() -> void:
 	toque(0.2, aba.bind(0))
 	fila.append([0.6, func(): confere("a aba Baralho abre", j.tela == "baralho")])
 	toque(0.0, func(): return botao(j.alterna_melhora))
+	var melhorar := func() -> Vector2:      # o botão "Melhorar ◆N" da ficha
+		for b in j.botoes:
+			if b.f.get_method() == &"compra_nivel": return b.r.get_center()
+		return Vector2(-9, -9)
 	toque(0.3, carta.bind("fagulhas"))
 	fila.append([0.1, func(): confere("o primeiro toque só mostra o preço", j.modo_melhora and j.perfil.nivel("fagulhas") == 1 and j.festa_nv.is_empty(), j.info)])
 	toque(0.1, carta.bind("fagulhas"))
-	fila.append([0.1, func(): confere("o segundo sobe o nível e abre a festa", j.perfil.nivel("fagulhas") == 2 and j.perfil.moedas == 550 and not j.festa_nv.is_empty())])
+	fila.append([0.1, func(): confere("o segundo toque na grade também não compra", j.perfil.nivel("fagulhas") == 1 and j.perfil.moedas == 650 and j.festa_nv.is_empty(), j.info)])
+	# no PC, com o mouse: clicar na carta vendo os preços não gasta nada, e a ficha tem o botão Melhorar
+	fila.append([0.1, func(): clica(carta.call("coralina"))])
+	fila.append([0.1, func(): clica(carta.call("fagulhas"))])
+	fila.append([0.15, func(): confere("com o mouse, clicar na grade não gasta moedas", not j.toque and j.foco_k == "fagulhas" and j.perfil.nivel("fagulhas") == 1 and j.perfil.nivel("coralina") == 1 and j.perfil.moedas == 650 and j.festa_nv.is_empty(), [j.perfil.moedas, j.foco_k])])
+	fila.append([0.0, func(): confere("com o mouse, a ficha tem o botão Melhorar", melhorar.call().x > 0.0)])
+	toque(0.1, carta.bind("fagulhas"))
+	toque(0.15, melhorar)
+	fila.append([0.1, func(): confere("o botão Melhorar da ficha sobe o nível e abre a festa", j.perfil.nivel("fagulhas") == 2 and j.perfil.moedas == 550 and not j.festa_nv.is_empty())])
 	toque(0.0, meio)
 	fila.append([0.05, func(): confere("um toque adianta até o estouro", not j.festa_nv.is_empty() and j.festa_nv.luz, j.festa_nv)])
 	toque(0.05, meio)
 	fila.append([0.35, func(): confere("outro toque fecha a festa, sem apertar nada por baixo", j.festa_nv.is_empty() and j.perfil.moedas == 550 and j.tela == "baralho" and j.modo_melhora)])
-	toque(0.0, carta.bind("fagulhas")); toque(0.1, carta.bind("fagulhas"))
+	toque(0.0, carta.bind("fagulhas")); toque(0.15, melhorar)
 	fila.append([3.6, func(): confere("a festa grande do nível 3 fecha sozinha", j.perfil.nivel("fagulhas") == 3 and j.festa_nv.is_empty() and j.perfil.moedas == 50)])
-	toque(0.0, carta.bind("coralina")); toque(0.1, carta.bind("coralina"))
-	fila.append([0.1, func(): confere("sem moedas não sobe", j.perfil.nivel("coralina") == 1 and j.festa_nv.is_empty() and j.info.begins_with("Faltam 50"), j.info)])
+	toque(0.0, carta.bind("coralina")); toque(0.15, melhorar)
+	fila.append([0.1, func(): confere("sem moedas não sobe", j.perfil.nivel("coralina") == 1 and j.festa_nv.is_empty() and j.perfil.moedas == 50 and j.info.begins_with("Faltam 50") and j.info.contains("Vença"), j.info)])
 	# cartas novas na volta ao lobby
 	fila.append([0.1, func(): j.perfil.trofeus = 320; j.perfil.liga_max = 1; j.perfil.novas = ["faiscol", "cogulinhos"]])
 	toque(0.1, func(): return botao(j.vai_menu))

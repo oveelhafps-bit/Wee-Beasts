@@ -169,9 +169,26 @@ func _init() -> void:
 			for i in 240:
 				pc.passo(D.PASSO)
 				for e in pc.eventos:
-					if bateu < 0 and e.tipo == "corte" and (e.de.id == u.id or e.de.id == al.id): bateu = i
+					if bateu < 0 and e.tipo == "corte" and ((e.de.id == u.id and e.alvo.id == al.id) or (e.de.id == al.id and e.alvo.id == u.id)): bateu = i
 				pc.eventos.clear()
-			confere("cada uma numa ponte: alguém bate em 8 s", bateu >= 0, [par, lado, u.x, u.y, al.x, al.y])
+			confere("cada uma numa ponte: uma bate na outra em 8 s", bateu >= 0, [par, lado, u.x, u.y, al.x, al.y])
+	# inimiga parada em cima da ponte central (presa, ou lutando com uma aliada): a fera de perto que está na boca da ponte lateral
+	# vai pela margem até a boca da central e bate nela (não fica indo e voltando na boca da lateral)
+	for k in ["cascudo", "fagulhas", "dentuco"]:
+		for lado in 2:
+			for q in [[3.42, 17.5, 8.3, 16.0, false], [3.94, 17.5, 8.3, 16.7, false], [3.42, 14.5, 8.3, 15.3, false], [4.0, 16.0, 8.5, 16.0, false], [3.42, 17.5, 8.3, 16.0, true]]:
+				var pc = nova(); pc.ponte = 1.0; var yb := func(y: float) -> float: return y if lado == 0 else D.H - y
+				var al := poe(pc, "cascudo", 1 - lado, q[2], yb.call(q[3])); al.hp = 1e6
+				if q[4]: poe(pc, "cascudo", lado, q[2], yb.call(q[3] + 1.1)).hp = 1e6
+				else: al.raiz = 1e9
+				var u := poe(pc, k, lado, q[0], yb.call(q[1])); u.hp = 1e6
+				var bateu := -1
+				for i in 600:
+					pc.passo(D.PASSO)
+					for e in pc.eventos:
+						if bateu < 0 and e.tipo == "corte" and e.de.id == u.id and e.alvo.id == al.id: bateu = i
+					pc.eventos.clear()
+				confere("inimiga parada na ponte central: chega nela e bate em 20 s", bateu >= 0, [k, lado, q, u.x, u.y])
 	# atiradora continua mirando de uma ponte para a outra
 	var pd = nova(); pd.ponte = 1.0
 	var ud := poe(pd, "coralina", 0, 4.0, 16.0); var ad := poe(pd, "cascudo", 1, 8.5, 16.0)

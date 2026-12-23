@@ -583,8 +583,8 @@ func _anda(u: Dictionary, a: Dictionary, dt: float) -> void:
 	var gy: float = a.y
 	var ru := regiao(u.y)
 	var ra := regiao(a.y)
-	# alvo em cima da ponte e ela já na boca: vai direto nele, como se já estivesse em cima também
-	if not u.voa and ru != ra and not (ra == 1 and absf(u.y - (D.FY0 + D.FY1) / 2) < 1.6 and _cabe(u, u.x, (D.FY0 + D.FY1) / 2)):
+	# alvo em cima da ponte e ela já na boca dessa mesma ponte: vai direto nele, como se já estivesse em cima também
+	if not u.voa and ru != ra and not (ra == 1 and absf(u.y - (D.FY0 + D.FY1) / 2) < 1.6 and _cabe(u, u.x, (D.FY0 + D.FY1) / 2) and _ponte_perto(a.x) == _ponte_perto(u.x)):
 		var w := _destino(u, a)
 		gx = w.x; gy = w.y
 	elif u.vagaDe == a.id:
@@ -656,7 +656,7 @@ func _destino(u: Dictionary, a: Dictionary) -> Dictionary:
 	if ru == 1:                                       # já está numa ponte: segue reto até o outro lado
 		return {"x": u.faixa, "y": D.FY0 - 0.3 if ra == 0 else D.FY1 + 0.3}
 	var y_perto := D.FY1 + 0.3 if ru == 2 else D.FY0 - 0.3
-	if absf(y_perto - u.y) < 0.6 and _cabe(u, u.x, (D.FY0 + D.FY1) / 2):      # na boca da ponte: atravessa
+	if absf(y_perto - u.y) < 0.6 and _cabe(u, u.x, (D.FY0 + D.FY1) / 2) and (ra != 1 or _ponte_perto(a.x) == _ponte_perto(u.x)):      # na boca da ponte: atravessa (se o alvo está em cima de outra ponte, não)
 		return {"x": u.faixa, "y": D.FY0 - 0.3 if ru == 2 else D.FY1 + 0.3}
 	return {"x": u.faixa, "y": y_perto}
 
@@ -677,6 +677,7 @@ func _escolhe_faixa(u: Dictionary, a: Dictionary, ru: int, ra: int) -> void:
 		var custo := 1e9
 		for q in ps:
 			var c := hyp(q.x - u.x, y_perto - u.y) + hyp(a.x - q.x, a.y - y_longe)
+			if ra == 1 and q.x != _ponte_perto(a.x): continue      # alvo em cima de uma ponte: só se chega nele pela boca dela
 			if c < custo:
 				custo = c; p = q
 		var f := clampf(absf(y_perto - u.y) / maxf(0.1, absf(a.y - u.y)), 0.0, 1.0)
@@ -1063,12 +1064,19 @@ func ia_pensa(lado: int, dt: float) -> void:
 		return
 	if _ia_feitico(lado, ia, j, pode, meus, deles):
 		return
-	var investe: bool = j.investe > 0.0 and t - ia.get("atq", 0.0) > j.investe      # faz tempo que só se defende: junta essência e ataca
+	var investe: bool = j.investe > 0.0 and fase != "folego" and t - ia.get("atq", 0.0) > j.investe      # faz tempo que só se defende: junta essência e ataca
+	if investe and not ia.get("inv", false): ia.tInv = t
+	if investe and t - ia.tInv > j.investeTeto:      # o modo tem prazo: passou sem sair ataque, volta a defender e o relógio recomeça
+		investe = false; ia.atq = t
+	ia.inv = investe
+	if investe and _ia_perigo(lado, deles): investe = false      # fera inimiga chegando ou batendo num totem ou no Coração dele: a defesa volta
+	ia.solta = investe
 	if not investe and _ia_defesa(lado, ia, j, pode, meus, deles):
 		return
 	var n0: int = stats.cartas[lado]
 	_ia_ataque(lado, ia, j, pode, meus, es)
-	if stats.cartas[lado] > n0 and not unid[-1].predio: ia.atq = t
+	if stats.cartas[lado] > n0 and not unid[-1].predio:
+		ia.atq = t; ia.inv = false; ia.solta = false
 
 func _fy(lado: int, y: float) -> float:
 	return y if lado == 1 else D.H - y
@@ -1154,11 +1162,13 @@ func _ia_feitico(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Ar
 			var cx := 0.0
 			var cy := 0.0
 			var n := 0
+			var presa: Dictionary = centro                # a última que entrou na conta (com n == 1, a única que fica presa)
 			for e in deles:
 				if c.raiz and (e.voa or e.predio):
 					continue
 				if dist(e.x, e.y, centro.x, centro.y) > c.raio * 0.9:
 					continue
+				presa = e
 				var peso: float
 				if c.raiz:                               # a raiz só segura quem anda: quem já parou para brigar vale um quarto
 					peso = (1.0 if _fy(lado, e.y) < D.FY1 else 0.3) * (0.25 if e.tMov < t - 0.2 else 1.0)
@@ -1173,7 +1183,7 @@ func _ia_feitico(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Ar
 				cx += e.x + e.dx * adi; cy += e.y + e.dy * adi; n += 1
 			if dupla and n >= 2: v = maxf(v, c.custo * j.vale + n)
 			elif n < j.grupo and v < c.custo * j.sozinha: continue
-			if c.raiz and n < 2 and j.raizSo > 0.0 and (v < c.custo * j.raizSo or not _ia_ao_alcance(lado, meus, centro)): continue      # Enraizar numa fera só: só se ela vale a pena e fica presa onde alguém dele bate
+			if c.raiz and n < 2 and j.raizSo > 0.0 and (v < c.custo * j.raizSo or not _ia_ao_alcance(lado, meus, presa)): continue      # Enraizar numa fera só: só se ela vale a pena e fica presa onde alguém dele bate
 			if n and v > mv:
 				mv = v; melhor = {"x": cx / n, "y": cy / n}
 		if melhor != null and mv >= c.custo * j.vale:
@@ -1199,14 +1209,24 @@ func _ia_brigando(meus: Array, e: Dictionary) -> bool:
 			return true
 	return false
 
-## A fera inimiga está onde um totem ou uma fera deste lado alcança?
+## A fera inimiga está onde um totem ou uma fera deste lado (das que batem em fera) alcança?
 func _ia_ao_alcance(lado: int, meus: Array, e: Dictionary) -> bool:
 	for s in estr:
 		if s.lado == lado and s.vivo and dist(s.x, s.y, e.x, e.y) <= s.alc:
 			return true
 	for m in meus:
-		if m.dano > 0 and dist(m.x, m.y, e.x, e.y) <= maxf(m.alc, 1.0) + 1.5:
+		if m.dano > 0 and not m.soEstr and (not e.voa or m.ar) and dist(m.x, m.y, e.x, e.y) <= maxf(m.alc, 1.0) + 1.5:
 			return true
+	return false
+
+## Há fera inimiga (das que ele já viu) batendo ou a um passo de bater num totem ou no Coração deste lado?
+func _ia_perigo(lado: int, deles: Array) -> bool:
+	for e in deles:
+		if e.predio:
+			continue
+		for s in estr:
+			if s.lado == lado and s.vivo and dist(s.x, s.y, e.x, e.y) <= s.r + e.r + maxf(e.alc, 1.0) + 1.0:
+				return true
 	return false
 
 ## 2) defesa: alguém entrou no meu lado
@@ -1343,6 +1363,8 @@ func _ia_ataque(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Arr
 	for o in pode:
 		var c: Dictionary = o.c
 		if c.feitico or es - c.custo < reserva or (constroi and not c.predio):
+			continue
+		if c.predio and ia.get("inv", false):         # largou a defesa para atacar: a essência juntada não vai para construção
 			continue
 		var s: float = rng.next() * 1.5
 		if frente != null:

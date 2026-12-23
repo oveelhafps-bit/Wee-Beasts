@@ -105,6 +105,7 @@ const JEITO := {
 	"apoio": 0.0,        # essência para reforçar um ataque que já está andando (0 = a mesma do ataque)
 	"guarda": 0.0,       # essência que deixa sobrar ao atacar quando tem feitiço de dano na mão
 	"investe": 0.0,      # segundos sem mandar fera ao ataque até largar a defesa para juntar essência e atacar (0 = a defesa vem sempre antes)
+	"investeTeto": 15.0, # ...e quantos segundos isso dura no máximo: sem ataque até lá, volta a defender e a contagem recomeça
 	"alterna": 0.0,      # chance de abrir o outro flanco em vez de reforçar o que já está atacando
 	"tanque": false,     # monta o ataque atrás do tanque, que sai do fundo
 	"fundo": false,      # as feras saem de trás dos totens
@@ -134,7 +135,7 @@ const RIVAIS := [
 	{"id": "mossa", "nome": "Mossa", "titulo": "a Guardiã", "nivel": 1, "regen": 0.9, "dif": "facil", "passo": 0.6, "erro": 0.0, "tema": "vale", "fala": "Defende com calma e espera você errar.",
 		"falas": {"Boa jogada!": "Bem pensado.", "Uau!": "Que força!", "Haha!": "Paciência vence.", "Grrr!": "Eu aguento."},
 		"baralho": ["cascudo", "espinheiro", "coralina", "orvalha", "pedregao", "enraizar", "fagulhas", "seiva"], "abertura": ["espinheiro", "cascudo"],
-		"jeito": {"espera": 3.5, "abre": 22.0, "investe": 30.0, "inicio": 7.0, "limiar": 6.5, "folga": 1.5, "apoio": 6.5, "fundo": true, "obra": 5.0, "olha": 20.0, "reacao": 1.7, "defende": 0.9,
+		"jeito": {"espera": 3.5, "abre": 22.0, "investe": 30.0, "inicio": 7.0, "limiar": 5.5, "folga": 1.0, "apoio": 6.5, "fundo": true, "obra": 5.0, "olha": 20.0, "reacao": 1.7, "defende": 0.9,
 			"defesa": {"espinheiro": 3.0, "cascudo": 1.5}, "vale": 1.0, "mira": -1.0, "exagera": 0.35, "distrai": 0.3}},
 	{"id": "fagul", "nome": "Fagul", "titulo": "o Afobado", "nivel": 1, "regen": 1.01, "dif": "normal", "passo": 0.5, "erro": 0.0, "tema": "vulcao", "fala": "Ataca sem parar com feras baratas e rápidas.",
 		"falas": {"Boa jogada!": "Boa! De novo!", "Uau!": "Caramba!", "Haha!": "Rápido demais!", "Grrr!": "Não vale!"},

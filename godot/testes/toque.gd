@@ -13,8 +13,18 @@ var ess_fixa := -1.0      # essência presa neste valor (nos casos da fila); -1 
 func _initialize() -> void:
 	j = load("res://jogo/principal.tscn").instantiate()
 	root.add_child(j)
+	# no lobby: com o primeiro dedo arrastando o palco, o segundo não aperta Batalhar (a partida abriria contra o rival errado)
+	var palco := func() -> Vector2: return Vector2(j.palco_r.get_center().x, j.palco_r.position.y + j.palco_r.size.y * 0.3)
 	fila = [
-		[5, func(): j.perfil.baralho = j.D.BARALHO_PADRAO.duplicate(); j.comeca()],      # o perfil_teste.json é de todos: não confia nele
+		[5, func(): j.perfil.novas = []; j.revela = {}; j.perfil.venceu = {"mossa": true, "fagul": true}; j.perfil.baralho = j.D.BARALHO_PADRAO.duplicate(); j.rival_i = 1; j.rival_ver = 1],      # o perfil_teste.json é de todos: não confia nele
+		[30, func(): toca(0, palco.call(), true)],
+		[2, func(): move(0, palco.call() - Vector2(80, 0))],
+		[2, func(): toca(1, onde_fica(j.batalha), true)],
+		[2, func(): confere("arrastando o palco, o segundo dedo não aperta Batalhar", j.tela == "menu" and not j.fenda_fecha and j.rival_i == 1)],
+		[1, func(): toca(1, onde_fica(j.batalha), false)],
+		[2, func(): toca(0, palco.call() - Vector2(240, 0), false)],
+		[3, func(): confere("e o arrasto do palco ainda troca de rival", j.tela == "menu" and j.rival_ver == 2)],
+		[3, func(): j.rival_i = 0; j.rival_ver = 0; j.comeca()],
 		[5, func(): j.contagem = 0.0; j.vai = 0.0],
 	]
 	# tocar na carta em várias alturas: sempre escolhe, nunca joga
@@ -75,6 +85,16 @@ func _initialize() -> void:
 	fila.append([2, func(): toca(1, carta(2, 0.5), false)])
 	fila.append([3, func(): confere("o outro dedo não troca a carta que o primeiro carrega", j.sel == 0 and j.arrasta and jogadas() == 0)])
 	fila.append([2, func(): toca(0, carta(0, 0.5), false)])
+	# o jogo perde o foco com um dedo na tela e a conta de qual dedo é o mouse sai de passo: um toque na pausa ainda responde uma vez só
+	fila.append([3, func(): limpa()])
+	fila.append([4, func(): toca(0, j.w2s(1, 30.5), true)])
+	fila.append([3, func(): j.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT); j.pausa = false])
+	fila.append([3, func(): toca(1, j.w2s(16, 30.5), true)])
+	fila.append([3, func(): toca(0, j.w2s(1, 30.5), false)])
+	fila.append([3, func(): toca(0, onde_fica(j.alterna_pausa), true)])
+	fila.append([2, func(): confere("fora de passo, um toque na pausa responde uma vez só", j.pausa and jogadas() == 0)])
+	fila.append([2, func(): toca(0, onde_fica(j.alterna_pausa), false); toca(1, j.w2s(16, 30.5), false)])
+	fila.append([3, func(): confere("soltos os dedos, nenhum fica contado como mouse", j.dedo_mouse == -1); j.pausa = false])
 	casos_da_fila()
 
 ## Mão conhecida: Coralina (3), Cogumago (4), Pedregão (6) e Fagulhas (2). Com 2,5 de essência faltam 0,5, 1,5 e 3,5.
@@ -158,7 +178,7 @@ func carta(i: int, f: float) -> Vector2:
 	return Vector2(r.get_center().x, r.position.y + r.size.y * f)
 
 func jogadas() -> int:
-	return j.p.stats.cartas[0]
+	return j.p.stats.cartas[0] if j.p != null else 0
 
 ## Zera a conta de cartas e enche a essência, para cada caso começar igual; com ess, prende a essência ali e põe a mão conhecida.
 func limpa(ess := -1.0) -> void:
