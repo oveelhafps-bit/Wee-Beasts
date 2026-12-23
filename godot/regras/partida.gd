@@ -407,9 +407,10 @@ func _ponte_perto(x: float) -> float:
 const VOLTA := [[1.0, 0.0], [0.9659258262890683, 0.25881904510252074], [0.8660254037844387, 0.5], [0.7071067811865476, 0.7071067811865476],
 	[0.5, 0.8660254037844387], [0.25881904510252074, 0.9659258262890683], [0.0, 1.0], [-0.25881904510252074, 0.9659258262890683], [-0.5, 0.8660254037844387],
 	[-0.7071067811865476, 0.7071067811865476], [-0.8660254037844387, 0.5], [-0.9659258262890683, 0.25881904510252074], [-1.0, 0.0]]      # cosseno e seno de 0 a 180 graus, de 15 em 15
+const AFASTA := 0.35          # fera de perto para a esta distância a mais do corpo de outra fera: sem isso a grande cobria a pequena e não se via a briga
 const CORPO := 1.2            # o corpo desenhado é mais largo que o raio: espaço que cada fera pede em volta do alvo, em raios
 func _acha_vaga(u: Dictionary, a: Dictionary) -> void:
-	var raio: float = a.r + u.r + u.alc * (0.5 if u.alc < 1.0 else 0.94)
+	var raio: float = a.r + u.r + u.alc * (0.5 if u.alc < 1.0 else 0.94) + (AFASTA if u.alc < 1.0 and not a.estr else 0.0)
 	var bx: float = u.x - a.x
 	var by: float = u.y - a.y
 	var L := hyp(bx, by)
@@ -795,7 +796,7 @@ func _atualiza_unid(u: Dictionary, dt: float) -> void:
 		u.luta = false
 		return
 	var da := dist(a.x, a.y, u.x, u.y)
-	u.luta = da - a.r - u.r <= u.alc
+	u.luta = da - a.r - u.r <= u.alc + (AFASTA if u.alc < 1.0 and not a.estr else 0.0)
 	if u.luta:
 		u.vagaDe = a.id; u.espera = 0.0
 		if not u.predio and da > 1e-3:

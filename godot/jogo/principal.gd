@@ -2825,7 +2825,9 @@ func desenha_vale() -> void:
 	coisas.append_array(p.unid)
 	for q in fx:
 		if (q.tipo == "morte" and not q.cima) or q.tipo == "desaba": coisas.append(q)      # quem voa num feitiço sai em desenha_fx, por cima dele
-	coisas.sort_custom(func(a, b2): return (a.y + (0.0 if not a.has("voa") or not a.voa else 2.0)) < (b2.y + (0.0 if not b2.has("voa") or not b2.voa else 2.0)))
+	# as gigantes de chão (Pedregão, Nevasco) entram na fila como se estivessem mais atrás: a fera pequena que briga com elas aparece por cima, em vez de sumir atrás do corpo
+	var ordem_y := func(o) -> float: return o.y + (2.0 if o.has("voa") and o.voa else (-o.r * 1.6 if o.has("chave") and o.has("hpMax") and not o.get("predio", false) and o.r >= 0.7 else 0.0))
+	coisas.sort_custom(func(a, b2): return ordem_y.call(a) < ordem_y.call(b2))
 	for o in coisas:
 		if o.has("estr") and o.estr: desenha_estr(o)
 		elif o.has("tipo") and o.tipo == "morte": desenha_morte(o)
