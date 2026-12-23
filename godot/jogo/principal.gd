@@ -4740,6 +4740,11 @@ func pulo_lobby(q: float) -> Vector3:
 
 ## Fera do lobby: respira, pisca e, de vez em quando, dá um pulinho; tocada (salto = a hora do toque), pula alto. pe é onde ela pisa
 ## e i faz cada uma ter o seu ritmo. As grandes pulam baixo e as que voam pairam.
+var _pintada := {}
+func tem_pintada(k: String) -> bool:
+	if not _pintada.has(k): _pintada[k] = ResourceLoader.exists("res://arte/feras/p/" + k + ".png")
+	return _pintada[k]
+
 func fera_lobby(k: String, pe: Vector2, alt: float, i: int, mod := Color.WHITE, salto := -9.0, pisca := true, forca := 1.0) -> void:
 	var c := D.carta(k)
 	var leve := clampf(1.3 - c.r, 0.5, 0.95)
@@ -4763,6 +4768,13 @@ func fera_lobby(k: String, pe: Vector2, alt: float, i: int, mod := Color.WHITE, 
 	var perto := 1.0 - 0.35 * clampf(pq.x / (alt * 0.4), 0, 1)      # no alto, a sombra encolhe e clareia
 	elipse(pe - Vector2(0, alt * 0.035), alt * 0.41 * perto, alt * 0.1 * perto, Color(0.02, 0.05, 0.05, 0.42 * perto * mod.a))
 	draw_set_transform(pe - Vector2(0, pq.x), gira, Vector2(pq.y, pq.z))
+	if tem_pintada(k):      # a fera recortada da arte da carta (arte/feras/p), em pé no mesmo lugar
+		var tp := _t("feras/p/" + k)
+		var tz := tp.get_size()
+		var kp := alt * 1.1 / maxf(tz.y, tz.x * 0.78)
+		draw_texture_rect(tp, Rect2(-tz.x * kp / 2, -tz.y * kp, tz.x * kp, tz.y * kp), false, mod)
+		draw_set_transform(Vector2.ZERO)
+		return
 	var meio := Vector2(0, -alt * 0.48)
 	rosto_fera("g/" + k, meio, alt, mod)
 	# olhos fechados por um instante (às vezes duas vezes seguidas): só a faixa dos olhos troca, o resto da imagem fica nítido
