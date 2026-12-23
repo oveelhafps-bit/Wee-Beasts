@@ -794,7 +794,8 @@ func imp_na_fera(e: Dictionary) -> void:
 	elif de == "corpo" and a.id != imp_golpe.alvo.id:      # golpe em volta: quem está do lado também solta um pedaço
 		imp_solta(FORMA[imp_golpe.de.el], a.x, y, a.y + a.r * 0.5, 2, 4.5, d, cor)
 	imp_vida[a.id] = float(imp_vida.get(a.id, a.hpMax)) - e.valor
-	imp_conta(a, e.valor, cor.lightened(0.6 if de == "feitico" else (0.45 if e.el == "pedra" else 0.15)), de == "feitico" or (e.forte and e.valor >= minf(60.0, a.hpMax * 0.15)), e.forte)
+	# o número diz QUEM apanhou, como nos totens: dourado na fera do rival, vermelho claro na sua (o elemento já está nas faíscas e na estrela)
+	imp_conta(a, e.valor, Color("#ffd54f") if a.lado == 1 else Color("#ff8a80"), de == "feitico" or (e.forte and e.valor >= minf(60.0, a.hpMax * 0.15)), e.forte)
 
 ## O tranco: a pose para um instante. Quem acabou de parar não para de novo antes de 0,22 s: apanhando de várias, a fera parecia travada.
 func imp_para(id: int, dura: float) -> void:
@@ -2809,6 +2810,15 @@ func desenha_vale() -> void:
 		elipse(cf_c, cf.raio * esc, cf.raio * esc, Color(D.COR.luar if f.lado == 0 else Color("#a45bff"), 0.3))
 		elipse(cf_c, cf.raio * esc, cf.raio * esc, Color(0.02, 0.05, 0.06, 0.6), 5.0)
 		elipse(cf_c, cf.raio * esc, cf.raio * esc, D.COR[cf.el].lightened(0.3), 2.5)
+		# o aviso de que vai cair: o chão acende na cor do elemento, um anel fecha até a borda no instante da queda e saem faíscas do elemento
+		var kq := 1.0 - clampf(f.t / D.T_FEITICO, 0.0, 1.0)
+		elipse(cf_c, cf.raio * esc, cf.raio * esc, Color(D.COR[cf.el], 0.08 + 0.2 * kq * kq))
+		var ra: float = cf.raio * (1.6 - 0.6 * kq) * esc
+		elipse(cf_c, ra, ra, Color(D.COR[cf.el].lightened(0.55), 0.15 + 0.75 * kq), 2.0 + 2.0 * kq)
+		if not pausa and leveza.nivel < 2 and randf() < (0.3 + 0.5 * kq) * (0.5 if leveza.nivel == 1 else 1.0):
+			var af := randf() * TAU
+			var df: float = sqrt(randf()) * cf.raio * 0.9
+			faisca(f.x + cos(af) * df, f.y + sin(af) * df * 0.9, D.COR[cf.el], 1, 1.1 + 1.6 * kq)
 	desenha_ar(tema)
 	# tudo que fica de pé, de cima para baixo (quem está mais embaixo passa na frente)
 	var coisas: Array = p.estr.duplicate()
