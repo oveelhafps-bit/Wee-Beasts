@@ -336,7 +336,8 @@ func _process(delta: float) -> void:
 	tv += delta
 	if _quadros >= 0: acerta_pagina(delta)
 	ajusta_letras()
-	var vs := get_viewport_rect().size
+	var vs := area_jogo()
+	acerta_margens(vs)
 	var alto := vs.y - TOPO - MAO
 	esc = minf(vs.x / D.W, alto / D.H)
 	ori = Vector2((vs.x - D.W * esc) / 2, TOPO + (alto - D.H * esc) / 2)
@@ -437,7 +438,7 @@ func mede_recorte() -> void:
 	if not is_inside_tree(): return
 	for s in OS.get_cmdline_user_args():
 		if recuo_px.x < 0.0 and s.begins_with("recuo="): recuo_px = Vector2(float(s.get_slice("=", 1).get_slice(",", 0)), float(s.get_slice(",", 1)))
-	var vs := get_viewport_rect().size
+	var vs := area_jogo()
 	var px := Vector2.ZERO
 	var minimo := Vector2.ZERO
 	if recuo_px.x >= 0.0: px = recuo_px
@@ -453,6 +454,84 @@ func mede_recorte() -> void:
 	MAO = 236.0 + rec_b
 	BARRA = 88.0 + rec_c
 	ABAS = 104.0 + rec_b
+
+## O jogo é em pé. Numa janela mais larga que ele (PC, navegador, tablet deitado) ele ocupa uma coluna no meio, com a largura que a altura
+## deixa (9 por 16), e tudo é desenhado e tocado dentro dela: é o tamanho que as telas usam no lugar do da janela.
+func area_jogo() -> Vector2:
+	var vs := get_viewport_rect().size
+	return Vector2(minf(vs.x, vs.y * 0.5625), vs.y)
+
+## O que sobra dos dois lados da coluna mostra o cenário do rival, escuro e fora de foco, com um friso na beirada, em vez de faixas pretas.
+## Fica por cima de tudo, para o que passa da beirada da coluna (o vale, as cartas que voam, a fenda) não aparecer ali. No celular em pé
+## não sobra nada e isto nem é criado.
+const MARGEM_FOCO := """
+shader_type canvas_item;
+uniform float raio = 0.022;
+varying vec4 cor;
+void vertex() { cor = COLOR; }      // no fragment, COLOR já vem multiplicada pela imagem nítida
+void fragment() {
+	vec4 soma = vec4(0.0);
+	for (int i = 0; i < 20; i++) {
+		float a = float(i) * 2.39996;
+		soma += texture(TEXTURE, UV + vec2(cos(a), sin(a)) * raio * sqrt((float(i) + 0.5) / 20.0));
+	}
+	COLOR = soma / 20.0 * cor;
+}
+"""
+var margens: Node2D
+var _margens_d := []                 # o que as margens mostram agora: [tamanho, sobra, imagem, nível de leveza]
+var _margens_foco: ShaderMaterial
+var _margens_tx: Texture2D           # a imagem que o desenho guardado das margens usa: fica segura aqui até ele ser refeito, mesmo que a tela a solte
+func acerta_margens(vs: Vector2) -> void:
+	var sobra := (get_viewport_rect().size.x - vs.x) / 2.0
+	position.x = roundf(sobra) if sobra >= 1.0 else 0.0
+	if sobra < 1.0:
+		if margens != null: margens.visible = false
+		return
+	if margens == null:
+		margens = Node2D.new()
+		margens.z_index = 60      # acima da fenda
+		margens.texture_filter = TEXTURE_FILTER_LINEAR
+		margens.draw.connect(desenha_margens)
+		add_child(margens)
+		_margens_foco = ShaderMaterial.new()
+		_margens_foco.shader = Shader.new(); _margens_foco.shader.code = MARGEM_FOCO
+	margens.visible = true
+	margens.modulate = Color(0.55, 0.55, 0.6) if ajustes or tela == "fim" or (pausa and tela == "partida") else Color.WHITE      # a coluna escureceu atrás de um painel: as margens também
+	var arte: String = "fundos/" + (p.rival.tema if p.rival != null else "vale") if p != null and tela in ["partida", "fim"] else "palcos/" + D.RIVAIS[rival_ver].tema
+	if not tex.has(arte): arte = ""      # ainda não chegou (ou a tela de agora não usa): só o fundo escuro, sem carregar nada a mais
+	var d := [vs, sobra, arte, leveza.nivel]
+	if d == _margens_d: return
+	_margens_d = d
+	margens.material = _margens_foco if leveza.nivel == 0 else null      # o fora de foco lê a imagem 20 vezes por ponto: só na qualidade cheia
+	margens.queue_redraw()
+
+func desenha_margens() -> void:
+	var vs: Vector2 = _margens_d[0]
+	var sobra: float = _margens_d[1] + 2.0
+	var larg := vs.x + sobra * 2.0
+	var tx: Texture2D = tex.get(_margens_d[2])
+	_margens_tx = tx
+	for lado in 2:
+		var s := -1.0 if lado == 0 else 1.0
+		var x0 := -sobra if lado == 0 else vs.x
+		var r := Rect2(x0, 0, sobra, vs.y)
+		margens.draw_rect(r, Color("#0b1412"))
+		if tx != null:      # a imagem cobre a janela inteira sem esticar; cada margem mostra o pedaço dela
+			var tz := tx.get_size()
+			var w := minf(tz.x, tz.y * larg / vs.y)
+			var h := minf(tz.y, tz.x * vs.y / larg)
+			margens.draw_texture_rect_region(tx, r, Rect2((tz.x - w) / 2 + w * (x0 + sobra) / larg, (tz.y - h) / 2, w * sobra / larg, h), Color(0.36, 0.39, 0.44))
+		# escurece para a beirada da janela e faz sombra ao pé da coluna, que fica na frente
+		var beira := vs.x / 2 + s * vs.x / 2      # a beirada da coluna deste lado
+		var fora := beira + s * sobra
+		var perto := beira + s * minf(sobra, 150.0)
+		var preto := Color(0.02, 0.04, 0.05)
+		margens.draw_polygon(PackedVector2Array([Vector2(beira, 0), Vector2(fora, 0), Vector2(fora, vs.y), Vector2(beira, vs.y)]), PackedColorArray([Color(preto, 0.0), Color(preto, 0.6), Color(preto, 0.6), Color(preto, 0.0)]))
+		margens.draw_polygon(PackedVector2Array([Vector2(beira, 0), Vector2(perto, 0), Vector2(perto, vs.y), Vector2(beira, vs.y)]), PackedColorArray([Color(preto, 0.75), Color(preto, 0.0), Color(preto, 0.0), Color(preto, 0.75)]))
+		# friso: a pedra escura e o filete dourado das cartas
+		margens.draw_rect(Rect2(beira if lado == 1 else beira - 7, 0, 7, vs.y), Color("#08090c"))
+		margens.draw_rect(Rect2(beira + s * 3 - 1, 0, 2, vs.y), Color("#c9a24e", 0.75))
 
 ## Celular ou tablet, no aplicativo ou no navegador (com "celular" depois de --, o PC finge que é um).
 var _e_celular := -1
@@ -1446,6 +1525,7 @@ func toca_outro_dedo(pos: Vector2) -> bool:
 		return true
 	return false
 func _unhandled_input(ev: InputEvent) -> void:
+	if position.x != 0.0 and (ev is InputEventMouse or ev is InputEventScreenTouch): ev = make_input_local(ev)      # janela larga: o jogo é a coluna do meio
 	if tela == "menu": arrasta_palco(ev)
 	if ev is InputEventScreenTouch:      # o Godot só transforma em mouse o primeiro dedo: o outro polegar no vale também joga
 		if ev.pressed and dedo_mouse < 0: dedo_mouse = ev.index
@@ -1555,7 +1635,7 @@ func mira() -> Vector2:
 
 ## A arte passa do vale (mata dos dois lados): tocar ali vale como a beirada mais perto, em vez de não fazer nada.
 func dentro_do_vale(v: Vector2) -> bool:
-	var vs := get_viewport_rect().size
+	var vs := area_jogo()
 	return Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO).has_point(v)
 
 func casa_de(v: Vector2) -> Vector2:
@@ -1990,7 +2070,7 @@ func desenha_na_fila() -> void:
 func etiqueta_fila(c: Vector2, s := 1.0, txt := "Na fila") -> void:
 	var m := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x / 2 + 13      # meia largura
 	var r := Rect2(-m, -15, m * 2, 30)
-	c.x = clampf(c.x, m + 5, get_viewport_rect().size.x - m - 5)
+	c.x = clampf(c.x, m + 5, area_jogo().x - m - 5)
 	draw_set_transform(c, 0.0, Vector2(s, s))
 	caixa_lisa(r.grow(2), Color(0.02, 0.03, 0.06, 0.9), 14)
 	caixa_lisa(r, Color("#3b3016", 0.95), 13)
@@ -2012,7 +2092,7 @@ func desenha_apresentacao() -> void:
 	var a := clampf(t / 0.12, 0.0, 1.0) * (1.0 - sai * sai)
 	if a <= 0.0:
 		return
-	var vs := get_viewport_rect().size
+	var vs := area_jogo()
 	var cc := w2s(9, 10.2)     # no lado do rival, entre os totens dele e a fenda
 	cc.x += vs.x * 0.85 * (1.0 - passa_e_volta(t / 0.42))
 	cc.y -= 60.0 * sai * sai
@@ -2117,7 +2197,7 @@ func _draw() -> void:
 	cursor_maozinha()
 	botoes.clear()
 	_novas = 0
-	var vs := get_viewport_rect().size
+	var vs := area_jogo()
 	if tela == "menu":
 		desenha_menu(vs); return
 	if tela == "baralho":
@@ -2181,7 +2261,7 @@ func _draw() -> void:
 func desenha_pausa(vs: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.6))
 	var com_vibra := pode_vibrar()
-	var pn := Rect2(vs.x / 2 - 250, vs.y / 2 - 260, 500, 412.0 if sair_conf else (446.0 + (86.0 if com_vibra else 0.0)))
+	var pn := Rect2(vs.x / 2 - 250, vs.y / 2 - 260, 500, 412.0 if sair_conf else (462.0 + (94.0 if com_vibra else 0.0)))
 	var bx := vs.x / 2 - 190
 	caixa(pn, Color(0.07, 0.06, 0.13, 0.98), Color("#b77cff", 0.9), 4, 22)
 	var y := pn.position.y
@@ -2197,12 +2277,12 @@ func desenha_pausa(vs: Vector2) -> void:
 	escreve("Pausa", Vector2(vs.x / 2, y + 64), 56, Color("#fff1d0"), true, true)
 	botao_vivo(Rect2(bx, y + 122, 380, 80), "Continuar", continua, Color("#2f8a5a"), 28)
 	y += 222
-	botao_vivo(Rect2(bx, y, 380, 70), "Som: " + NOMES_AUDIO[perfil.audio], troca_audio, Color("#35506a"), 24)
-	y += 86
+	botao_vivo(Rect2(bx, y, 380, 78), "Som: " + NOMES_AUDIO[perfil.audio], troca_audio, Color("#35506a"), 24)
+	y += 94
 	if com_vibra:
-		botao_vivo(Rect2(bx, y, 380, 70), "Vibrar: " + ("ligado" if perfil.vibrar else "desligado"), troca_vibrar, Color("#35506a"), 24)
-		y += 86
-	botao_vivo(Rect2(bx, y + 14, 380, 70), "Desistir", pede_desistir, Color("#a83232"), 24)
+		botao_vivo(Rect2(bx, y, 380, 78), "Vibrar: " + ("ligado" if perfil.vibrar else "desligado"), troca_vibrar, Color("#35506a"), 24)
+		y += 94
+	botao_vivo(Rect2(bx, y + 14, 380, 78), "Desistir", pede_desistir, Color("#a83232"), 24)
 
 func escreve(s: String, centro: Vector2, tam: int, cor: Color, contorno := true, tit := false, grosso := false) -> void:
 	var fonte := fonte_titulo if tit else self.fonte
@@ -2357,14 +2437,14 @@ func carta_mao(chave: String, r: Rect2, pode: bool, escolhida: bool, nome := tru
 		glifo(c.el, lz, (ls + 3) * 1.55, el.lightened(0.35))
 		var nm: String = c.nome.to_upper()
 		var tipo := tipo_carta(c)
-		var cabe_tipo := ph >= 40      # só a carta grande da ficha: na mão e na grade o tipo saía com 8 px no celular
+		var cabe_tipo := ph >= 50      # só a carta grande (ficha, carta nova): nas menores o tipo saía com 5 a 8 px no celular
 		var tam := clampi(int(minf(ph * (0.42 if cabe_tipo else 0.55), pl.size.x / maxf(5.0, nm.length()) * 1.45)), 9, 30)
 		while tam > 9 and fonte.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tam * 1.12)).x > pl.size.x - 8: tam -= 1
 		var cy := pl.position.y + ph * (0.36 if cabe_tipo else 0.52)
 		var cor_txt := Color("#fff1d0") if pode else Color(1, 1, 1, 0.6)
 		escreve(nm, Vector2(pl.get_center().x, cy), tam, cor_txt)
 		if cabe_tipo:
-			var tt := clampi(int(ph * 0.3), 9, 14)
+			var tt := clampi(int(ph * 0.3), 15, 18)
 			var ts := roundi(tt * 1.12)
 			var ty := pl.end.y - 3.0 - fonte.get_descent(ts) - ts * 0.35      # as pernas das letras ficam acima do filete dourado
 			escreve(tipo, Vector2(pl.get_center().x, ty), tt, Color(ouro.lightened(0.3), 0.95), false)
@@ -2644,7 +2724,7 @@ func desenha_vale() -> void:
 	# tela mais alta que a arte (passando de uns 20,7:9): a beirada espelhada cobre o que sobra em cima e embaixo
 	var fz := fundo.get_size()
 	var cima := area.position.y - TOPO
-	var baixo := get_viewport_rect().size.y - MAO - area.end.y
+	var baixo := area_jogo().y - MAO - area.end.y
 	if cima > 0: draw_texture_rect_region(fundo, Rect2(area.position.x, TOPO, area.size.x, cima), Rect2(0, 0, fz.x, -fz.y * cima / area.size.y))
 	if baixo > 0: draw_texture_rect_region(fundo, Rect2(area.position.x, area.end.y, area.size.x, baixo), Rect2(0, fz.y * (1.0 - baixo / area.size.y), fz.x, -fz.y * baixo / area.size.y))
 	desenha_rio(tema)
@@ -2728,7 +2808,7 @@ func desenha_vale() -> void:
 	desenha_tiros()
 	desenha_fx()
 	# a maré tinge as bordas do vale; embaixo das barras, dos números e da mira, para não mudar a cor deles
-	var vs := get_viewport_rect().size
+	var vs := area_jogo()
 	luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.6 * esc, Color(cor_mare, 0.24 + 0.05 * sin(tv * 1.6)))
 	if p.fim == null and (fase_t > 0.0 or p.fase == "folego"):
 		# a fase virou: a borda acende forte e apaga devagar; no último fôlego fica um pulso lento, como um coração
@@ -2750,7 +2830,7 @@ func desenha_vale() -> void:
 		var tq := int(q.tam * esc * 0.9)
 		var pq := w2s(q.x, q.y)
 		var mq := fonte.get_string_size(q.s, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tq * 1.12)).x / 2 + 6      # meia largura: o aviso não sai pela beirada da tela
-		var lq := get_viewport_rect().size.x
+		var lq := area_jogo().x
 		if mq * 2 < lq: pq.x = clampf(pq.x, mq, lq - mq)
 		if q.has("placa"):
 			var rq := Rect2(pq.x - mq - 3, pq.y - tq * 0.68, mq * 2 + 6, tq * 1.4)
@@ -3538,7 +3618,7 @@ func desenha_fx() -> void:
 				draw_texture_rect_region(IMP_TX, Rect2(0, -0.45 * esc * (1 - k), 3.0 * esc * (1 - 0.5 * k), 0.9 * esc * (1 - k)), Rect2(IMP.risca.position, Vector2(-IMP.risca.size.x, IMP.risca.size.y)), Color((q.cor as Color).lightened(0.3), (1 - k) * 0.7))
 			"clarao":
 				# o Coração se partiu: o vale todo pisca de branco
-				var tv2 := get_viewport_rect().size
+				var tv2 := area_jogo()
 				draw_set_transform(Vector2.ZERO)
 				draw_rect(Rect2(0, TOPO, tv2.x, tv2.y - TOPO - MAO), Color(1, 1, 1, 0.55 * (1 - k)))
 			"feitico":
@@ -3575,7 +3655,7 @@ func imp_feitico_fx(q: Dictionary, k: float) -> void:
 			for j in [[-0.55, -0.12, 0.62, 0.05], [0.55, -0.05, 0.66, 0.1], [0.0, 0.18, 1.0, 0.0]]:
 				efeito("jato", c + Vector2(j[0] * r, j[1] * r + 0.1 * esc), q.raio * 1.5 * j[2], sobe - j[3], 1.0)
 		"trovoada":
-			if k < 0.12: draw_rect(Rect2(Vector2(0, TOPO), get_viewport_rect().size), Color(1, 1, 0.9, 0.25 * (1 - k / 0.12)))
+			if k < 0.12: draw_rect(Rect2(Vector2(0, TOPO), area_jogo()), Color(1, 1, 0.9, 0.25 * (1 - k / 0.12)))
 			if k < 0.55:
 				var acende := 1.0 if k < 0.16 or (k > 0.24 and k < 0.42) else 0.5                # o raio pisca duas vezes
 				efeito("raio", c + Vector2(0, 0.2 * esc), 7.0, 1.0, acende * (1.0 - smoothstep(0.38, 0.55, k)), 0.0, int(q.x * 10) % 2 == 0)
@@ -3683,7 +3763,7 @@ func desenha_placar(vs: Vector2) -> void:
 	var bp := Rect2(vs.x - 52, y0 + 10, 44, 44)
 	botao(bp, "", alterna_pausa, Color("#203432"))
 	for lado: float in [-1.0, 1.0]: caixa_lisa(Rect2(bp.get_center() + Vector2(lado * 6.0 - 3.0, -12), Vector2(6, 18)), Color.WHITE, 2)
-	botoes.append({"r": Rect2(vs.x - 76, maxf(0.0, y0 - 10), 76, TOPO + 4 - maxf(0.0, y0 - 10)), "f": alterna_pausa})   # área de toque maior que o desenho
+	botoes.append({"r": Rect2(vs.x - 96, maxf(0.0, y0 - 10), 96, TOPO + 4 - maxf(0.0, y0 - 10)), "f": alterna_pausa})   # área de toque maior que o desenho
 	var abre_reacoes := func():
 		if pausa or (p != null and p.fim != null): return      # na pausa e no final da partida a fileira não abre
 		menu_reacao = not menu_reacao; reacao_t = tv
@@ -4104,7 +4184,7 @@ func _move_fenda(q: float) -> void:
 
 func desenha_fenda() -> void:
 	if fenda_q <= 0.0: return
-	var vs := get_viewport_rect().size
+	var vs := area_jogo()
 	var meio := vs.y * 0.5
 	if _fenda_formas.is_empty() or _fenda_formas[0] != vs:
 		# a beirada quebrada é a mesma nas duas metades, para elas se encaixarem
@@ -4213,17 +4293,17 @@ func desenha_menu(vs: Vector2) -> void:
 	if nome_em != Vector2.ZERO: placa_fera(cutucada.k, nome_em, tv - cutucada.t, vs)
 	# bolinhas: quantos rivais existem, quais você venceu e quais estão trancados (tocar numa leva até o rival)
 	var nr := D.RIVAIS.size()
-	var bol := Rect2(vs.x / 2 - (nr * 40 + 12) / 2.0, faixa.end.y + 28, nr * 40 + 12, 28)
+	var bol := Rect2(vs.x / 2 - (nr * 72 + 12) / 2.0, faixa.end.y + 28, nr * 72 + 12, 28)
 	caixa(bol, Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.1), 1, 14, false)
 	for i in nr:
-		var cb := Vector2(bol.position.x + 26 + i * 40, bol.get_center().y)
+		var cb := Vector2(bol.position.x + 42 + i * 72, bol.get_center().y)
 		if i == rival_ver:
 			bola(cb, 8, liga_cor())
 			draw_arc(cb, 10.5, 0, TAU, 24, Color(1, 1, 1, 0.75), 1.5, true)
 		elif perfil.venceu.get(D.RIVAIS[i].id, false): bola(cb, 6, Color("#9dffb0"))
 		elif perfil.rival_liberado(i): bola(cb, 6, Color(1, 1, 1, 0.7))
 		else: bola(cb, 5, Color(1, 1, 1, 0.18))
-		if i != rival_ver: botoes.append({"r": Rect2(cb - Vector2(20, 24), Vector2(40, 56)), "f": ve_rival.bind(i)})
+		if i != rival_ver: botoes.append({"r": Rect2(cb - Vector2(36, 32), Vector2(72, 76)), "f": ve_rival.bind(i)})      # a área de toque é bem maior que a bolinha
 	# ---- botão de batalha
 	var bb := Rect2(vs.x * 0.16, pal.end.y + 18, vs.x * 0.68, 84)
 	if livre:
@@ -4611,7 +4691,7 @@ func desenha_ajustes(vs: Vector2) -> void:
 	var e := passa_e_volta((tv - ajustes_t) / 0.22)
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.62 * minf(1.0, e)))
 	var com_vibra := pode_vibrar()
-	var alt := 452.0 + (128.0 if com_vibra else 0.0)
+	var alt := 470.0 + (136.0 if com_vibra else 0.0)
 	var pn := Rect2(vs.x / 2 - 310, vs.y / 2 - alt / 2, 620, alt)
 	base_menu = Transform2D(0.0, Vector2(e, e), 0.0, pn.get_center()) * Transform2D(0.0, -pn.get_center())      # cresce em volta do meio; o toque já vale no lugar final
 	draw_set_transform_matrix(base_menu)
@@ -4625,7 +4705,7 @@ func desenha_ajustes(vs: Vector2) -> void:
 	escreve("Suas partidas", Vector2(vs.x / 2, y + 34), 19, Color(0.89, 0.94, 0.9, 0.7), false)
 	escreve("%s · %s · %s" % [plural(perfil.v, "vitória", "vitórias"), plural(perfil.d, "derrota", "derrotas"), plural(perfil.e, "empate", "empates")], Vector2(vs.x / 2, y + 64), 23, Color.WHITE, false)
 	escreve(versao, Vector2(vs.x / 2, y + 96), 17, Color(1, 1, 1, 0.5), false)
-	botao_vivo(Rect2(vs.x / 2 - 150, pn.end.y - 92, 300, 68), "Fechar", fecha_ajustes, Color("#2f8a5a"), 25)
+	botao_vivo(Rect2(vs.x / 2 - 150, pn.end.y - 102, 300, 78), "Fechar", fecha_ajustes, Color("#2f8a5a"), 25)
 	base_menu = Transform2D.IDENTITY
 	draw_set_transform_matrix(base_menu)
 
@@ -4634,10 +4714,10 @@ func opcoes_ajuste(nome: String, l: Array, vale: int, f: Callable, pn: Rect2, y:
 	escreve(nome, Vector2(pn.get_center().x, y + 12), 22, Color("#ffd54f"), false)
 	var w := (pn.size.x - 56 - (l.size() - 1) * 10) / l.size()
 	for i in l.size():
-		var r := Rect2(pn.position.x + 28 + i * (w + 10), y + 32, w, 70)
+		var r := Rect2(pn.position.x + 28 + i * (w + 10), y + 32, w, 78)
 		botao_vivo(r, l[i], f.bind(i), Color("#2f8a5a") if i == vale else Color("#262338"), 21)
 		if i == vale: contorno(r.grow(2), Color("#9dffb0", 0.9), 3, 16)
-	return y + 128
+	return y + 136
 
 ## Pílula das moedas (barra do alto e tela de baralho): o número corre até o valor novo, aos pulinhos e tilintando quando sobe.
 var tilim_t := -9.0
@@ -4810,16 +4890,20 @@ func desenha_ligas(vs: Vector2) -> void:
 		escudo(centros[i], 29, Color(liga[2]) if i <= li else Color(0.3, 0.32, 0.32), liga[1].left(1))
 		# as feras que a liga libera, como cartas de verdade (no Bronze, duas das que já vêm no começo)
 		var novas: Array = D.todas().filter(func(k): return int(D.carta(k).liga) == i) if i > 0 else ["fagulhas", "pedregao"]
-		var ch := minf(r.size.y - 20, 210.0)
+		var ch := minf(r.size.y - 44, 210.0)      # embaixo de cada carta vai o tipo dela, por extenso
 		var cw := ch / 1.42
 		for q in novas.size():
 			var k: String = novas[q]
-			var cr := Rect2(r.end.x - 12 - cw - q * (cw + 8), r.position.y + (r.size.y - ch) / 2, cw, ch)
+			var cr := Rect2(r.end.x - 12 - cw - q * (cw + 8), r.position.y + (r.size.y - ch) / 2 - 12, cw, ch)
 			carta_pronta("liga " + k, k, cr, i <= li, false, true, perfil.nivel(k) if perfil.liberada(k) else perfil.nivel_de_chegada(k))      # a trancada mostra o nível com que chega
 			if i > li:
 				draw_colored_polygon(oct(cr, cr.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.45))
 				var cad := cr.get_center() + Vector2(0, -8)
 				icone("cadeado", cad + Vector2(0, 1), 37.4)
+			var tp := tipo_carta(D.carta(k))      # dentro da carta ele saía pequeno demais para ler, e é o que diz o que a liga libera
+			var tt := 17
+			while tt > 15 and fonte.get_string_size(tp, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tt * 1.12)).x > cw + 6: tt -= 1
+			escreve(tp, Vector2(cr.get_center().x, cr.end.y + 13), tt, Color("#e9d9a6", 1.0 if i <= li else 0.75), false)
 		# o nome e, embaixo, uma informação por linha: os troféus, quanto falta e as moedas que ela paga
 		var x := r.position.x + 100
 		var linhas := []              # [desenho, texto, cor]
@@ -5110,7 +5194,7 @@ func desenha_baralho(vs: Vector2) -> void:
 	pilula_moedas(mr, 0.0)
 	if dn < 0.6: contorno(mr.grow(3), Color("#ff6b5e", 1.0 - dn / 0.6), 3, 24)
 	quanto_mudou(contas_menu.moedas, Vector2(mr.get_center().x + 14, mr.end.y + 13), Color("#ffd54f"))
-	if not modo_melhora: botoes.append({"r": mr.grow(12), "f": alterna_melhora})
+	if not modo_melhora: botoes.append({"r": mr.grow(15), "f": alterna_melhora})
 	var n: int = perfil.baralho.size()
 	var media := 0.0
 	for k in perfil.baralho: media += D.carta(k).custo
@@ -5119,9 +5203,9 @@ func desenha_baralho(vs: Vector2) -> void:
 	escreve(topo, Vector2(vs.x / 2, y0 + 72), 19, Color(0.89, 0.94, 0.9, 0.85), false)
 	var todas: Array = D.todas()
 	var pad := 10.0
-	# a grade com a maior carta que deixa, embaixo dela, 384 px para o aviso e a ficha e 142 para os botões
+	# a grade com a maior carta que deixa, embaixo dela, 384 px para o aviso e a ficha e 170 para os botões
 	var topo_g := y0 + 94
-	var area_h := vs.y - rec_b - topo_g - 142 - 384
+	var area_h := vs.y - rec_b - topo_g - 170 - 384
 	var cols := 5
 	var w := 0.0
 	for q in range(4, 13):
@@ -5193,19 +5277,19 @@ func desenha_baralho(vs: Vector2) -> void:
 		texto_quebrado(Vector2(col_x + 2, y2 + 21), aviso_b, lw, 20, Color("#ffd54f"), 2)
 		y2 += minf(linha * 2, fonte_texto.get_multiline_string_size(aviso_b, HORIZONTAL_ALIGNMENT_LEFT, lw, 20, 2).y)
 	if desfaz:
-		botao_vivo(Rect2(col_x + col_w - 164, y + 2, 164, 52), "Desfazer", desfaz_baralho, Color("#8a5a1c"))
+		botao_vivo(Rect2(col_x + col_w - 164, y + 2, 164, 58), "Desfazer", desfaz_baralho, Color("#8a5a1c"))
 		folga_toque(8)
-		y2 = maxf(y2, y + 56)
+		y2 = maxf(y2, y + 62)
 	y2 = maxf(y2, y + linha) + 10
 	var bw := (col_w - pad * 2) / 3
-	var by := vs.y - rec_b - 142
+	var by := vs.y - rec_b - 170
 	if foco_k != "":
 		desenha_guia(Rect2(col_x, y2, col_w, minf(by - 10 - y2, 420.0)), foco_k)
-	botao_vivo(Rect2(col_x, by, bw, 60), "Padrão", baralho_padrao, Color("#203432")); folga_toque(4)
-	botao_vivo(Rect2(col_x + bw + pad, by, bw, 60), "Sortear", baralho_sorteado, Color("#203432")); folga_toque(4)
-	botao_vivo(Rect2(col_x + (bw + pad) * 2, by, bw, 60), "Ver baralho" if modo_melhora else "Melhorar", alterna_melhora, Color("#5a4a1c")); folga_toque(4)
+	botao_vivo(Rect2(col_x, by, bw, 72), "Padrão", baralho_padrao, Color("#203432")); folga_toque(4)
+	botao_vivo(Rect2(col_x + bw + pad, by, bw, 72), "Sortear", baralho_sorteado, Color("#203432")); folga_toque(4)
+	botao_vivo(Rect2(col_x + (bw + pad) * 2, by, bw, 72), "Ver baralho" if modo_melhora else "Ver preços", alterna_melhora, Color("#5a4a1c")); folga_toque(4)      # "Melhorar" é só o botão da ficha, que gasta as moedas
 	var pronto := "Pronto" if n == 8 else ("Falta 1 carta" if n == 7 else "Faltam %d cartas" % (8 - n))
-	botao_vivo(Rect2(col_x, by + 70, col_w, 64), pronto, vai_menu if n == 8 else func(): som.toca("nega"), Color("#6a3fb0") if n == 8 else Color("#3a2f4a"), 25)
+	botao_vivo(Rect2(col_x, by + 84, col_w, 76), pronto, vai_menu if n == 8 else func(): som.toca("nega"), Color("#6a3fb0") if n == 8 else Color("#3a2f4a"), 25)
 	folga_toque(4)
 	if not festa_nv.is_empty(): desenha_festa_nv(vs)
 	nota_tela()
@@ -5378,8 +5462,8 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	# de baixo para cima: os botões (no celular), forte e fraca, os números; o que ela faz ocupa o que sobrar
 	var com_botao := toque or celular()
 	if com_botao:
-		fundo -= 56
-		botoes_ficha(Rect2(x, fundo, lw, 56), k, livre)
+		fundo -= 62
+		botoes_ficha(Rect2(x, fundo, lw, 62), k, livre)
 		fundo -= 6
 	if c.curaArea <= 0 and fundo - y > 128:      # a Seiva só cura: não é forte nem fraca
 		fundo -= 26
@@ -5468,8 +5552,14 @@ func botoes_ficha(r: Rect2, k: String, livre: bool) -> void:
 	var r2 := Rect2(r.position + Vector2(r.size.x * 0.5 + 5, 0), r1.size)
 	var dentro: bool = perfil.baralho.has(k)
 	var cheio: bool = not dentro and perfil.baralho.size() >= 8
-	botao_vivo(r1, "Tirar do baralho" if dentro else ("Baralho cheio" if cheio else "Pôr no baralho"), poe_ou_tira.bind(k), Color("#7a3636") if dentro else (Color("#34383c") if cheio else Color("#2f8a5a")), 20)
-	folga_toque(6)
+	if modo_melhora: r2 = r      # melhorando, a ficha só melhora: mexer no baralho fica para a outra vista
+	elif cheio:      # não é botão: um aviso, como o da carta trancada
+		caixa_lisa(r1, Color(0, 0, 0, 0.35), 12)
+		escreve("Baralho cheio", r1.get_center() + Vector2(0, -12), 19, Color("#ffd54f"), false)
+		escreve("tire uma carta", r1.get_center() + Vector2(0, 11), 17, Color(0.89, 0.94, 0.9, 0.85), false)
+	else:
+		botao_vivo(r1, "Tirar do baralho" if dentro else "Pôr no baralho", poe_ou_tira.bind(k), Color("#7a3636") if dentro else Color("#2f8a5a"), 20)
+		folga_toque(6)
 	if custo < 0:
 		caixa_lisa(r2, Color("#ffd54f", 0.5), 12)
 		caixa_lisa(r2.grow(-2), Color("#241c08"), 11)
@@ -5826,11 +5916,16 @@ func linha_moedas(lr: Rect2, a: float, t: float) -> void:
 		return
 	var da := agora >= preco
 	var verde := Color("#9dffb0")
-	var br := Rect2(lr.end.x - 16 - 190, lr.get_center().y + 7, 190, 6)
-	caixa_lisa(br, Color(1, 1, 1, 0.16 * a), 3)
-	if agora > 0: caixa_lisa(Rect2(br.position, Vector2(maxf(6.0, br.size.x * minf(1.0, float(agora) / preco)), 6)), Color(verde if da else dourado, a), 3)
-	var s2 := "dá para melhorar!" if da else "próxima melhoria %s/%s" % [Perfil.milhar(agora), Perfil.milhar(preco)]
-	escreve(s2, Vector2(br.get_center().x, lr.get_center().y - 6), 14, Color(verde if da else Color.WHITE, (0.8 + 0.2 * sin(tv * 5.0) if da else 0.7) * a), false)
+	if da:      # já dá para pagar: um botão com cara de botão no lugar da barrinha (a linha inteira continua valendo o toque)
+		var hm := minf(40.0, lr.size.y - 6)
+		var pm := Rect2(lr.end.x - 5 - 200, lr.get_center().y - hm / 2, 200, hm)
+		caixa(pm, Color(Color("#2f8a5a"), a), Color(verde, (0.65 + 0.35 * sin(tv * 5.0)) * a), 2, int(hm / 2), false)
+		escreve("Melhorar carta ›", pm.get_center() + Vector2(0, -1), 19, Color(1, 1, 1, a))
+	else:
+		var br := Rect2(lr.end.x - 16 - 190, lr.get_center().y + 11, 190, 6)
+		caixa_lisa(br, Color(1, 1, 1, 0.16 * a), 3)
+		if agora > 0: caixa_lisa(Rect2(br.position, Vector2(maxf(6.0, br.size.x * minf(1.0, float(agora) / preco)), 6)), Color(dourado, a), 3)
+		escreve("próxima melhoria %s/%s" % [Perfil.milhar(agora), Perfil.milhar(preco)], Vector2(br.get_center().x, lr.get_center().y - 5), 15, Color(1, 1, 1, 0.8 * a), false)
 	if da and a >= 1.0 and tv - fim_t0 > 0.6: botoes.append({"r": lr.grow_individual(5, 26, 5, 5), "f": sai_para_melhora})
 
 ## A linha das moedas do painel do fim: sai como os outros dois botões, com a fanfarra da liga nova se o escudo ainda não bateu.

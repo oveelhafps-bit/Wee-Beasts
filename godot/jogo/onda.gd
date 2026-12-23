@@ -67,7 +67,7 @@ func _process(dt: float) -> void:
 	aquece = maxi(aquece - 1, 0)
 	visible = not ondas.is_empty() or aquece > 0
 	if not visible: return
-	var vs: Vector2 = j.get_viewport_rect().size
+	var vs: Vector2 = j.area_jogo()
 	position = Vector2(0, j.TOPO); size = Vector2(vs.x, vs.y - j.TOPO - j.MAO)
 	var u: Array[Vector4] = []
 	for i in 4:
