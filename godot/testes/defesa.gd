@@ -149,4 +149,57 @@ func _init() -> void:
 				if e.tipo == "alto" and e.de.id == u.id and e.alvo.id == v.id: avisos += 1
 			pv.eventos.clear()
 		confere("%s: aviso de quem voa" % k, avisos == (1 if k == "cascudo" else 0), avisos)
+	# alvo parado na margem, ao lado da boca da ponte: a fera de perto chega e bate (não fica indo e voltando na boca da ponte)
+	for lado in 2:
+		var pb = nova(); var yb := func(y: float) -> float: return y if lado == 0 else D.H - y
+		var u := poe(pb, "cascudo", lado, 3.01, yb.call(18.0)); var al := poe(pb, "coralina", 1 - lado, 4.74, yb.call(14.68)); u.hp = 1e6; al.hp = 1e6
+		var bateu := -1
+		for i in 450:
+			pb.passo(D.PASSO)
+			for e in pb.eventos:
+				if bateu < 0 and e.tipo == "corte" and e.de.id == u.id: bateu = i
+			pb.eventos.clear()
+		confere("alvo na margem ao lado da ponte: chega e bate", bateu >= 0, [lado, u.x, u.y, u.vagaX, u.vagaY])
+	# último minuto: duas feras de perto, uma na ponte lateral e outra na central, não ficam paradas se encarando
+	for par in [["fagulhas", "cogulinhos"], ["cascudo", "bolhuda"]]:
+		for lado in 2:
+			var pc = nova(); pc.ponte = 1.0
+			var u := poe(pc, par[0], lado, 4.0, 16.0); var al := poe(pc, par[1], 1 - lado, 8.5, 16.0); u.hp = 1e6; al.hp = 1e6
+			var bateu := -1
+			for i in 240:
+				pc.passo(D.PASSO)
+				for e in pc.eventos:
+					if bateu < 0 and e.tipo == "corte" and (e.de.id == u.id or e.de.id == al.id): bateu = i
+				pc.eventos.clear()
+			confere("cada uma numa ponte: alguém bate em 8 s", bateu >= 0, [par, lado, u.x, u.y, al.x, al.y])
+	# atiradora continua mirando de uma ponte para a outra
+	var pd = nova(); pd.ponte = 1.0
+	var ud := poe(pd, "coralina", 0, 4.0, 16.0); var ad := poe(pd, "cascudo", 1, 8.5, 16.0)
+	confere("atiradora mira de uma ponte para a outra", pd._escolhe_alvo(ud).id == ad.id)
+	# Maremoto na beira da fenda, longe de ponte: a fera para na margem (não atravessa a água); na faixa da ponte, atravessa
+	for lado in 2:
+		var s := 1.0 if lado == 0 else -1.0
+		for q in [[9.0, 0.2, false], [7.0, 0.35, false], [9.0, 1.0, false], [3.5, 0.2, true]]:
+			var pm2 = nova(); var y0: float = 16.0 - s * (1.0 + q[1])
+			var u := poe(pm2, "cascudo", lado, q[0], y0); u.hp = 1e6
+			pm2._aplica_feitico({"chave": "maremoto", "lado": 1 - lado, "x": q[0], "y": y0})
+			var passou: bool = (u.y - 16.0) * s > 1.0
+			confere("Maremoto: só atravessa a fenda pela ponte", passou == q[2] and (u.y <= D.FY0 or u.y >= D.FY1 or q[2]), [lado, q, u.y])
+	# Enraizar numa Colmeia (que não bate) também passa
+	var pr = nova(); var col := poe(pr, "colmeia", 1, 9.0, 12.0); var esp := poe(pr, "espinheiro", 1, 11.0, 12.0)
+	pr._aplica_feitico({"chave": "enraizar", "lado": 0, "x": 10.0, "y": 12.0})
+	var prendeu: bool = col.raiz > 0.0 and esp.raiz > 0.0
+	for i in 120: pr.passo(D.PASSO)
+	confere("Enraizar passa na Colmeia", prendeu and col.raiz <= 0.0 and esp.raiz <= 0.0, [col.raiz, esp.raiz])
+	# choque em cadeia: não pula a partir de um alvo que caiu antes de o tiro chegar; pula quando é o próprio tiro que derruba
+	for caiu in [true, false]:
+		var pe2 = nova(); var alvo := poe(pe2, "fagulhas", 1, 9.0, 12.0); var viz := poe(pe2, "cascudo", 1, 10.0, 12.0)
+		alvo.hp = 1.0; alvo.vivo = not caiu
+		pe2.projs.append({"x": 9.0, "y": 12.0, "x0": 9.0, "y0": 15.0, "e0": 0.0, "alvo": alvo, "ax": 9.0, "ay": 12.0, "vel": 9.0,
+			"dano": 62.0, "el": "eletrico", "lado": 0, "area": 0.0, "soChao": false, "enc": 2, "morto": false})
+		pe2._atualiza_projs(D.PASSO)
+		var elos := 0
+		for e in pe2.eventos:
+			if e.tipo == "elo": elos += 1
+		confere("choque em cadeia só sai de alvo que estava de pé", (viz.hp < viz.hpMax) == (not caiu) and (elos > 0) == (not caiu), [caiu, viz.hp, elos])
 	print("defesa: %d certos, %d errados" % [certos, errados]); quit()

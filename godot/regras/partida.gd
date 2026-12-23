@@ -344,6 +344,7 @@ func _escolhe_alvo(u: Dictionary):
 	var em_casa: bool = not u.predio and (u.y if u.lado == 0 else D.H - u.y) >= D.FY1 - (APEGO if fica >= 0 and not u.alvo.predio else 0.0)
 	if not u.soEstr:
 		var visao := maxf(D.VISAO, u.alc + 0.4)
+		var outra_ponte: bool = not u.voa and u.alc <= 1.0 and regiao(u.y) == 1      # de perto e em cima de uma ponte
 		var alto = null      # quem voa mais perto e ela não alcança
 		var dalto := 1e9
 		for e in unid:
@@ -352,6 +353,8 @@ func _escolhe_alvo(u: Dictionary):
 			var d := dist(e.x, e.y, u.x, u.y)
 			var folga := APEGO if e.id == fica else 0.0
 			var ate := D.DEFESA if em_casa and (e.y if u.lado == 0 else D.H - e.y) >= D.FY1 - folga else visao
+			if outra_ponte and not e.voa and regiao(e.y) == 1 and _ponte_perto(e.x) != _ponte_perto(u.x):
+				continue                                  # cada uma numa ponte: não dá para chegar nela por cima da água
 			if e.voa and not u.ar:
 				if d < 3.0 and d < dalto: dalto = d; alto = e      # só avisa com quem voa de fato por perto
 				continue
@@ -386,6 +389,13 @@ func _escolhe_alvo(u: Dictionary):
 			md = d; m = e
 	return m
 
+## O x da ponte ativa mais perto de x.
+func _ponte_perto(x: float) -> float:
+	var m: float = D.PONTES[0].x
+	for q in pontes_ativas():
+		if absf(x - q.x) < absf(x - m): m = q.x
+	return m
+
 ## Lugar em volta do alvo. Quem ataca o mesmo alvo se espalha num círculo em volta dele (os de perto encostados, os de longe no
 ## alcance): cada fera fica com o ponto livre mais perto de onde já está. Todas indo para o centro do alvo faziam fila atrás da
 ## primeira ou se amontoavam. Só raiz quadrada e contas simples: seno e cosseno mudam na última casa de um aparelho para outro.
@@ -412,11 +422,12 @@ func _acha_vaga(u: Dictionary, a: Dictionary) -> void:
 		var ey: float = e.y if e.luta else a.y + e.vagaY * e.vagaR
 		os.append([ex, ey, e.r])
 		pende += bx * (ey - a.y) - by * (ex - a.x)
+	var margem: bool = not u.voa and regiao(a.y) != 1      # alvo na margem: o lugar em volta dele nunca fica em cima da ponte (ela ia e voltava na boca)
 	var foge: bool = a.get("tMov", -9.0) > t - 0.2      # alvo andando: pega o lugar mais perto, sem dar volta
 	if u.vagaDe == a.id and u.vagaX * bx + u.vagaY * by > (0.9 if foge else 0.0):
 		var vx: float = a.x + u.vagaX * raio
 		var vy: float = a.y + u.vagaY * raio
-		if _cabe(u, vx, vy) and _vaga_livre(u, vx, vy, os, 1.1):
+		if _cabe(u, vx, vy) and not (margem and regiao(vy) == 1) and _vaga_livre(u, vx, vy, os, 1.1):
 			u.vagaR = raio
 			return                                        # a dela continua boa
 	var meia: bool = not u.voa and regiao(a.y) == 1    # alvo em cima da ponte: só dá para chegar por este lado
@@ -431,7 +442,7 @@ func _acha_vaga(u: Dictionary, a: Dictionary) -> void:
 					continue
 				var cx: float = bx * VOLTA[k][0] - by * VOLTA[k][1] * s
 				var cy: float = by * VOLTA[k][0] + bx * VOLTA[k][1] * s
-				if not _cabe(u, a.x + cx * raio, a.y + cy * raio):
+				if not _cabe(u, a.x + cx * raio, a.y + cy * raio) or (margem and regiao(a.y + cy * raio) == 1):
 					fecha[il] = chao[il]
 					continue
 				chao[il] = true
@@ -750,9 +761,9 @@ func _atualiza_unid(u: Dictionary, dt: float) -> void:
 			n.nasce = 0.3
 			unid.append(n)
 			_ev("anel", {"x": u.x, "y": u.y, "r0": 0.2, "r1": 1.0, "el": u.el, "dur": 0.3})
+	if u.raiz > 0: u.raiz -= dt      # antes da saída de quem não bate: na Colmeia a raiz também passa
 	if u.dano <= 0:
 		return
-	if u.raiz > 0: u.raiz -= dt
 	if u.cd > 0: u.cd -= dt
 	if u.tAbre > 0: u.tAbre -= dt
 	if u.cura:
@@ -853,10 +864,11 @@ func _atualiza_projs(dt: float) -> void:
 					causa_dano(e, p.dano, p.el, p.lado, o)
 			_ev("estouro", {"x": p.ax, "y": p.ay, "r": p.area, "el": p.el, "lado": p.lado})
 		else:
-			if a != null and a.vivo:
+			var chegou: bool = a != null and a.vivo      # lido antes do dano: a cadeia sai quando é o próprio tiro que derruba o alvo
+			if chegou:
 				causa_dano(a, p.dano, p.el, p.lado, o)
 			_ev("acerto", {"x": p.ax, "y": p.ay, "el": p.el, "lado": p.lado, "voa": a != null and a.voa})
-			if p.enc and a != null:                     # choque em cadeia: pula para os mais perto do alvo
+			if p.enc and chegou:                     # choque em cadeia: pula para os mais perto do alvo
 				var de: Dictionary = a
 				var ja := [a.id]
 				for n in p.enc:
@@ -905,6 +917,12 @@ func _aplica_feitico(f: Dictionary) -> void:
 			if not e.estr and not e.voa and not e.predio:
 				e.py = e.y
 				e.y += (1.0 if e.lado == 0 else -1.0) * c.empurra
+				var na_ponte := false                 # fora da faixa de uma ponte o empurrão não atravessa a fenda: para na margem de onde veio
+				for q in pontes_ativas():
+					if absf(e.x - q.x) <= maxf(0.05, q.w / 2 - e.r * 0.6) + 0.06: na_ponte = true
+				if not na_ponte:
+					if e.py <= D.FY0 and e.y > D.FY0: e.y = D.FY0 - 0.01
+					elif e.py >= D.FY1 and e.y < D.FY1: e.y = D.FY1 + 0.01
 				_prende(e)
 				e.alvo = null; e.tAlvo = 0.0
 		elif c.atordoa:
