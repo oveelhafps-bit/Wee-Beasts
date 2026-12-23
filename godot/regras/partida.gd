@@ -63,8 +63,13 @@ func _init(o: Dictionary = {}) -> void:
 			if rival.has(q): d[1][q] = float(rival[q])
 	var j: Dictionary = D.JEITO.duplicate()
 	if rival != null: j.merge(rival.get("jeito", {}), true)
+	var t1: float = j.espera
+	var fl := 1
+	if rival != null:                                # a abertura do rival muda com a semente: o instante e o flanco (o neutro não gasta sorteio)
+		t1 = j.espera * (0.7 + rng.next() * 0.6)
+		fl = 1 if rng.next() < 0.5 else 0
 	ias = [{"t": 1.5, "limiar": 6.0, "dif": d[0], "j": D.JEITO, "viu": {}, "combo": null, "flanco": 0},
-		{"t": j.espera, "limiar": j.inicio, "dif": d[1], "j": j, "viu": {}, "combo": null, "flanco": 1}]
+		{"t": t1, "limiar": j.inicio, "dif": d[1], "j": j, "viu": {}, "combo": null, "flanco": fl}]
 	mare.atual = D.sorteia_el(null, rng)
 	mare.prox = D.sorteia_el(mare.atual, rng)
 	for lado in [0, 1]:
@@ -1058,9 +1063,12 @@ func ia_pensa(lado: int, dt: float) -> void:
 		return
 	if _ia_feitico(lado, ia, j, pode, meus, deles):
 		return
-	if _ia_defesa(lado, ia, j, pode, meus, deles):
+	var investe: bool = j.investe > 0.0 and t - ia.get("atq", 0.0) > j.investe      # faz tempo que só se defende: junta essência e ataca
+	if not investe and _ia_defesa(lado, ia, j, pode, meus, deles):
 		return
+	var n0: int = stats.cartas[lado]
 	_ia_ataque(lado, ia, j, pode, meus, es)
+	if stats.cartas[lado] > n0 and not unid[-1].predio: ia.atq = t
 
 func _fy(lado: int, y: float) -> float:
 	return y if lado == 1 else D.H - y
@@ -1165,6 +1173,7 @@ func _ia_feitico(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Ar
 				cx += e.x + e.dx * adi; cy += e.y + e.dy * adi; n += 1
 			if dupla and n >= 2: v = maxf(v, c.custo * j.vale + n)
 			elif n < j.grupo and v < c.custo * j.sozinha: continue
+			if c.raiz and n < 2 and j.raizSo > 0.0 and (v < c.custo * j.raizSo or not _ia_ao_alcance(lado, meus, centro)): continue      # Enraizar numa fera só: só se ela vale a pena e fica presa onde alguém dele bate
 			if n and v > mv:
 				mv = v; melhor = {"x": cx / n, "y": cy / n}
 		if melhor != null and mv >= c.custo * j.vale:
@@ -1187,6 +1196,16 @@ func _ia_dupla(lado: int, j: Dictionary, pode: Array, c: Dictionary) -> bool:
 func _ia_brigando(meus: Array, e: Dictionary) -> bool:
 	for m in meus:
 		if not m.predio and dist(m.x, m.y, e.x, e.y) < 3.0:
+			return true
+	return false
+
+## A fera inimiga está onde um totem ou uma fera deste lado alcança?
+func _ia_ao_alcance(lado: int, meus: Array, e: Dictionary) -> bool:
+	for s in estr:
+		if s.lado == lado and s.vivo and dist(s.x, s.y, e.x, e.y) <= s.alc:
+			return true
+	for m in meus:
+		if m.dano > 0 and dist(m.x, m.y, e.x, e.y) <= maxf(m.alc, 1.0) + 1.5:
 			return true
 	return false
 
@@ -1359,7 +1378,7 @@ func _ia_ataque(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Arr
 	var x: float
 	var yy: float
 	if c.predio:
-		x = 9 + (rng.next() - 0.5) * 3; yy = 10.5 + rng.next()
+		x = 9 + (rng.next() - 0.5) * 3 + ((ia.flanco * 4.0 - 2.0) if constroi else 0.0); yy = 10.5 + rng.next()      # a obra da abertura pende para um flanco
 	elif frente != null:
 		x = frente.x + (rng.next() - 0.5) * 2
 		yy = _fy(lado, frente.y) - (-1.5 if (c.casco and frente.hpMax < 800) else (3.0 if c.alc > 2 else 1.5))
@@ -1375,7 +1394,7 @@ func _ia_ataque(lado: int, ia: Dictionary, j: Dictionary, pode: Array, meus: Arr
 	elif b.k == "pedregao":
 		x = px + rng.next() - 0.5; yy = 9 + rng.next() * 2
 	elif c.soEstr or c.voa or j.alterna > 0.0:
-		x = px; yy = D.FY0 - 1.2
+		x = px + ((rng.next() - 0.5) if j.alterna > 0.0 else 0.0); yy = D.FY0 - 1.2
 	else:
 		x = px + (rng.next() - 0.5) * 2; yy = 9 + rng.next() * 3
 	if _ia_joga(lado, b, x, yy):

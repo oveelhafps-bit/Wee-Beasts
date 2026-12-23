@@ -1,0 +1,96 @@
+## Os rivais do computador: a abertura muda com a semente, a Mossa ataca de verdade e o Fagul não gasta o Enraizar em fera solta.
+## Godot --headless --path godot -s res://testes/rival.gd -- teste
+extends SceneTree
+const D := preload("res://regras/dados.gd")
+const Rng := preload("res://regras/rng.gd")
+const Partida := preload("res://regras/partida.gd")
+var certos := 0; var errados := 0
+func confere(nome: String, ok: bool, extra = "") -> void:
+	if ok: certos += 1
+	else: errados += 1; print("ERRO: ", nome, " ", extra)
+## Partida contra o rival, com o computador no Normal jogando do seu lado (baralho padrão, cartas no nível 1).
+func nova(ri: int, semente: int):
+	var rv: Dictionary = D.RIVAIS[ri]
+	return Partida.new({"demo": true, "quieto": true, "semente": semente, "rival": rv,
+		"baralhos": [D.BARALHO_PADRAO.duplicate(), rv.baralho.duplicate()]})
+## A primeira carta do rival: {k, t, x}, ou vazio se ele não jogou em 20 segundos.
+func abertura(p) -> Dictionary:
+	for i in 600:
+		var antes: int = p.stats.cartas[1]
+		p.passo(D.PASSO)
+		if p.stats.cartas[1] > antes:
+			for f in p.feit:
+				if f.lado == 1: return {"k": f.chave, "t": p.t, "x": f.x}
+			for j in range(p.unid.size() - 1, -1, -1):
+				if p.unid[j].lado == 1: return {"k": p.unid[j].chave, "t": p.t, "x": p.unid[j].x}
+	return {}
+func _init() -> void:
+	var r = Rng.new(20261222)                          # sementes fixas: o teste repete igual toda vez
+	var sementes := []
+	for i in 40: sementes.append(int(floor(r.next() * 4294967296.0)))
+	# 1) a abertura muda de uma partida para outra: o instante em todos, o lado em quem abre por um flanco
+	for ri in D.RIVAIS.size():
+		var rv: Dictionary = D.RIVAIS[ri]
+		var instantes := {}; var lados := [0, 0]; var cartas := {}; var mudas := 0
+		for i in 24:
+			var a := abertura(nova(ri, sementes[i]))
+			if a.is_empty(): mudas += 1; continue
+			instantes[roundi(a.t * 30.0)] = true
+			lados[0 if a.x < D.W / 2 else 1] += 1
+			cartas[a.k] = cartas.get(a.k, 0) + 1
+		print("%s abre: %d instantes diferentes em 24, esquerda %d, direita %d, %s" % [rv.id, instantes.size(), lados[0], lados[1], cartas])
+		confere("%s sempre abre" % rv.id, mudas == 0, mudas)
+		confere("%s não abre sempre no mesmo instante" % rv.id, instantes.size() >= 5, instantes.size())
+		confere("%s não abre sempre do mesmo lado" % rv.id, lados[0] >= 4 and lados[1] >= 4, lados)
+		# o estilo continua: cada um abre com as cartas dele
+		if rv.id == "mossa": confere("Mossa abre com o Espinheiro", cartas.get("espinheiro", 0) == 24, cartas)
+		if rv.id == "cascalho": confere("Cascalho abre com o Pedregão", cartas.get("pedregao", 0) == 24, cartas)
+		if rv.id == "fagul":
+			var baratas := 0
+			for k in cartas:
+				if D.carta(k).custo <= 4: baratas += cartas[k]
+			confere("Fagul abre com fera barata", baratas == 24, cartas)
+	# a mesma semente repete a mesma abertura
+	var a1 := abertura(nova(1, 777)); var a2 := abertura(nova(1, 777))
+	confere("mesma semente, mesma abertura", not a1.is_empty() and a1.k == a2.k and a1.t == a2.t and a1.x == a2.x, [a1, a2])
+	# a partida sem rival não gasta o sorteio da abertura: o computador neutro continua igual
+	var pn = Partida.new({"demo": true, "quieto": true, "semente": 777})
+	confere("sem rival, a primeira carta do computador sai na hora de sempre", absf(pn.ias[1].t - D.JEITO.espera) < 0.001 and pn.ias[1].flanco == 1, [pn.ias[1].t, pn.ias[1].flanco])
+	# 2) a Mossa é fácil, mas tira vida dos seus totens na maioria das partidas
+	var com_dano := 0; var venceu := 0
+	for i in 40:
+		var p = nova(0, sementes[i])
+		var guarda := 0
+		while p.fim == null and guarda < 12000:
+			p.passo(D.PASSO); guarda += 1
+		if p.stats.dano_estr[1] >= 1.0: com_dano += 1
+		if p.fim != null and p.fim.vencedor == 0: venceu += 1
+	print("Mossa: tirou vida de totem em %d de 40 partidas; o jogador venceu %d" % [com_dano, venceu])
+	confere("Mossa causa dano a totem em pelo menos 60% das partidas", com_dano >= 24, com_dano)
+	confere("Mossa continua fácil: o jogador vence pelo menos 3 em cada 4", venceu >= 30, venceu)
+	# 3) o Enraizar do Fagul pega 2 ou mais feras, ou uma fera que fica ao alcance de um totem ou de uma fera dele
+	var c := D.carta("enraizar")
+	var usos := 0; var bons := 0; var soltas := 0
+	for i in 16:
+		var p = nova(1, sementes[i])
+		var guarda := 0
+		while p.fim == null and guarda < 12000:
+			for f in p.feit:
+				if f.lado != 1 or f.chave != "enraizar" or f.t - D.PASSO > 0 or f.has("visto"):
+					continue
+				f.visto = true                         # cai neste passo: conta quem ele prende
+				var presas := 0; var alcance := false
+				for e in p.unid:
+					if e.lado != 0 or not e.vivo or e.voa or e.predio or Partida.dist(e.x, e.y, f.x, f.y) > c.raio + e.r * 0.5:
+						continue
+					presas += 1
+					if p._ia_ao_alcance(1, p.unid.filter(func(m): return m.lado == 1 and m.vivo), e): alcance = true
+				usos += 1
+				if presas >= 2 or (presas == 1 and alcance): bons += 1
+				elif presas <= 1: soltas += 1
+			p.passo(D.PASSO); guarda += 1
+	print("Fagul: %d Enraizar em 16 partidas, %d bons (2 ou mais feras, ou uma ao alcance dele), %d em fera solta ou em ninguém" % [usos, bons, soltas])
+	confere("Fagul usa o Enraizar", usos >= 16, usos)
+	confere("o Enraizar do Fagul vale a pena na maioria das vezes", bons * 2 > usos, [bons, usos])
+	print("rival: %d certos, %d errados" % [certos, errados])
+	quit(1 if errados > 0 else 0)
