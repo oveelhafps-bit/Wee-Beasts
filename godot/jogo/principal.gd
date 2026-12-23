@@ -4075,24 +4075,26 @@ func degrade(r: Rect2, de: Color, ate: Color) -> void:
 ## Fundo das telas de menu: degradê, raios de luz que giram devagar no alto, manchas de cor passeando, os cinco elementos subindo
 ## bem apagados e vaga-lumes. Nada guardado: tudo sai da hora (tv), como os estouros.
 const ELS_FUNDO := ["fogo", "agua", "planta", "eletrico", "pedra"]
-func fundo_vivo(vs: Vector2, tom: Color) -> void:
-	degrade(Rect2(Vector2.ZERO, vs), tom.darkened(0.6), Color("#2a1458"))
-	# treliça de losangos andando na diagonal, como papel de presente
-	var passo_t := 64.0
-	var anda := fmod(tv * 14.0, passo_t)
-	for i in range(-1, int((vs.x + vs.y) / passo_t) + 2):
-		var o := i * passo_t + anda
-		draw_line(Vector2(o, 0), Vector2(o - vs.y, vs.y), Color(1, 1, 1, 0.045), 2.0)
-		draw_line(Vector2(o - vs.y, 0), Vector2(o, vs.y), Color(1, 1, 1, 0.045), 2.0)
+func fundo_vivo(vs: Vector2, tom: Color, cena := "") -> void:
+	if cena != "":      # cenário pintado, enchendo a tela, com a câmera passeando devagar (aproxima, afasta e desliza)
+		var img := _t("menus/" + cena)
+		var ts := img.get_size()
+		var cabe := maxf(vs.x / ts.x, vs.y / ts.y) * (1.07 + 0.05 * sin(tv * 0.11))
+		var sobra := ts * cabe - vs
+		var canto := -sobra * Vector2(0.5 + 0.45 * sin(tv * 0.07), 0.5 + 0.45 * cos(tv * 0.05))
+		draw_texture_rect(img, Rect2(canto, ts * cabe), false)
+		degrade(Rect2(Vector2.ZERO, vs), Color(0.03, 0.02, 0.08, 0.38), Color(0.03, 0.02, 0.08, 0.12))
+	else:
+		degrade(Rect2(Vector2.ZERO, vs), tom.darkened(0.6), Color("#2a1458"))
 	for i in 10:      # bolhas de luz grandes subindo devagar
 		var pb := fmod(tv * (0.012 + (i % 4) * 0.004) + i * 0.213, 1.0)
 		var rb := 26.0 + (i % 4) * 16.0
 		disco(Vector2(vs.x * fmod(0.07 + i * 0.277, 1.0) + sin(tv * 0.4 + i * 2.3) * 30.0, vs.y * (1.1 - 1.2 * pb)), rb, rb, Color(tom.lightened(0.4), 0.07 * sin(pb * PI)))
 	var alto := Vector2(vs.x * 0.5, -vs.y * 0.05)
-	raios_menu(alto, vs.y * 1.3, Color(tom.lightened(0.2), 0.2), tv * 0.03)
+	raios_menu(alto, vs.y * 1.3, Color(tom.lightened(0.2), 0.12 if cena != "" else 0.2), tv * 0.03)
 	raios_menu(alto, vs.y * 1.05, Color(Color("#ffd98a"), 0.11), -tv * 0.021 + 0.4)
 	var manchas := [tom, Color("#8a55e6"), Color("#e0a63c")]
-	for i in 3:
+	for i in (0 if cena != "" else 3):
 		brilho_menu(Vector2(vs.x * (0.5 + 0.44 * sin(tv * 0.07 * (i + 1) + i * 2.1)), vs.y * (0.2 + 0.3 * i + 0.06 * cos(tv * 0.09 + i))), vs.x * 0.62, Color(manchas[i], 0.2 if i == 0 else 0.14))
 	for i in 9:
 		var vel := 9.0 + (i * 7 % 5) * 3.0
@@ -5027,7 +5029,7 @@ func icone_aba(qual: String, c: Vector2, cor: Color, s: float) -> void:
 
 ## Ligas: o caminho de Bronze a Lenda, com o que cada uma libera.
 func desenha_ligas(vs: Vector2) -> void:
-	fundo_vivo(vs, Color(perfil.LIGAS[perfil.liga_de(perfil.trofeus)][2]))
+	fundo_vivo(vs, Color(perfil.LIGAS[perfil.liga_de(perfil.trofeus)][2]), "ligas")
 	desenha_topo(vs)
 	faixa_titulo("Caminho das ligas", Vector2(vs.x / 2, BARRA + 29), 34, Color(perfil.LIGAS[perfil.liga_de(perfil.trofeus)][2]).darkened(0.35))
 	escreve("Vitória +30 troféus · empate +5 · derrota -20", Vector2(vs.x / 2, BARRA + 80), 19, Color(0.89, 0.94, 0.9, 0.85), false)
@@ -5046,7 +5048,7 @@ func desenha_ligas(vs: Vector2) -> void:
 		var cor_l := Color(liga[2]) if i <= li else Color(0.62, 0.66, 0.65)
 		var meio := r.position.y + r.size.y / 2 - (10.0 if atual and i + 1 < n else 0.0)
 		centros[i] = Vector2(r.position.x + 52, meio)
-		caixa(r, Color(Color(liga[2]).darkened(0.52), 0.94) if atual else Color(Color(liga[2]).darkened(0.74 if i > li else 0.66), 0.86), Color(liga[2]) if atual else Color(Color(liga[2]), 0.5), 3 if atual else 2, 16)
+		caixa(r, Color(Color(liga[2]).darkened(0.52), 0.8) if atual else Color(Color(liga[2]).darkened(0.74 if i > li else 0.66), 0.62), Color(liga[2]) if atual else Color(Color(liga[2]), 0.5), 3 if atual else 2, 16)
 		verniz(r, 16.0, Color(liga[2]) if i <= li else Color(0.6, 0.64, 0.63))
 		if atual:      # a sua liga: a borda respira, uma luz atravessa a faixa e o escudo flutua na frente de raios que giram
 			contorno(r.grow(3), Color(Color(liga[2]), 0.25 + 0.3 * (0.5 + 0.5 * sin(tv * 2.6))), 3, 18)
@@ -5162,7 +5164,7 @@ const REGRAS := [
 	["fim", "Aproveite o último minuto", "A essência enche em dobro e nasce uma ponte no meio. Se empatar, o próximo totem a cair decide."],
 ]
 func desenha_regras(vs: Vector2) -> void:
-	fundo_vivo(vs, Color("#4ab8e8"))
+	fundo_vivo(vs, Color("#4ab8e8"), "guia")
 	desenha_topo(vs)
 	faixa_titulo("Como jogar", Vector2(vs.x / 2, BARRA + 30), 34, Color("#2f7fc4"))
 	var no_pc := not (toque or celular())
@@ -5186,7 +5188,7 @@ func desenha_regras(vs: Vector2) -> void:
 		var r := Rect2(12, y + 36.0 * (1.0 - chega), vs.x - 24, h)
 		y += h + 7
 		var cor_r: Color = D.COR[ELS_FUNDO[(i + 1) % 5]]
-		caixa_lisa(r, Color(cor_r.darkened(0.74), 0.9), 14)
+		caixa_lisa(r, Color(cor_r.darkened(0.78), 0.72), 14)
 		contorno(r, Color(cor_r, 0.55), 2, 14)
 		verniz(r, 14.0, cor_r.lightened(0.3))
 		lustro(r.grow(-3), fmod(tv - i * 0.35, 7.0) / 0.9, 0.09, 90.0)
@@ -5356,7 +5358,7 @@ func roda_elementos(cx: Vector2, raio: float, no: float) -> void:
 var chegou_carta := {}           # carta -> hora em que ela apareceu na grade, ou entrou e saiu do baralho (ela salta)
 ## Montar o baralho e melhorar cartas: grade com todas as cartas, as do baralho marcadas.
 func desenha_baralho(vs: Vector2) -> void:
-	fundo_vivo(vs, Color("#e0a63c") if modo_melhora else Color("#3ad6a0"))
+	fundo_vivo(vs, Color("#e0a63c") if modo_melhora else Color("#3ad6a0"), "melhora" if modo_melhora else "baralho")
 	var y0 := rec_c
 	faixa_titulo("Melhorar cartas" if modo_melhora else "Seu baralho", Vector2(vs.x / 2 - 40, y0 + 27), 30, Color("#b9801f") if modo_melhora else Color("#2f8a5a"))
 	# as moedas no mesmo canto da barra do lobby; sem dinheiro para a melhoria, a pílula treme com a borda vermelha
