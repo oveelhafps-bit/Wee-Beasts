@@ -34,7 +34,7 @@ func _initialize() -> void:
 				if b.r.position.y > 1100: nomes.append(b.r.position.x)
 			print("abas embaixo: ", nomes.size())
 			j.vai_aba("ligas")],
-		[0.5, func(): foto("l_ligas"); j.vai_aba("guia")],
+		[1.9, func(): foto("l_ligas"); j.vai_aba("guia")],
 		[0.5, func(): foto("l_guia"); j.vai_aba("menu")],
 		[0.1, func(): print("voltou para: ", j.tela)],
 	]

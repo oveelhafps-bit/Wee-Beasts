@@ -5027,104 +5027,144 @@ func icone_aba(qual: String, c: Vector2, cor: Color, s: float) -> void:
 	icone("liga%d" % perfil.liga_de(perfil.trofeus) if qual == "ligas" else qual, c, 54.0 * s, cor)
 
 
-## Ligas: o caminho de Bronze a Lenda, com o que cada uma libera.
+## Ligas: um mapa de subida. A escadaria do cenário leva do Bronze, embaixo, à Lenda, no templo; cada liga é um escudo pousado num
+## degrau, com uma plaquinha de um lado e as cartas que ela libera do outro, e o seu marcador sobe a trilha conforme os troféus.
 func desenha_ligas(vs: Vector2) -> void:
-	fundo_vivo(vs, Color(perfil.LIGAS[perfil.liga_de(perfil.trofeus)][2]), "ligas")
-	desenha_topo(vs)
-	faixa_titulo("Caminho das ligas", Vector2(vs.x / 2, BARRA + 29), 34, Color(perfil.LIGAS[perfil.liga_de(perfil.trofeus)][2]).darkened(0.35))
-	escreve("Vitória +30 troféus · empate +5 · derrota -20", Vector2(vs.x / 2, BARRA + 80), 19, Color(0.89, 0.94, 0.9, 0.85), false)
 	var li: int = perfil.liga_de(perfil.trofeus)
 	var n: int = perfil.LIGAS.size()
-	var alto := (vs.y - ABAS - BARRA - 96 - 2) / n
-	var centros := []             # centro do escudo de cada liga (Bronze = 0), para desenhar o caminho
+	fundo_vivo(vs, Color(perfil.LIGAS[li][2]), "ligas")
+	desenha_topo(vs)
+	faixa_titulo("Caminho das ligas", Vector2(vs.x / 2, BARRA + 29), 34, Color(perfil.LIGAS[li][2]).darkened(0.35))
+	escreve("Vitória +30 troféus · empate +5 · derrota -20", Vector2(vs.x / 2, BARRA + 80), 19, Color(0.95, 0.97, 0.95), true)
+	var abriu := tv - troca_t if aba_tela == tela else 0.0
+	var topo_m := BARRA + 104.0
+	var alto_m := (vs.y - ABAS - topo_m - 8) / n
+	var centros := []
 	centros.resize(n)
-	var abriu := tv - troca_t if aba_tela == tela else 0.0      # há quanto tempo a tela abriu: as ligas sobem uma a uma, do Bronze à Lenda
-	for j in n:
-		var i := n - 1 - j                       # Lenda em cima, Bronze embaixo
+	for i in n:      # em zigue-zague, subindo
+		centros[i] = Vector2(vs.x / 2 + (-1.0 if i % 2 == 0 else 1.0) * vs.x * 0.055, topo_m + (n - 1 - i + 0.5) * alto_m)
+	# quanto do trecho até a próxima liga você já andou
+	var andou := 0.0
+	if li + 1 < n: andou = clampf(float(perfil.trofeus - perfil.LIGAS[li][0]) / (perfil.LIGAS[li + 1][0] - perfil.LIGAS[li][0]), 0, 1)
+	var chega := 1.0 - pow(1.0 - clampf((abriu - 0.3) / 0.9, 0, 1), 3)      # o marcador sobe do escudo até o lugar dele quando a tela abre
+	# ---- a trilha: curva suave de escudo a escudo; dourada onde você já passou, pontilhada no que falta
+	var trilha := PackedVector2Array()
+	var por_trecho := 14
+	for i in n - 1:
+		for q in por_trecho:
+			var f := float(q) / por_trecho
+			var s := smoothstep(0.0, 1.0, f)
+			trilha.append(Vector2(lerpf(centros[i].x, centros[i + 1].x, s), lerpf(centros[i].y, centros[i + 1].y, f)))
+	trilha.append(centros[n - 1])
+	var feito := (li + andou * chega) * por_trecho      # até que ponto da trilha (em pedaços) vai o dourado
+	draw_polyline(trilha, Color(0.05, 0.03, 0.1, 0.55), 15.0, true)
+	for q in trilha.size() - 1:
+		if q + 1 <= feito: draw_line(trilha[q], trilha[q + 1], Color("#ffd54f"), 7.0, true)
+		elif q % 2 == 0: draw_line(trilha[q], trilha[q].lerp(trilha[q + 1], 0.7), Color(1, 1, 1, 0.5), 5.0, true)
+	for q in 3:      # luzes correndo pelo trecho feito
+		if feito < 1.0: break
+		var s := fmod(tv * 5.0 + q * feito / 3.0, feito)
+		var pl: Vector2 = trilha[int(s)].lerp(trilha[mini(int(s) + 1, trilha.size() - 1)], s - int(s))
+		brilho_menu(pl, 16, Color(1, 0.95, 0.7, 0.9))
+		bola(pl, 3.5, Color.WHITE)
+	# ---- cada liga
+	var lado_w := vs.x / 2 - 62.0      # largura de cada lado do escudo
+	for i in n:
 		var liga: Array = perfil.LIGAS[i]
-		var r := Rect2(16, BARRA + 96 + j * alto + 46.0 * pow(1.0 - clampf((abriu - i * 0.045) / 0.3, 0, 1), 3), vs.x - 32, alto - 10)
+		var c: Vector2 = centros[i]
 		var atual: bool = i == li
 		var feita: bool = i < li
-		var cor_l := Color(liga[2]) if i <= li else Color(0.62, 0.66, 0.65)
-		var meio := r.position.y + r.size.y / 2 - (10.0 if atual and i + 1 < n else 0.0)
-		centros[i] = Vector2(r.position.x + 52, meio)
-		caixa(r, Color(Color(liga[2]).darkened(0.52), 0.8) if atual else Color(Color(liga[2]).darkened(0.74 if i > li else 0.66), 0.62), Color(liga[2]) if atual else Color(Color(liga[2]), 0.5), 3 if atual else 2, 16)
-		verniz(r, 16.0, Color(liga[2]) if i <= li else Color(0.6, 0.64, 0.63))
-		if atual:      # a sua liga: a borda respira, uma luz atravessa a faixa e o escudo flutua na frente de raios que giram
-			contorno(r.grow(3), Color(Color(liga[2]), 0.25 + 0.3 * (0.5 + 0.5 * sin(tv * 2.6))), 3, 18)
-			lustro(r.grow(-4), fmod(tv, 4.5) / 1.1, 0.1, 110.0)
-			raios_menu(centros[i], 78, Color(Color(liga[2]).lightened(0.3), 0.3), tv * 0.35)
-			brilho_menu(centros[i], 82, Color(Color(liga[2]), 0.38 + 0.16 * sin(tv * 2.6)))
-		if i != li: brilho_menu(centros[i], 54, Color(Color(liga[2]), 0.22 + 0.1 * sin(tv * 1.7 + i)))
-		escudo(centros[i] + Vector2(0, sin(tv * 2.1 + i * 1.3) * (3.0 if atual else 1.8)), 29, Color(liga[2]) if i <= li else Color(0.3, 0.32, 0.32), liga[1].left(1))
-		# as feras que a liga libera, como cartas de verdade (no Bronze, duas das que já vêm no começo)
-		var novas: Array = D.todas().filter(func(k): return int(D.carta(k).liga) == i) if i > 0 else ["fagulhas", "pedregao"]
-		var ch := minf(r.size.y - 44, 210.0)      # embaixo de cada carta vai o tipo dela, por extenso
-		var cw := ch / 1.42
-		for q in novas.size():
-			var k: String = novas[q]
-			var cr := Rect2(r.end.x - 12 - cw - q * (cw + 8), r.position.y + (r.size.y - ch) / 2 - 12, cw, ch)
-			carta_pronta("liga " + k, k, cr, i <= li, false, true, perfil.nivel(k) if perfil.liberada(k) else perfil.nivel_de_chegada(k))      # a trancada mostra o nível com que chega
-			if i > li:
-				draw_colored_polygon(oct(cr, cr.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.45))
-				var cad := cr.get_center() + Vector2(0, -8)
-				icone("cadeado", cad + Vector2(0, 1), 37.4)
-			var tp := tipo_carta(D.carta(k))      # dentro da carta ele saía pequeno demais para ler, e é o que diz o que a liga libera
-			var tt := 17
-			while tt > 15 and fonte.get_string_size(tp, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tt * 1.12)).x > cw + 6: tt -= 1
-			escreve(tp, Vector2(cr.get_center().x, cr.end.y + 13), tt, Color("#e9d9a6", 1.0 if i <= li else 0.75), false)
-		# o nome e, embaixo, uma informação por linha: os troféus, quanto falta e as moedas que ela paga
-		var x := r.position.x + 100
-		var linhas := []              # [desenho, texto, cor]
-		var claro := Color(0.89, 0.94, 0.9, 0.95)
+		var cor := Color(liga[2])
+		var entra := clampf((abriu - i * 0.09) / 0.35, 0, 1)
+		var pula := 1.0 + 0.35 * exp(-6.0 * maxf(0.0, abriu - i * 0.09)) * cos(13.0 * maxf(0.0, abriu - i * 0.09)) if entra >= 1.0 else entra
+		var placa_esq := i % 2 == 1      # a placa fica do lado para onde o escudo não pendeu
+		# o pedestal de pedra e a luz no chão
+		disco(c + Vector2(0, 34), 50 * pula, 15 * pula, Color(0.05, 0.03, 0.1, 0.55))
+		disco(c + Vector2(0, 31), 44 * pula, 12 * pula, Color(cor.darkened(0.35), 0.9 if i <= li else 0.5))
+		disco(c + Vector2(0, 29), 36 * pula, 8 * pula, Color(cor.lightened(0.25), 0.5 if i <= li else 0.2))
+		if atual:
+			raios_menu(c, 96, Color(cor.lightened(0.35), 0.4), tv * 0.35)
+			brilho_menu(c, 92, Color(cor, 0.45 + 0.18 * sin(tv * 2.6)))
+			for q in 6:      # faíscas subindo do pedestal
+				var pf := fmod(tv * 0.5 + q * 0.167, 1.0)
+				brilho_menu(c + Vector2(sin(q * 2.4 + tv) * 40.0, 30 - pf * 90.0), 7.0 * sin(pf * PI), Color(1, 0.95, 0.7, 0.9 * sin(pf * PI)))
+		elif i <= li: brilho_menu(c, 62, Color(cor, 0.3 + 0.1 * sin(tv * 1.7 + i)))
+		escudo(c + Vector2(0, sin(tv * 2.1 + i * 1.3) * (3.0 if atual else 1.6)), (38.0 if atual else 31.0) * pula, cor if i <= li else Color(0.34, 0.36, 0.4), liga[1].left(1))
+		if i > li: icone("cadeado", c + Vector2(22, 20), 30.0)
+		elif feita:
+			bola(c + Vector2(24, 22), 12, Color("#08090c")); bola(c + Vector2(24, 22), 10, Color("#2fae5e"))
+			escreve("✓", c + Vector2(24, 21), 17, Color.WHITE, false)
+		if entra < 1.0: continue
+		var a_placa := clampf((abriu - i * 0.09 - 0.3) / 0.25, 0, 1)
+		# ---- a plaquinha: nome e, embaixo, uma informação por linha
+		var linhas := []
+		var claro := Color(0.93, 0.96, 0.93)
 		if atual:
 			linhas.append(["taca", "%s troféus" % Perfil.milhar(perfil.trofeus), Color.WHITE])
 			linhas.append(["", "faltam %s para %s" % [Perfil.milhar(perfil.LIGAS[i + 1][0] - perfil.trofeus), perfil.LIGAS[i + 1][1]] if i + 1 < n else "a liga mais alta", claro])
-		elif feita: linhas.append(["", "✓ conquistada", Color("#9dffb0")])
+		elif feita: linhas.append(["", "conquistada", Color("#9dffb0")])
 		else:
 			linhas.append(["taca", "%s troféus" % Perfil.milhar(liga[0]), claro])
-			linhas.append(["", "faltam %s" % Perfil.milhar(liga[0] - perfil.trofeus), claro])
 			linhas.append(["moeda", "+%d ao chegar" % liga[3], Color("#ffd54f")])
-		if i == 0: linhas.append(["", "%d cartas para começar" % D.todas().filter(func(k): return int(D.carta(k).liga) == 0).size(), Color(claro, 0.75)])
-		var y := meio - (34 + linhas.size() * 29) / 2.0
-		linha_txt(fonte, Vector2(x, y + 25), "Liga " + liga[1], 29, cor_l)
-		y += 36
-		for l: Array in linhas:
-			if l[0] == "taca": taca(Vector2(x + 10, y + 14), 0.85, l[2])
-			elif l[0] == "moeda": moeda_menu(Vector2(x + 10, y + 14), 9.0)
-			linha_txt(fonte, Vector2(x + (27 if l[0] != "" else 0), y + 22), l[1], 22, l[2])
-			y += 29
-		if atual and i + 1 < n:
-			var ate: int = perfil.LIGAS[i + 1][0]
-			var enche := 1.0 - pow(1.0 - clampf((abriu - 0.25) / 0.7, 0, 1), 3)
-			var q := clampf(float(perfil.trofeus - liga[0]) / (ate - liga[0]), 0, 1) * enche
-			var br := Rect2(x, r.end.y - 24, r.size.x - 116 - novas.size() * (cw + 8) - 12, 11)
-			caixa_lisa(br, Color(1, 1, 1, 0.16), 5)
-			if q > 0.0:
-				caixa_lisa(Rect2(br.position, Vector2(maxf(11.0, br.size.x * q), 11)), Color(liga[2]), 5)
-				if enche < 1.0: brilho_menu(Vector2(br.position.x + br.size.x * q, br.get_center().y), 20, Color(1, 1, 1, 0.8 * (1.0 - enche * enche)))
-	# o caminho: uma linha de escudo a escudo, cheia onde você já passou e tracejada no que falta
-	for i in n - 1:
-		var de: Vector2 = centros[i] + Vector2(0, -39)        # topo do escudo de baixo
-		var ate: Vector2 = centros[i + 1] + Vector2(0, 42)    # ponta do escudo de cima
-		var cor := Color(perfil.LIGAS[i][2])
-		if i + 1 <= li:
-			draw_line(de, ate, cor, 4)
-		else:
-			var meio := de
-			if i == li:      # o trecho da liga atual enche conforme os troféus
-				var q := clampf(float(perfil.trofeus - perfil.LIGAS[i][0]) / (perfil.LIGAS[i + 1][0] - perfil.LIGAS[i][0]), 0, 1)
-				meio = de.lerp(ate, q)
-				draw_line(de, meio, cor, 4)
-			draw_dashed_line(meio, ate, Color(1, 1, 1, 0.2), 4, 8)
-	# uma luz sobe o caminho que você já fez, de liga em liga
-	if li > 0 and abriu > 0.5:
-		var s := fmod(tv * 0.8, li + 0.6)
-		if s < li:
-			var i0 := int(s)
-			var pl: Vector2 = (centros[i0] + Vector2(0, -39)).lerp(centros[i0 + 1] + Vector2(0, 42), smoothstep(0.0, 1.0, s - i0))
-			brilho_menu(pl, 20, Color(Color(perfil.LIGAS[i0][2]).lightened(0.4), 0.9))
-			bola(pl, 4.0, Color.WHITE)
+		var ph := 44.0 + linhas.size() * 26.0 + (24.0 if atual and i + 1 < n else 0.0)
+		var pr := Rect2(12.0 if placa_esq else vs.x - 12 - lado_w, c.y - ph / 2 + (1.0 - a_placa) * 14.0, lado_w, ph)
+		caixa(pr, Color(cor.darkened(0.7 if i <= li else 0.8), 0.86 * a_placa), Color(cor if i <= li else cor.darkened(0.3), a_placa), 3 if atual else 2, 14)
+		if a_placa >= 1.0:
+			verniz(pr, 14.0, cor.lightened(0.3), false)
+			if atual:
+				contorno(pr.grow(3), Color(cor, 0.25 + 0.3 * (0.5 + 0.5 * sin(tv * 2.6))), 3, 16)
+				lustro(pr.grow(-4), fmod(tv, 4.0) / 0.9, 0.14, 70.0)
+			# a ponta que liga a placa ao escudo
+			var px := pr.end.x if placa_esq else pr.position.x
+			var sx := 1.0 if placa_esq else -1.0
+			draw_colored_polygon(PackedVector2Array([Vector2(px - sx * 2, c.y - 9), Vector2(px + sx * 12, c.y), Vector2(px - sx * 2, c.y + 9)]), cor if i <= li else cor.darkened(0.3))
+			var tx := pr.position.x + 14
+			var ty := pr.position.y + 30
+			linha_txt(fonte, Vector2(tx, ty), "Liga " + liga[1], 26, cor.lightened(0.25) if i <= li else Color(0.8, 0.83, 0.86), pr.size.x - 26)
+			ty += 6
+			for l: Array in linhas:
+				ty += 26
+				if l[0] == "taca": taca(Vector2(tx + 10, ty - 8), 0.8, l[2])
+				elif l[0] == "moeda": moeda_menu(Vector2(tx + 10, ty - 8), 8.5)
+				linha_txt(fonte, Vector2(tx + (26 if l[0] != "" else 0), ty), l[1], 20, l[2], pr.size.x - 26 - (26 if l[0] != "" else 0))
+			if atual and i + 1 < n:
+				var br := Rect2(tx, pr.end.y - 19, pr.size.x - 28, 10)
+				caixa_lisa(br, Color(1, 1, 1, 0.18), 5)
+				if andou * chega > 0.0:
+					caixa_lisa(Rect2(br.position, Vector2(maxf(10.0, br.size.x * andou * chega), 10)), cor.lightened(0.2), 5)
+					brilho_menu(Vector2(br.position.x + br.size.x * andou * chega, br.get_center().y), 14, Color(1, 1, 1, 0.5 + 0.3 * sin(tv * 4.0)))
+		# ---- do outro lado, as feras que a liga libera, como cartas de verdade (no Bronze, duas das que já vêm no começo)
+		var novas: Array = D.todas().filter(func(k): return int(D.carta(k).liga) == i) if i > 0 else ["fagulhas", "pedregao"]
+		var ch := minf(alto_m - 34.0, 128.0)
+		var cw := ch / 1.42
+		var total := novas.size() * cw + (novas.size() - 1) * 8.0
+		var x0 := (vs.x - 12 - lado_w + (lado_w - total) / 2) if placa_esq else (12 + (lado_w - total) / 2)
+		for q in novas.size():
+			var k: String = novas[q]
+			var sobe := 1.0 - pow(1.0 - clampf((abriu - i * 0.09 - 0.35 - q * 0.08) / 0.3, 0, 1), 3)
+			if sobe <= 0.0: continue
+			var cr := Rect2(x0 + q * (cw + 8), c.y - ch / 2 - 10 + (1.0 - sobe) * 24.0 + sin(tv * 1.6 + i + q * 1.7) * (2.5 if i <= li else 0.0), cw, ch)
+			if i <= li: brilho_menu(cr.get_center(), ch * 0.7, Color(cor, 0.22 + 0.08 * sin(tv * 2.2 + q)))
+			carta_pronta("liga " + k, k, cr, i <= li, false, true, perfil.nivel(k) if perfil.liberada(k) else perfil.nivel_de_chegada(k))
+			if i > li:
+				draw_colored_polygon(oct(cr, cr.size.x * 0.07), Color(0.03, 0.04, 0.09, 0.45))
+				icone("cadeado", cr.get_center() + Vector2(0, -7), 34.0)
+			elif atual: lustro(cr.grow(-cw * 0.08), fmod(tv - q * 0.3, 3.6) / 0.6, 0.24, cw * 0.4)
+			var tp := tipo_carta(D.carta(k))
+			var tt := 16
+			while tt > 14 and fonte.get_string_size(tp, HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(tt * 1.12)).x > cw + 10: tt -= 1
+			escreve(tp, Vector2(cr.get_center().x, cr.end.y + 12), tt, Color("#fff0c0", 1.0 if i <= li else 0.8), true)
+	# ---- o seu marcador, na trilha: uma seta dourada que quica, com "Você"
+	if abriu > 0.3:
+		var s := minf(feito, trilha.size() - 1.001)
+		var pm: Vector2 = trilha[int(s)].lerp(trilha[int(s) + 1], s - int(s)) if li + 1 < n else centros[n - 1]
+		if li + 1 < n and andou > 0.12 and andou < 0.88:      # perto de um escudo, o marcador é o próprio escudo aceso
+			var quica := absf(sin(tv * 3.2)) * 7.0
+			brilho_menu(pm, 30, Color(1, 0.9, 0.5, 0.7))
+			var pt := pm + Vector2(0, -14 - quica)
+			draw_colored_polygon(PackedVector2Array([pt + Vector2(-11, -16), pt + Vector2(11, -16), pt + Vector2(0, 4)]), Color("#08090c"))
+			draw_colored_polygon(PackedVector2Array([pt + Vector2(-8, -14), pt + Vector2(8, -14), pt + Vector2(0, 0)]), Color("#ffd54f"))
+			escreve("Você", pt + Vector2(0, -30), 18, Color("#fff6d8"), true)
 	desenha_abas(vs)
 
 ## Ícone do elemento, os mesmos desenhos do protótipo (caminhos de 24×24).
