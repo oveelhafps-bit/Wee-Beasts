@@ -304,7 +304,7 @@ func causa_dano(e: Dictionary, dano: float, el: String, lado_atk: int, o: Dictio
 		e.treme = 0.18
 	e.hp -= d
 	e.flash = 0.12
-	_ev("dano", {"alvo": e, "valor": d, "forte": forte, "el": el, "lado_atk": lado_atk, "ox": o.get("ox"), "oy": o.get("oy")})
+	_ev("dano", {"alvo": e, "valor": d, "forte": forte, "el": el, "lado_atk": lado_atk, "ox": o.get("ox"), "oy": o.get("oy"), "casco": o.get("proj", false) and e.casco > 0})
 	if e.hp <= 0:
 		mata(e, lado_atk)
 
