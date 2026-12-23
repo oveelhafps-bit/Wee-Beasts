@@ -5315,14 +5315,16 @@ func etiqueta_preco(c: Vector2, custo: int) -> void:
 		caixa_lisa(Rect2(c - Vector2(38, 13), Vector2(76, 26)), Color("#241c08"), 13)
 		escreve("máximo", c + Vector2(0, -1), 16, Color("#ffe08a"), false)
 		return
-	var cor := Color("#9dffb0") if perfil.moedas >= custo else Color("#ff8a80")
+	var paga: bool = perfil.moedas >= custo
+	var cor := Color("#5fe08a") if paga else Color("#ff8a80")
 	var txt := Perfil.milhar(custo)
 	var tw := fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x
 	var m := (tw + 44) / 2
-	caixa_lisa(Rect2(c - Vector2(m, 17), Vector2(m * 2, 34)), cor.darkened(0.35), 17)
-	caixa_lisa(Rect2(c - Vector2(m - 2, 15), Vector2(m * 2 - 4, 30)), Color(0.05, 0.06, 0.08), 15)
+	caixa_lisa(Rect2(c - Vector2(m, 17), Vector2(m * 2, 34)), cor if paga else cor.darkened(0.35), 17)
+	# dá para pagar: a pílula inteira fica verde (só a letra verde-clara parecia branca); não dá: fundo escuro e letra vermelha
+	caixa_lisa(Rect2(c - Vector2(m - 2, 15), Vector2(m * 2 - 4, 30)), Color("#14512f") if paga else Color(0.05, 0.06, 0.08), 15)
 	moeda_menu(c + Vector2(-m + 17, 0), 9.0)
-	linha_txt(fonte, c + Vector2(-m + 31, 7), txt, 21, cor)
+	linha_txt(fonte, c + Vector2(-m + 31, 7), txt, 21, Color("#eafff0") if paga else cor)
 
 # ---------- subida de nível ----------
 ## A carta sai do lugar dela na grade, junta as moedas, estoura na luz do elemento e mostra o nível e os números novos correndo; nos
