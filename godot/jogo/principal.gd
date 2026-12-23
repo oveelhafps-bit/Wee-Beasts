@@ -297,7 +297,7 @@ func aquece_fim() -> void:
 	for v in 2:      # a mesma escolha de festa_do_fim(), para os dois resultados
 		var l: Array = p.baralhos[v].filter(func(k): return not D.carta(k).feitico)
 		l.sort_custom(func(a, b): return p.stats.uso[v].get(a, 0) > p.stats.uso[v].get(b, 0))
-		for k: String in l.slice(0, 3 if v == 0 else 1): aquecer.append("feras/g/" + k)
+		for k: String in l.slice(0, 3 if v == 0 else 1): aquecer.append(arte_fera(k))
 	aquecer.append_array(["ui/bau", "ui/bau_aberto"])
 
 func avisa(titulo: String, sub: String, dur: float) -> void:
@@ -374,7 +374,7 @@ func _process(delta: float) -> void:
 				var dur := final_t - (0.325 if final_t > 1.1 else 0.0)    # a câmera lenta também segura o relógio da faixa
 				aviso = {"titulo": cab[0], "sub": cab[1], "t": dur, "max": dur + 0.2, "fim": true}
 				som.silencia(final_t + 2.8)
-				aquecer = festa_do_fim().map(func(k): return "feras/g/" + k)      # quase sempre já estão prontas (aquece_fim)
+				aquecer = festa_do_fim().map(func(k): return arte_fera(k))      # quase sempre já estão prontas (aquece_fim)
 				if premio.bau > 0: aquecer.append_array(["ui/bau", "ui/bau_aberto"])
 			final_t -= delta
 			if final_t <= 0.0: abre_fim()
@@ -4430,10 +4430,7 @@ func desenha_menu(vs: Vector2) -> void:
 	# placa do nome embaixo dele, com a dificuldade numa etiqueta colorida
 	var fw := minf(570.0, vs.x - 172.0)
 	var faixa := Rect2(vs.x / 2 - fw / 2 + desliza.x, rc.y + 22, fw, 86)
-	caixa(faixa, Color(0.05, 0.05, 0.1, 0.88), Color(cor_t if livre else Color(0.6, 0.6, 0.65), 0.95), 3, 16)
-	degrade(faixa.grow_individual(-5, -4, -5, -40), Color(cor_t.darkened(0.35), 0.5 if livre else 0.0), Color(cor_t.darkened(0.35), 0.0))
-	verniz(faixa, 16.0, cor_t.lightened(0.3))
-	if livre: lustro(faixa.grow(-4), fmod(tv + 1.0, 5.0) / 1.0, 0.12, 110.0)
+	placa_rica(faixa, cor_t if livre else Color(0.55, 0.56, 0.62), livre)
 	var etq_r := Rect2(faixa.get_center().x - 46, faixa.position.y - 14, 92, 26)      # a etiqueta "RIVAL" presa no alto da placa
 	caixa(etq_r, cor_t.darkened(0.45), Color(cor_t.lightened(0.2), 0.95), 2, 13)
 	escreve("RIVAL", etq_r.get_center() + Vector2(0, -1), 15, Color("#fff6d8"), false)
@@ -4514,7 +4511,19 @@ func desenha_menu(vs: Vector2) -> void:
 			var sq := fmod(tv * (0.35 + (q % 3) * 0.08) + q * 0.1, 1.0)
 			brilho_menu(Vector2(bb.position.x + bb.size.x * fmod(0.05 + q * 0.097, 1.0), bb.position.y + 10 - sq * 46.0), 6.0 * sin(sq * PI), Color(1, 0.9, 0.55, 0.85 * sin(sq * PI)))
 		caixa(Rect2(bb.get_center() - bb.size * sb / 2, bb.size * sb).grow(3 + pulso * 3), Color(1, 0.8, 0.3, 0.16 + 0.14 * pulso), Color(1, 0.86, 0.42, 0.55 + 0.35 * pulso), 3, 24, false)
+		for sa: float in [-1.0, 1.0]:      # aletas douradas saindo de trás do botão
+			var xa := bb.get_center().x + sa * (bb.size.x * sb / 2 - 4)
+			var ya := bb.get_center().y
+			for qa in 2:
+				var la := 30.0 - qa * 12.0 + pulso * 3.0
+				var ha := 30.0 - qa * 9.0
+				draw_colored_polygon(PackedVector2Array([Vector2(xa, ya - ha), Vector2(xa + sa * la, ya - ha * 0.25), Vector2(xa + sa * la * 0.7, ya), Vector2(xa + sa * la, ya + ha * 0.25), Vector2(xa, ya + ha)]), Color("#08090c") if qa == 0 else Color("#ffd98a"))
 		botao_vivo(bb, "", batalha, Color("#7a3fd0"))
+		var bd := Rect2(bb.get_center() - bb.size * sb / 2, bb.size * sb)
+		contorno(bd.grow(-6), Color(1, 0.88, 0.55, 0.5), 2, 18)
+		for qc in 4:
+			var cg := Vector2(bd.position.x + 17 if qc % 2 == 0 else bd.end.x - 17, bd.position.y + 15 if qc < 2 else bd.end.y - 21)
+			draw_colored_polygon(PackedVector2Array([cg + Vector2(0, -6), cg + Vector2(6, 0), cg + Vector2(0, 6), cg + Vector2(-6, 0)]), Color(1, 0.9, 0.6, 0.9))
 		# de tempos em tempos uma luz atravessa o botão
 		var lz := fmod(tv, 3.6) / 0.7
 		if lz < 1.0:
@@ -4577,6 +4586,26 @@ func desenha_menu(vs: Vector2) -> void:
 	if not revela.is_empty(): desenha_revela(vs)
 	elif novo_rival_i >= 0 and novo_rival_t < 0.0: anuncia_rival()
 	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass, "mudo": true}]      # já está indo para a partida
+
+## Placa de destaque do lobby: cantos chanfrados, moldura dourada dupla, fundo na cor pedida escurecendo para baixo, pedras nas
+## pontas e uma luz que atravessa.
+func placa_rica(r: Rect2, cor: Color, viva: bool) -> void:
+	var ouro := Color("#ffd98a") if viva else Color(0.7, 0.7, 0.74)
+	draw_colored_polygon(oct(r.grow(4).grow_individual(0, 0, 0, 3), 17), Color(0.02, 0.02, 0.05, 0.55))
+	draw_colored_polygon(oct(r.grow(4), 17), Color("#08090c"))
+	draw_colored_polygon(oct(r.grow(2), 16), ouro.darkened(0.25))
+	draw_colored_polygon(oct(r.grow(-1), 15), Color(0.05, 0.04, 0.1))
+	var dn := r.grow(-4)
+	degrade(Rect2(dn.position.x + 10, dn.position.y, dn.size.x - 20, dn.size.y), Color(cor.darkened(0.45), 0.85), Color(cor.darkened(0.8), 0.85))
+	degrade(Rect2(dn.position.x + 12, dn.position.y, dn.size.x - 24, dn.size.y * 0.4), Color(1, 1, 1, 0.14), Color(1, 1, 1, 0.0))
+	var fio := oct(r.grow(-6), 12); fio.append(fio[0])
+	draw_polyline(fio, Color(ouro, 0.55), 1.5, true)
+	for s: float in [-1.0, 1.0]:      # uma pedra em cada ponta
+		var cp := Vector2(r.get_center().x + s * (r.size.x / 2 - 1), r.get_center().y)
+		if viva: brilho_menu(cp, 18, Color(cor.lightened(0.4), 0.6 + 0.25 * sin(tv * 2.6)))
+		draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -11), cp + Vector2(8, 0), cp + Vector2(0, 11), cp + Vector2(-8, 0)]), Color("#08090c"))
+		draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -8), cp + Vector2(5.5, 0), cp + Vector2(0, 8), cp + Vector2(-5.5, 0)]), cor.lightened(0.35) if viva else ouro)
+	if viva: lustro(r.grow(-6), fmod(tv + 1.0, 5.0) / 1.0, 0.14, 110.0)
 
 ## Botão redondo dos cantos do lobby: disco com aro dourado, luz no alto, rótulo embaixo; devolve a escala (encolhe ao apertar).
 func botao_redondo(c: Vector2, raio: float, cor: Color, f: Callable, rotulo: String, chama: bool) -> float:
@@ -4655,7 +4684,7 @@ func solta_imagens() -> void:
 	if p != null and fenda_q > 0.5 and com_linhas:      # voltando para o lobby: as imagens dele abrem juntas, em vez de uma depois da outra
 		_pede("palcos/" + D.RIVAIS[premio.get("liberou_i", -1) if premio.get("liberou_i", -1) >= 0 else rival_ver].tema); _pede("marca/logo")
 		for k: String in fica:
-			if not D.carta(k).feitico: _pede("feras/g/" + k)
+			if not D.carta(k).feitico: _pede(arte_fera(k))
 
 ## Joga fora a imagem pronta de um lugar que não vai mais aparecer (a carta grande das festas ocupa mais de 1 MB).
 func solta_lugar(lugar: String) -> void:
@@ -4740,6 +4769,10 @@ func pulo_lobby(q: float) -> Vector3:
 
 ## Fera do lobby: respira, pisca e, de vez em quando, dá um pulinho; tocada (salto = a hora do toque), pula alto. pe é onde ela pisa
 ## e i faz cada uma ter o seu ritmo. As grandes pulam baixo e as que voam pairam.
+## A imagem que o lobby usa para a fera: a pintada, recortada da carta, quando existe; senão a 3D grande.
+func arte_fera(k: String) -> String:
+	return ("feras/p/" if tem_pintada(k) else "feras/g/") + k
+
 var _pintada := {}
 func tem_pintada(k: String) -> bool:
 	if not _pintada.has(k): _pintada[k] = ResourceLoader.exists("res://arte/feras/p/" + k + ".png")
@@ -4767,11 +4800,12 @@ func fera_lobby(k: String, pe: Vector2, alt: float, i: int, mod := Color.WHITE, 
 			pq.x *= alt * 0.13 * leve
 	var perto := 1.0 - 0.35 * clampf(pq.x / (alt * 0.4), 0, 1)      # no alto, a sombra encolhe e clareia
 	elipse(pe - Vector2(0, alt * 0.035), alt * 0.41 * perto, alt * 0.1 * perto, Color(0.02, 0.05, 0.05, 0.42 * perto * mod.a))
-	draw_set_transform(pe - Vector2(0, pq.x), gira, Vector2(pq.y, pq.z))
-	if tem_pintada(k):      # a fera recortada da arte da carta (arte/feras/p), em pé no mesmo lugar
+	draw_set_transform(pe - Vector2(0, pq.x), gira + (sin(tv * 1.4 + i * 2.0) * 0.022 if tem_pintada(k) else 0.0), Vector2(pq.y, pq.z))
+	if tem_pintada(k):      # a fera recortada da arte da carta (arte/feras/p), em pé no mesmo lugar: balança de leve, com um clarão do elemento atrás
 		var tp := _t("feras/p/" + k)
 		var tz := tp.get_size()
 		var kp := alt * 1.1 / maxf(tz.y, tz.x * 0.78)
+		if mod.r > 0.5: brilho_menu(Vector2(0, -tz.y * kp * 0.5), tz.y * kp * 0.72, Color(D.COR[c.el].lightened(0.2), (0.2 + 0.07 * sin(tv * 2.0 + i)) * mod.a))
 		draw_texture_rect(tp, Rect2(-tz.x * kp / 2, -tz.y * kp, tz.x * kp, tz.y * kp), false, mod)
 		draw_set_transform(Vector2.ZERO)
 		return
