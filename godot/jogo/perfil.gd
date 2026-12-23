@@ -24,6 +24,7 @@ const FAMILIAS := [["vitoria", "intacto", "time", "rival", "seguidas"], ["totens
 var rival := "mossa"
 var venceu := {}
 var audio := 2
+var leve := false               # efeitos leves sempre (Ajustes): para aparelho que engasga; save de antes de 23/12 não tem: fica no automático
 var vibrar := true              # vibração do celular (Ajustes e pausa); save de antes de 22/12 não tem: fica ligada
 var v := 0
 var d := 0
@@ -50,6 +51,7 @@ func carrega() -> void:
 	venceu = s.get("venceu", {}) if s.get("venceu") is Dictionary else {}
 	audio = clampi(int(s.get("audio", 2)), 0, 2)
 	vibrar = bool(s.get("vibrar", true))
+	leve = bool(s.get("leve", false))
 	v = int(s.get("v", 0)); d = int(s.get("d", 0)); e = int(s.get("e", 0)); seq = int(s.get("seq", 0))
 	moedas = maxi(0, int(s.get("moedas", 0)))
 	tutor = bool(s.get("tutor", false))
@@ -75,7 +77,7 @@ func carrega() -> void:
 
 func salva() -> void:
 	var f := FileAccess.open(ARQUIVO, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"rival": rival, "venceu": venceu, "audio": audio, "vibrar": vibrar, "v": v, "d": d, "e": e, "seq": seq,
+	f.store_string(JSON.stringify({"rival": rival, "venceu": venceu, "audio": audio, "vibrar": vibrar, "leve": leve, "v": v, "d": d, "e": e, "seq": seq,
 		"baralho": baralho, "moedas": moedas, "niveis": niveis, "missoes": missoes, "trofeus": trofeus, "ligaMax": liga_max, "tutor": tutor, "novas": novas}))
 
 # ---------- rivais, cartas e níveis ----------

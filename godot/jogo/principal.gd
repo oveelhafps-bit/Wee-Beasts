@@ -84,6 +84,7 @@ func _ready() -> void:
 	perfil = Perfil.new()
 	confere_save(perfil.ARQUIVO)
 	perfil.carrega()
+	if perfil.leve: leveza.fixa(true)
 	rival_i = maxi(0, perfil.indice_rival(perfil.rival))
 	rival_ver = rival_i
 	som = Som.new()
@@ -140,7 +141,7 @@ static func confere_save(arq: String) -> void:
 	for k in ["audio", "v", "d", "e", "seq", "moedas", "trofeus", "ligaMax"]:
 		if not numero.call(s.get(k)): s.erase(k)
 	if not s.get("rival") is String: s.erase("rival")
-	for k in ["tutor", "vibrar"]:
+	for k in ["tutor", "vibrar", "leve"]:
 		if not s.get(k) is bool: s.erase(k)
 	for q in [["baralho", texto_so], ["novas", texto_so]]:
 		if s.get(q[0]) is Array: s[q[0]] = s[q[0]].filter(q[1])
@@ -1770,6 +1771,12 @@ func pode_vibrar() -> bool:
 			if tem == null or not tem: _pode_vibrar = 0
 	return _pode_vibrar == 1
 
+func poe_leve(sim: bool) -> void:
+	perfil.leve = sim
+	perfil.salva()
+	leveza.fixa(sim)
+	som.toca("clique")
+
 func troca_vibrar() -> void: poe_vibrar(not perfil.vibrar)
 
 func poe_vibrar(sim: bool) -> void:
@@ -2055,10 +2062,12 @@ func fantasma(chave: String, alvo: Vector2, cor: Color, a: float) -> void:
 
 ## Círculo tracejado do alcance: uma malha por tamanho, feita uma vez (traço por traço eram 88 linhas suavizadas por quadro).
 var _alcances := {}
+var _alcances_velhos := {}
 func alcance(c: Vector2, raio: float, cor: Color) -> void:
 	var k := roundi(raio)
 	if not _alcances.has(k):
-		if _alcances.size() > 40: _alcances.clear()      # a janela mudou de tamanho muitas vezes
+		if _alcances.size() > 40:
+			_alcances_velhos = _alcances; _alcances = {}      # a janela mudou de tamanho muitas vezes
 		var v := PackedVector2Array()
 		var cs := PackedColorArray()
 		var ix := PackedInt32Array()
@@ -2872,7 +2881,8 @@ func desenha_vale() -> void:
 func luz_borda(r: Rect2, g: float, cor: Color) -> void:
 	var k := Vector3(r.size.x, r.size.y, g)      # uma moldura guardada por tamanho, só pintada a cada quadro
 	if not _bordas.has(k):
-		if _bordas.size() > 7: _bordas.clear()      # a janela mudou de tamanho
+		if _bordas.size() > 7:
+			_bordas_velhas = _bordas; _bordas = {}      # a janela mudou de tamanho
 		var v := PackedVector2Array()
 		var cs := PackedColorArray()
 		var ix := PackedInt32Array()
@@ -2886,6 +2896,7 @@ func luz_borda(r: Rect2, g: float, cor: Color) -> void:
 		_bordas[k] = malha(v, ix, cs)
 	draw_mesh(_bordas[k], null, Transform2D(0.0, r.position), cor)
 var _bordas := {}
+var _bordas_velhas := {}
 
 ## As peças dos golpes, tiros, quedas e feitiços: o lugar de cada uma em arte/efeitos/impacto.png (feita por testes/faz_impacto.gd).
 ## Tudo que sai da mesma imagem vira um desenho só na placa; linha com borda lisa e polígono custam um desenho cada.
@@ -3481,10 +3492,12 @@ func encaixa(ps: Pose, q: int) -> Transform2D:
 
 ## Anel do pé das feras: uma malha por tamanho, feita uma vez e só pintada depois (tipo 0 inteiro, 1 tracejado, 2 a metade da frente).
 var _aros := {}
+var _aros_velhos := {}
 func aro(c: Vector2, rx: float, ry: float, cor: Color, w: float, tipo: int, aumento := 1.0) -> void:      # aumento: anel que cresce ou fecha usa a MESMA malha esticada (tamanho novo a cada quadro enchia e esvaziava a lista)
 	var k := Vector4(roundf(rx * 4), roundf(ry * 4), roundf(w * 8), tipo)
 	if not _aros.has(k):
-		if _aros.size() > 150: _aros.clear()      # a janela mudou de tamanho muitas vezes
+		if _aros.size() > 150:      # a janela mudou de tamanho muitas vezes. As malhas velhas ficam guardadas até a próxima limpa: quem já foi desenhado NESTE quadro ainda precisa delas (sem isso: "mesh is null")
+			_aros_velhos = _aros; _aros = {}
 		var v := PackedVector2Array()
 		var cs := PackedColorArray()
 		var ix := PackedInt32Array()
@@ -4715,7 +4728,7 @@ func desenha_ajustes(vs: Vector2) -> void:
 	var e := passa_e_volta((tv - ajustes_t) / 0.22)
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0, 0, 0, 0.62 * minf(1.0, e)))
 	var com_vibra := pode_vibrar()
-	var alt := 470.0 + (136.0 if com_vibra else 0.0)
+	var alt := 624.0 + (136.0 if com_vibra else 0.0)
 	var pn := Rect2(vs.x / 2 - 310, vs.y / 2 - alt / 2, 620, alt)
 	base_menu = Transform2D(0.0, Vector2(e, e), 0.0, pn.get_center()) * Transform2D(0.0, -pn.get_center())      # cresce em volta do meio; o toque já vale no lugar final
 	draw_set_transform_matrix(base_menu)
@@ -4725,6 +4738,9 @@ func desenha_ajustes(vs: Vector2) -> void:
 	var y := pn.position.y + 104
 	y = opcoes_ajuste("Som", ["Desligado", "Sem música", "Com música"], perfil.audio, poe_audio, pn, y)
 	if com_vibra: y = opcoes_ajuste("Vibração", ["Desligada", "Ligada"], int(perfil.vibrar), func(i): poe_vibrar(i == 1), pn, y)
+	y = opcoes_ajuste("Efeitos", ["Automático", "Leves"], int(perfil.leve), func(i): poe_leve(i == 1), pn, y)
+	escreve("Leves: menos brilho e faíscas, para aparelho que engasga." if perfil.leve else "Automático: o jogo corta enfeites sozinho se ficar lento.", Vector2(vs.x / 2, y - 8), 17, Color(0.89, 0.94, 0.9, 0.7), false)
+	y += 18
 	draw_rect(Rect2(pn.position.x + 32, y + 6, pn.size.x - 64, 2), Color(1, 1, 1, 0.1))
 	escreve("Suas partidas", Vector2(vs.x / 2, y + 34), 19, Color(0.89, 0.94, 0.9, 0.7), false)
 	escreve("%s · %s · %s" % [plural(perfil.v, "vitória", "vitórias"), plural(perfil.d, "derrota", "derrotas"), plural(perfil.e, "empate", "empates")], Vector2(vs.x / 2, y + 64), 23, Color.WHITE, false)

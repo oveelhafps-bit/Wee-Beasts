@@ -99,4 +99,12 @@ func _initialize() -> void:
 	l = L.new(); l.nivel = 1; l.desiste = true
 	roda(l, 60.0, 5.0); roda(l, 20.0, 20.0); l.nova_partida(); roda(l, 60.0, 20.0)
 	confere("travada de fora não mede nem muda", l.nivel == 1)
+	# efeitos leves pedidos nos Ajustes: fica no degrau 2 com o aparelho rápido, e volta ao automático quando o jogador desliga
+	l = L.new(); l.fixa(true)
+	roda(l, 60.0, 20.0); l.nova_partida(); roda(l, 60.0, 20.0); l.nova_partida()
+	confere("efeitos leves ficam no degrau 2", l.nivel == 2 and not l.tentou)
+	l.fixa(false)
+	confere("desligar os efeitos leves volta ao degrau 0", l.nivel == 0)
+	pico = 0; roda(l, 60.0, 8.0); briga(l, [30.0, 20.0, 12.0], 20.0)
+	confere("e o automático volta a cortar sozinho", pico > 0)
 	print("leveza: %d certos, %d errados" % [certos, errados]); quit()

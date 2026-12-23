@@ -30,8 +30,14 @@ var tentou := false             # esta partida começou devolvendo um degrau
 var falhas := 0                 # devoluções seguidas que acabaram em novo corte
 var faltam := 0                 # partidas que ainda esperam antes da próxima devolução
 
+var fixo := false               # o jogador pediu efeitos leves nos Ajustes: fica no degrau 2 e não mede
+func fixa(sim: bool) -> void:
+	fixo = sim
+	nivel = 2 if sim else 0
+	ruim = 0.0; baixa = 0.0; tentou = false; falhas = 0; faltam = 0
+
 func mede(dt: float) -> void:
-	if desiste or dt <= 0.0 or dt > 0.25: return
+	if fixo or desiste or dt <= 0.0 or dt > 0.25: return
 	dt = minf(dt, TETO)
 	quadros += 1
 	media += (dt - media) * maxf(0.04, 1.0 / quadros)      # os primeiros quadros da partida valem por igual: nenhum sozinho define a média
@@ -59,7 +65,7 @@ func mede(dt: float) -> void:
 ## Partida nova: a média recomeça (a que ficou era a do fim da partida passada) e um degrau do que foi cortado volta para ser tentado.
 func nova_partida() -> void:
 	ruim = 0.0; quadros = 0; baixa = 0.0
-	if desiste: return
+	if desiste or fixo: return
 	if tentou: falhas = 0      # a devolução da partida passada aguentou até o fim
 	tentou = false
 	if nivel == 0: return
