@@ -2292,7 +2292,7 @@ func desenha_pausa(vs: Vector2) -> void:
 	var com_vibra := pode_vibrar()
 	var pn := Rect2(vs.x / 2 - 250, vs.y / 2 - 260, 500, 412.0 if sair_conf else (462.0 + (94.0 if com_vibra else 0.0)))
 	var bx := vs.x / 2 - 190
-	caixa(pn, Color(0.07, 0.06, 0.13, 0.98), Color("#b77cff", 0.9), 4, 22)
+	painel_pintado(pn.grow(10), Color(0.1, 0.085, 0.19, 0.98))
 	degrade(pn.grow(-6), Color(0.3, 0.16, 0.55, 0.45), Color(0.3, 0.16, 0.55, 0.0))
 	verniz(pn, 22.0)
 	raios_menu(Vector2(vs.x / 2, pn.position.y + 64), 170, Color(0.75, 0.5, 1.0, 0.16), tv * 0.2)
@@ -4591,6 +4591,29 @@ func desenha_menu(vs: Vector2) -> void:
 	elif novo_rival_i >= 0 and novo_rival_t < 0.0: anuncia_rival()
 	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass, "mudo": true}]      # já está indo para a partida
 
+## Painel pintado: a face recebe a cor pedida e a moldura dourada vai por cima. Os cantos e os enfeites do meio de cada lado ficam
+## no tamanho certo (`canto` pixels); só os trechos lisos entre eles esticam.
+func painel_pintado(r: Rect2, cor: Color, canto := 40.0) -> void:
+	var fc := 0.13
+	var fm := 0.06
+	var nomes: Array[String] = ["ui/painel_face", "ui/painel_aro"]
+	for q in 2:
+		var tp := _t(nomes[q])
+		var tz := tp.get_size()
+		var k := canto / (fc * tz.x)
+		var cortes: Array[float] = [0.0, fc, 0.5 - fm, 0.5 + fm, 1.0 - fc, 1.0]
+		var lx := maxf(1.0, (r.size.x - (2 * fc + 2 * fm) * tz.x * k) / 2)
+		var ly := maxf(1.0, (r.size.y - (2 * fc + 2 * fm) * tz.y * k) / 2)
+		var y := r.position.y
+		for j in 5:
+			var h: float = ly if j % 2 == 1 else (cortes[j + 1] - cortes[j]) * tz.y * k
+			var x := r.position.x
+			for i in 5:
+				var w: float = lx if i % 2 == 1 else (cortes[i + 1] - cortes[i]) * tz.x * k
+				draw_texture_rect_region(tp, Rect2(x, y, w + 0.5, h + 0.5), Rect2(cortes[i] * tz.x, cortes[j] * tz.y, (cortes[i + 1] - cortes[i]) * tz.x, (cortes[j + 1] - cortes[j]) * tz.y), cor if q == 0 else Color(1, 1, 1, cor.a))
+				x += w
+			y += h
+
 ## Peça pintada larga (botão, placa) esticada sem deformar os enfeites: as pontas e o miolo ficam na proporção da pintura e só
 ## os dois trechos lisos entre eles esticam. `ponta` é a fração da largura da pintura que cada ponta ocupa.
 func peca_larga(tp: Texture2D, r: Rect2, ponta: float, mod := Color.WHITE) -> void:
@@ -4669,7 +4692,7 @@ func desenha_missoes(vs: Vector2, lista: Array) -> void:
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.01, 0.04, 0.72 * a))
 	var alt_c := 112.0
 	var pn := Rect2(16, vs.y / 2 - (150 + lista.size() * (alt_c + 12)) / 2.0 + (1.0 - a) * 40.0, vs.x - 32, 150 + lista.size() * (alt_c + 12))
-	caixa(pn, Color(0.07, 0.06, 0.13, 0.98), Color("#4ab8e8", 0.95), 4, 22)
+	painel_pintado(pn.grow(10), Color(0.08, 0.11, 0.2, 0.98))
 	degrade(pn.grow(-6), Color(0.14, 0.3, 0.55, 0.5), Color(0.14, 0.3, 0.55, 0.0))
 	verniz(pn, 22.0, Color("#8fdcff"))
 	raios_menu(Vector2(vs.x / 2, pn.position.y + 44), 170, Color(0.5, 0.8, 1.0, 0.16), tv * 0.2)
@@ -5051,7 +5074,7 @@ func desenha_ajustes(vs: Vector2) -> void:
 	base_menu = Transform2D(0.0, Vector2(e, e), 0.0, pn.get_center()) * Transform2D(0.0, -pn.get_center())      # cresce em volta do meio; o toque já vale no lugar final
 	draw_set_transform_matrix(base_menu)
 	botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": fecha_ajustes}, {"r": pn, "f": func(): pass, "mudo": true}]      # tocar fora fecha
-	caixa(pn, Color(0.07, 0.06, 0.13, 0.98), Color("#b77cff", 0.9), 4, 22)
+	painel_pintado(pn.grow(10), Color(0.1, 0.085, 0.19, 0.98))
 	degrade(pn.grow(-6), Color(0.3, 0.16, 0.55, 0.45), Color(0.3, 0.16, 0.55, 0.0))
 	verniz(pn, 22.0)
 	raios_menu(Vector2(vs.x / 2, pn.position.y + 52), 150, Color(0.75, 0.5, 1.0, 0.16), tv * 0.2)
@@ -6202,8 +6225,8 @@ func desenha_fim(vs: Vector2) -> void:
 			draw_texture_rect(tpf, Rect2(-tzf.x * kf / 2, -tzf.y * kf, tzf.x * kf, tzf.y * kf), false, Color(1, 1, 1, ef))
 		else: rosto_fera("g/" + festa[i], Vector2(0, -alt_f * 0.5), alt_f, Color(1, 1, 1, ef))
 		draw_set_transform_matrix(base_menu)
-	caixa(painel, Color(0.07, 0.06, 0.13, 0.97), Color(cor, 0.9), 4, 22)
-	caixa(painel.grow(-6), Color(0, 0, 0, 0), Color(1, 1, 1, 0.07), 1, 14, false)
+	painel_pintado(painel.grow(3), Color(0.1, 0.085, 0.19, 0.98))
+	caixa(painel.grow(-12), Color(0, 0, 0, 0), Color(cor, 0.35), 2, 12, false)
 	# faixa do título, com pontas cortadas
 	var fw := pw * 0.86; var fh := 66.0; var fx := cx - fw / 2; var fy := y - 34
 	var escura := cor.darkened(0.55)
