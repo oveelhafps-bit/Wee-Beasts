@@ -104,6 +104,7 @@ const JEITO := {
 	"abre": 0.0,         # antes deste segundo não ataca: só constrói ou põe uma guarda no fundo
 	"apoio": 0.0,        # essência para reforçar um ataque que já está andando (0 = a mesma do ataque)
 	"guarda": 0.0,       # essência que deixa sobrar ao atacar quando tem feitiço de dano na mão
+	"investe": 0.0,      # segundos sem mandar fera ao ataque até largar a defesa para juntar essência e atacar (0 = a defesa vem sempre antes)
 	"alterna": 0.0,      # chance de abrir o outro flanco em vez de reforçar o que já está atacando
 	"tanque": false,     # monta o ataque atrás do tanque, que sai do fundo
 	"fundo": false,      # as feras saem de trás dos totens
@@ -119,6 +120,7 @@ const JEITO := {
 	"vale": 0.95,        # quanto o feitiço precisa render, em relação ao custo
 	"grupo": 1,          # quantas feras quer pegar com um feitiço...
 	"sozinha": 0.0,      # ...a não ser que renda tantas vezes o custo
+	"raizSo": 0.0,       # quanto o Enraizar numa fera só precisa render, em vezes o custo (0 = prende qualquer uma)
 	"mira": 0.0,         # 1 = mira onde a fera vai estar, 0 = onde está, abaixo de 0 = onde estava
 	"dupla": false,      # prende o grupo com o Enraizar e solta outro feitiço em cima
 	"fura": 0.0,         # quanto gosta de feitiço em quem segura o ataque dele
@@ -129,16 +131,16 @@ const JEITO := {
 ## regen, passo e erro, quando existem: valem no lugar dos que vêm da dificuldade. abertura: cartas da primeira mão dele.
 ## jeito: o que ele tem de diferente do neutro. falas: o que ele diz no lugar de cada reação.
 const RIVAIS := [
-	{"id": "mossa", "nome": "Mossa", "titulo": "a Guardiã", "nivel": 1, "dif": "facil", "passo": 0.6, "erro": 0.0, "tema": "vale", "fala": "Defende com calma e espera você errar.",
+	{"id": "mossa", "nome": "Mossa", "titulo": "a Guardiã", "nivel": 1, "regen": 0.9, "dif": "facil", "passo": 0.6, "erro": 0.0, "tema": "vale", "fala": "Defende com calma e espera você errar.",
 		"falas": {"Boa jogada!": "Bem pensado.", "Uau!": "Que força!", "Haha!": "Paciência vence.", "Grrr!": "Eu aguento."},
 		"baralho": ["cascudo", "espinheiro", "coralina", "orvalha", "pedregao", "enraizar", "fagulhas", "seiva"], "abertura": ["espinheiro", "cascudo"],
-		"jeito": {"espera": 3.5, "abre": 22.0, "inicio": 9.5, "limiar": 9.0, "folga": 0.6, "apoio": 6.5, "fundo": true, "obra": 5.0, "olha": 20.0, "reacao": 1.7, "defende": 1.1,
+		"jeito": {"espera": 3.5, "abre": 22.0, "investe": 30.0, "inicio": 7.0, "limiar": 6.5, "folga": 1.5, "apoio": 6.5, "fundo": true, "obra": 5.0, "olha": 20.0, "reacao": 1.7, "defende": 0.9,
 			"defesa": {"espinheiro": 3.0, "cascudo": 1.5}, "vale": 1.0, "mira": -1.0, "exagera": 0.35, "distrai": 0.3}},
 	{"id": "fagul", "nome": "Fagul", "titulo": "o Afobado", "nivel": 1, "regen": 1.01, "dif": "normal", "passo": 0.5, "erro": 0.0, "tema": "vulcao", "fala": "Ataca sem parar com feras baratas e rápidas.",
 		"falas": {"Boa jogada!": "Boa! De novo!", "Uau!": "Caramba!", "Haha!": "Rápido demais!", "Grrr!": "Não vale!"},
 		"baralho": ["fagulhas", "cogulinhos", "zunivolt", "dentuco", "javabrasa", "rolapedra", "trovoada", "enraizar"], "abertura": ["fagulhas", "cogulinhos"],
-		"jeito": {"espera": 0.8, "inicio": 2.0, "limiar": 3.8, "folga": 0.8, "alterna": 0.5, "barato": 0.5, "veloz": 1.0, "enxerga": 24.0, "olha": 15.0, "reacao": 0.5, "defende": 0.5, "vale": 1.0, "fura": 0.35}},
-	{"id": "bruma", "nome": "Dona Bruma", "titulo": "a Feiticeira", "nivel": 1, "dif": "normal", "erro": 0.0, "tema": "pantano", "fala": "Guarda essência para os feitiços e pune feras juntas.",
+		"jeito": {"espera": 0.8, "inicio": 2.0, "limiar": 3.8, "folga": 0.8, "alterna": 0.5, "barato": 0.5, "veloz": 1.0, "enxerga": 24.0, "olha": 15.0, "reacao": 0.5, "defende": 0.5, "vale": 1.0, "raizSo": 2.0, "fura": 0.35}},
+	{"id": "bruma", "nome": "Dona Bruma", "titulo": "a Feiticeira", "nivel": 1, "regen": 1.04, "dif": "normal", "erro": 0.0, "tema": "pantano", "fala": "Guarda essência para os feitiços e pune feras juntas.",
 		"falas": {"Boa jogada!": "Eu já previa...", "Uau!": "Curioso...", "Haha!": "Hihihi, caíram!", "Grrr!": "Isso terá volta..."},
 		"baralho": ["geiser", "trovoada", "enraizar", "seiva", "cogumago", "bolhuda", "javabrasa", "coralina"], "abertura": ["enraizar", "geiser", "bolhuda"],
 		"jeito": {"espera": 3.0, "abre": 8.0, "inicio": 7.0, "limiar": 6.0, "folga": 2.0, "guarda": 3.0, "fundo": true, "enxerga": 25.0, "reacao": 0.5, "vale": 0.9, "grupo": 2, "sozinha": 1.9, "mira": 1.0, "dupla": true}},
