@@ -4387,15 +4387,17 @@ func desenha_menu(vs: Vector2) -> void:
 		clima_lobby(vs, tema_antes, 1.0 - entra, false)
 	clima_lobby(vs, rv.tema, entra, false)
 	degrade(Rect2(0, BARRA, vs.x, vs.y * 0.17), Color(0.02, 0.05, 0.08, 0.5), Color(0.02, 0.05, 0.08, 0.0))
-	degrade(Rect2(0, vs.y * 0.66, vs.x, vs.y * 0.12), Color(0.02, 0.04, 0.06, 0.0), Color(0.02, 0.04, 0.06, 0.88))
-	degrade(Rect2(0, vs.y * 0.78, vs.x, vs.y * 0.22), Color(0.02, 0.04, 0.06, 0.88), Color(0.07, 0.03, 0.14, 0.97))
+	var y_base := vs.y - ABAS - 124.0      # daqui para baixo, o botão de batalha
+	var abriu_l := maxf(0.0, tv - troca_t)      # há quanto tempo o lobby abriu: as peças chegam uma depois da outra
+	degrade(Rect2(0, y_base - 80, vs.x, 80), Color(0.02, 0.04, 0.06, 0.0), Color(0.03, 0.03, 0.08, 0.9))
+	degrade(Rect2(0, y_base, vs.x, vs.y - y_base), Color(0.03, 0.03, 0.08, 0.9), Color(0.09, 0.04, 0.17, 0.98))
 	desenha_topo(vs)
 	var lg := _t("marca/logo")
 	var lh := minf(minf(vs.y * 0.125, vs.x * 0.62 * lg.get_height() / lg.get_width()), vs.y * 0.245 - BARRA - 14)      # com o recorte da câmera, encolhe para não entrar no rival
 	var lwid := lh * lg.get_width() / lg.get_height()
-	draw_texture_rect(lg, Rect2(Vector2((vs.x - lwid) / 2, BARRA + 6 + sin(tv * 1.6) * 3), Vector2(lwid, lh)), false)
-	var alt_m := lerpf(108.0, 142.0, clampf((vs.y - rec_c - rec_b - 1280.0) / 300.0, 0.0, 1.0))      # celular comprido: cartões de missão mais altos, com letra maior
-	var pal := Rect2(0, BARRA + 8, vs.x, vs.y - ABAS - alt_m - 154 - BARRA - 8)       # embaixo dele, o botão e as missões
+	var cai := 1.0 - clampf(abriu_l / 0.45, 0, 1)      # o logotipo cai do alto e quica
+	draw_texture_rect(lg, Rect2(Vector2((vs.x - lwid) / 2, BARRA + 6 + sin(tv * 1.6) * 3 - 160.0 * cai * cai + 14.0 * exp(-7.0 * abriu_l) * sin(abriu_l * 16.0)), Vector2(lwid, lh)), false)
+	var pal := Rect2(0, BARRA + 8, vs.x, y_base - BARRA - 8)       # embaixo dele, só o botão: as missões e o baú são botões nos cantos
 	palco_r = pal
 	# o rival em cima do disco de pedra, com um quinto da altura da tela
 	var rosto: String = rv.baralho.filter(func(k): return not D.carta(k).feitico)[0]
@@ -4426,13 +4428,17 @@ func desenha_menu(vs: Vector2) -> void:
 	if entra < 1: clima_lobby(vs, tema_antes, 1.0 - entra, true)
 	clima_lobby(vs, rv.tema, entra, true)
 	# placa do nome embaixo dele, com a dificuldade numa etiqueta colorida
-	var faixa := Rect2(vs.x / 2 - 285 + desliza.x, rc.y + 22, 570, 86)
+	var fw := minf(570.0, vs.x - 172.0)
+	var faixa := Rect2(vs.x / 2 - fw / 2 + desliza.x, rc.y + 22, fw, 86)
 	caixa(faixa, Color(0.05, 0.05, 0.1, 0.88), Color(cor_t if livre else Color(0.6, 0.6, 0.65), 0.95), 3, 16)
 	degrade(faixa.grow_individual(-5, -4, -5, -40), Color(cor_t.darkened(0.35), 0.5 if livre else 0.0), Color(cor_t.darkened(0.35), 0.0))
 	verniz(faixa, 16.0, cor_t.lightened(0.3))
 	if livre: lustro(faixa.grow(-4), fmod(tv + 1.0, 5.0) / 1.0, 0.12, 110.0)
-	escreve(rv.nome + ", " + rv.titulo, faixa.position + Vector2(285, 26), 32, Color("#f1e4ff") if livre else Color(1, 1, 1, 0.55), true, true)
-	escreve(rv.fala if livre else "Vença " + D.RIVAIS[rival_ver - 1].nome + " para liberar", faixa.position + Vector2(285, 56), 19, Color(0.93, 0.95, 1.0, 0.95) if livre else Color("#ffd54f"), false)
+	var etq_r := Rect2(faixa.get_center().x - 46, faixa.position.y - 14, 92, 26)      # a etiqueta "RIVAL" presa no alto da placa
+	caixa(etq_r, cor_t.darkened(0.45), Color(cor_t.lightened(0.2), 0.95), 2, 13)
+	escreve("RIVAL", etq_r.get_center() + Vector2(0, -1), 15, Color("#fff6d8"), false)
+	escreve(rv.nome + ", " + rv.titulo, faixa.position + Vector2(fw / 2, 30), 32 if fw > 500 else 27, Color("#f1e4ff") if livre else Color(1, 1, 1, 0.55), true, true)
+	escreve(rv.fala if livre else "Vença " + D.RIVAIS[rival_ver - 1].nome + " para liberar", faixa.position + Vector2(fw / 2, 60), 19 if fw > 500 else 16, Color(0.93, 0.95, 1.0, 0.95) if livre else Color("#ffd54f"), false)
 	var cor_d: Color = {"facil": Color("#3fae5a"), "normal": Color("#e09a1e"), "dificil": Color("#d8423e")}[rv.dif]
 	var nvr := nivel_rival(rival_ver)
 	var txt_d: String = D.DIFS[rv.dif].nome + (" · nível %d" % nvr if nvr > 1 else "") 
@@ -4447,7 +4453,7 @@ func desenha_menu(vs: Vector2) -> void:
 	for lado in [-1, 1]:
 		var alvo: int = rival_ver + lado
 		if alvo < 0 or alvo >= D.RIVAIS.size(): continue
-		var br := Rect2(Vector2(12 if lado < 0 else vs.x - 76, rc.y - alt_r * 0.55 - 43), Vector2(64, 86))
+		var br := Rect2(Vector2(10 if lado < 0 else vs.x - 74, rc.y + 22), Vector2(64, 86))      # as setas ladeiam a placa: troca de rival como quem vira página
 		var sm := botao_vivo(br, "", ve_rival.bind(alvo), Color("#203432"))
 		botoes.append({"r": br.grow_individual(12, 30, 12, 30), "f": ve_rival.bind(alvo)})      # área de toque maior que o desenho
 		var cs := br.get_center() + Vector2(lado * 2.0 * absf(sin(tv * 2.4)), 0.0 if sm < 0.95 else -3.0)      # a seta aponta o caminho de leve
@@ -4459,12 +4465,20 @@ func desenha_menu(vs: Vector2) -> void:
 	var meu: Array = perfil.baralho.filter(func(k): return not D.carta(k).feitico).slice(0, 5)
 	var lugares := [Vector2(0, 1.0), Vector2(-0.19, 0.9), Vector2(0.19, 0.9), Vector2(-0.36, 0.55), Vector2(0.36, 0.55)]
 	var chao_y := pal.end.y - 14
+	for q in 14:      # a água do riacho cintila
+		var kq := pow(maxf(0.0, sin(tv * 1.7 + q * 1.9)), 6.0)
+		if kq < 0.02: continue
+		var pq_ := Vector2(vs.x * fmod(q * 0.618 + 0.11, 1.0), lerpf(rc.y + 170.0, chao_y + 6.0, fmod(q * 0.37 + 0.2, 1.0)))
+		brilho_menu(pq_, 11.0 * kq, Color(1, 1, 1, 0.8 * kq))
+		draw_line(pq_ - Vector2(9 * kq, 0), pq_ + Vector2(9 * kq, 0), Color(1, 1, 1, kq), 1.5)
+		draw_line(pq_ - Vector2(0, 9 * kq), pq_ + Vector2(0, 9 * kq), Color(1, 1, 1, kq), 1.5)
 	var nome_em := Vector2.ZERO       # a fera tocada há pouco mostra o nome em cima dela
 	var topo_time := INF              # onde começa a área de toque da fera mais alta: a das bolinhas para ali
 	for i in range(meu.size() - 1, -1, -1):
 		var l: Vector2 = lugares[i]
-		var alt_f: float = (vs.y - rec_c - rec_b) * 0.098 * (0.86 + 0.28 * clampf(D.carta(meu[i]).r, 0.34, 0.8)) * lerpf(0.88, 1.06, l.y)
-		var pf := Vector2(vs.x * (0.5 + l.x), chao_y - (1.0 - l.y) * vs.y * 0.045)
+		var alt_f: float = (vs.y - rec_c - rec_b) * 0.118 * (0.86 + 0.28 * clampf(D.carta(meu[i]).r, 0.34, 0.8)) * lerpf(0.88, 1.06, l.y)
+		var vem := 1.0 - pow(1.0 - clampf((abriu_l - 0.12 - i * 0.07) / 0.32, 0, 1), 3)
+		var pf := Vector2(vs.x * (0.5 + l.x * (1.0 + 0.5 * (1.0 - vem))), chao_y - (1.0 - l.y) * vs.y * 0.045 + (1.0 - vem) * 60.0)
 		var cor_f: Color = D.COR[D.carta(meu[i]).el]      # cada fera do time num disco de luz da cor do elemento dela
 		disco(pf + Vector2(0, 3), alt_f * 0.46, alt_f * 0.12, Color(0.02, 0.02, 0.06, 0.4))
 		aro(pf + Vector2(0, 3), alt_f * 0.42, alt_f * 0.105, Color(cor_f.lightened(0.3), 0.5 + 0.3 * sin(tv * 2.4 + i * 1.3)), 2.5, 0)
@@ -4488,7 +4502,9 @@ func desenha_menu(vs: Vector2) -> void:
 		else: bola(cb, 5, Color(1, 1, 1, 0.18))
 		if i != rival_ver: botoes.append({"r": Rect2(cb - Vector2(36, 32), Vector2(72, clampf(topo_time - cb.y, 16.0, 44.0) + 32)), "f": ve_rival.bind(i)})      # a área de toque é bem maior que a bolinha, mas não desce sobre as feras do time
 	# ---- botão de batalha
-	var bb := Rect2(vs.x * 0.16, pal.end.y + 18, vs.x * 0.68, 84)
+	var bb := Rect2(vs.x * 0.1, pal.end.y + 14, vs.x * 0.8, 96)
+	var sobe_b := 1.0 - pow(1.0 - clampf((abriu_l - 0.25) / 0.4, 0, 1), 3)
+	draw_set_transform(Vector2(0, (1.0 - sobe_b) * 150.0))
 	if livre:
 		var pulso := 0.5 + 0.5 * sin(tv * 3.2)
 		var sb := mola_menu(bb)
@@ -4510,7 +4526,7 @@ func desenha_menu(vs: Vector2) -> void:
 				if x1 - x0 < 1.0: continue
 				var c0 := Color(1, 1, 1, 0.0 if q == 0 else 0.26); var c1 := Color(1, 1, 1, 0.26 if q == 0 else 0.0)
 				draw_polygon(PackedVector2Array([Vector2(x0, dentro.position.y), Vector2(x1, dentro.position.y), Vector2(x1, dentro.end.y), Vector2(x0, dentro.end.y)]), PackedColorArray([c0, c1, c1, c0]))
-		escreve_em("Batalhar!", bb.get_center() + Vector2(0, -2.0 if sb > 0.95 else 1.0), 40, Color("#fff6d8"), sb, true)
+		escreve_em("Batalhar!", bb.get_center() + Vector2(0, -2.0 if sb > 0.95 else 1.0), 46, Color("#fff6d8"), sb, true)
 		for sl: float in [-1.0, 1.0]:      # um losango dourado girando de cada lado da palavra
 			var cl := bb.get_center() + Vector2(sl * bb.size.x * 0.36, -3)
 			var gl := absf(cos(tv * 2.0))
@@ -4527,18 +4543,94 @@ func desenha_menu(vs: Vector2) -> void:
 		icone("cadeado", cad + Vector2(0, 1), 30.8, Color(1, 1, 1, 0.8))
 		escreve("Trancado", bl.get_center() + Vector2(17, 0), 28, Color(1, 1, 1, 0.45), true, true)
 		botoes.append({"r": bb, "f": nega_rival})
-	# ---- missões do dia: texto legível, progresso em números e o prêmio já pago marcado
+	draw_set_transform(Vector2.ZERO)
+	# ---- nos cantos, ao lado do logotipo: o baú do dia e as missões
 	var lista: Array = perfil.missoes_do_dia()
-	var my := bb.end.y + 12
-	if lista.all(func(m): return m.ok): escreve("Missões de hoje cumpridas! Novas em " + novas_missoes_em(), Vector2(vs.x / 2, my + 14), 19, Color("#9dffb0"), false)
-	else: escreve("Missões de hoje · +%d moedas cada · novas em %s" % [perfil.MISSAO_PREMIO, novas_missoes_em()], Vector2(vs.x / 2, my + 14), 18, Color(0.89, 0.94, 0.9, 0.85), false)
-	var mw := (vs.x - 24 - 16) / 3.0
-	for i in lista.size(): cartao_missao(Rect2(12 + i * (mw + 8), my + 32, mw, alt_m), lista[i], i)
+	var vem_l := 1.0 - pow(1.0 - clampf((abriu_l - 0.3) / 0.35, 0, 1), 3)
+	var raio_b := clampf(vs.x * 0.075, 36.0, 50.0)
+	var cy_b := BARRA + 22 + raio_b
+	var pronto_b: bool = perfil.bau_dia != Perfil.hoje()
+	var c_bau := Vector2(14 + raio_b - (1.0 - vem_l) * 140.0, cy_b)
+	var s_bau := botao_redondo(c_bau, raio_b, Color("#8a5a1c") if pronto_b else Color("#2b2f3a"), abre_bau_dia, "Baú" if pronto_b else novas_missoes_em(), pronto_b)
+	var bt := _t("ui/bau" if pronto_b else "ui/bau_aberto")
+	var lb := raio_b * 1.5 * s_bau
+	draw_set_transform(c_bau + Vector2(0, raio_b * 0.1), sin(tv * 9.0) * 0.09 * maxf(0.0, sin(tv * 1.6)) if pronto_b else 0.0)
+	draw_texture_rect(bt, Rect2(-lb / 2, -lb * 0.62, lb, lb), false, Color(1, 1, 1, 1.0 if pronto_b else 0.6))
+	draw_set_transform(Vector2.ZERO)
+	if pronto_b: aviso_redondo(c_bau + Vector2(raio_b * 0.72, -raio_b * 0.72), "!")
+	if tv - bau_dia_t < 1.4:      # as moedas do baú sobem
+		var ub := (tv - bau_dia_t) / 1.4
+		escreve("+%d" % perfil.BAU_DIARIO, c_bau + Vector2(raio_b + 34, -ub * 46.0), 30, Color("#ffd54f", 1.0 - ub * ub), true, true)
+		moeda_menu(c_bau + Vector2(raio_b - 2, -ub * 46.0), 11.0, 1.0 - ub * ub)
+	var feitas := lista.filter(func(m): return m.ok).size()
+	var c_mis := Vector2(vs.x - 14 - raio_b + (1.0 - vem_l) * 140.0, cy_b)
+	var s_mis := botao_redondo(c_mis, raio_b, Color("#2f6fb0"), abre_missoes, "Missões", feitas < lista.size())
+	for q in 3:      # o desenho: três linhas de uma lista, as cumpridas com visto
+		var yl := c_mis.y + (q - 1) * raio_b * 0.36 * s_mis
+		draw_rect(Rect2(c_mis.x - raio_b * 0.12, yl - 2.5, raio_b * 0.55 * s_mis, 5), Color(1, 1, 1, 0.9))
+		if q < feitas: visto(Vector2(c_mis.x - raio_b * 0.38, yl), 0.75 * s_mis, Color("#9dffb0"))
+		else: draw_rect(Rect2(c_mis.x - raio_b * 0.46, yl - 4, 8, 8), Color(1, 1, 1, 0.55))
+	aviso_redondo(c_mis + Vector2(raio_b * 0.72, -raio_b * 0.72), "%d/%d" % [feitas, lista.size()], Color("#2fae5e") if feitas == lista.size() else Color("#d8423e"))
 	desenha_abas(vs)
+	if missoes_abertas: desenha_missoes(vs, lista)
 	if revela.is_empty() and not perfil.novas.is_empty() and not fenda_fecha: abre_revela()
 	if not revela.is_empty(): desenha_revela(vs)
 	elif novo_rival_i >= 0 and novo_rival_t < 0.0: anuncia_rival()
 	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass, "mudo": true}]      # já está indo para a partida
+
+## Botão redondo dos cantos do lobby: disco com aro dourado, luz no alto, rótulo embaixo; devolve a escala (encolhe ao apertar).
+func botao_redondo(c: Vector2, raio: float, cor: Color, f: Callable, rotulo: String, chama: bool) -> float:
+	var r := Rect2(c - Vector2(raio, raio), Vector2(raio, raio) * 2)
+	var s := mola_menu(r)
+	if chama:
+		raios_menu(c, raio * 1.7, Color(1, 0.9, 0.5, 0.3), tv * 0.4)
+		brilho_menu(c, raio * 1.6, Color(cor.lightened(0.3), 0.4 + 0.15 * sin(tv * 3.0)))
+	bola(c + Vector2(0, 4), raio * s + 4, Color(0.02, 0.02, 0.06, 0.6))
+	bola(c, raio * s + 3, Color("#08090c"))
+	bola(c, raio * s, Color("#ffd98a"))
+	bola(c, raio * s - 4, cor)
+	disco(c - Vector2(0, raio * 0.38) * s, raio * 0.72 * s, raio * 0.42 * s, Color(1, 1, 1, 0.14))
+	var pl := Rect2(c.x - raio * 0.95, c.y + raio * 0.78, raio * 1.9, 24)
+	caixa(pl, Color(0.04, 0.03, 0.09, 0.9), Color("#ffd98a", 0.8), 2, 12)
+	escreve(rotulo, pl.get_center() + Vector2(0, -1), 16, Color("#fff6d8"), false)
+	botoes.append({"r": r.grow_individual(8, 8, 8, 30), "f": f})
+	return s
+
+## Bolinha de aviso num canto de botão: um número ou um "!".
+func aviso_redondo(c: Vector2, txt: String, cor := Color("#d8423e")) -> void:
+	var w := maxf(22.0, fonte.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 12)
+	var s := 1.0 + 0.12 * maxf(0.0, sin(tv * 4.0))
+	caixa(Rect2(c.x - w * s / 2, c.y - 11 * s, w * s, 22 * s), cor, Color.WHITE, 2, 11)
+	escreve(txt, c + Vector2(0, -1), 15, Color.WHITE, false)
+
+var bau_dia_t := -9.0            # quando o baú do dia foi aberto (as moedas sobem)
+func abre_bau_dia() -> void:
+	if perfil.abre_bau_diario() > 0:
+		bau_dia_t = tv
+		som.toca("bau_abre"); som.toca("moeda")
+	else: som.toca("nega")
+
+var missoes_abertas := false
+var missoes_t := -9.0
+func abre_missoes() -> void:
+	missoes_abertas = true; missoes_t = tv; som.toca("clique")
+
+## Painel das missões do dia, por cima do lobby: as três em cartões largos. Qualquer toque fecha.
+func desenha_missoes(vs: Vector2, lista: Array) -> void:
+	var a := clampf((tv - missoes_t) / 0.18, 0, 1)
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.01, 0.04, 0.72 * a))
+	var alt_c := 112.0
+	var pn := Rect2(16, vs.y / 2 - (150 + lista.size() * (alt_c + 12)) / 2.0 + (1.0 - a) * 40.0, vs.x - 32, 150 + lista.size() * (alt_c + 12))
+	caixa(pn, Color(0.07, 0.06, 0.13, 0.98), Color("#4ab8e8", 0.95), 4, 22)
+	degrade(pn.grow(-6), Color(0.14, 0.3, 0.55, 0.5), Color(0.14, 0.3, 0.55, 0.0))
+	verniz(pn, 22.0, Color("#8fdcff"))
+	raios_menu(Vector2(vs.x / 2, pn.position.y + 44), 170, Color(0.5, 0.8, 1.0, 0.16), tv * 0.2)
+	escreve("Missões de hoje", Vector2(vs.x / 2, pn.position.y + 44), 40, Color("#fff1d0"), true, true)
+	if lista.all(func(m): return m.ok): escreve("Todas cumpridas! Novas em " + novas_missoes_em(), Vector2(vs.x / 2, pn.position.y + 84), 19, Color("#9dffb0"), false)
+	else: escreve("+%d moedas cada · novas em %s" % [perfil.MISSAO_PREMIO, novas_missoes_em()], Vector2(vs.x / 2, pn.position.y + 84), 19, Color(0.89, 0.94, 0.9, 0.9), false)
+	for i in lista.size(): cartao_missao(Rect2(pn.position.x + 16, pn.position.y + 106 + i * (alt_c + 12), pn.size.x - 32, alt_c), lista[i], i)
+	escreve("toque para fechar", Vector2(vs.x / 2, pn.end.y - 20), 16, Color(1, 1, 1, 0.55), false)
+	botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): missoes_abertas = false; som.toca("clique")}]
 
 ## Vai para a partida pela fenda. Com o baralho incompleto não há partida: comeca() leva direto para a tela de baralho.
 func batalha() -> void:

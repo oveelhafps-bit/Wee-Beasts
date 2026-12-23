@@ -16,6 +16,8 @@ const PAGA_TOTEM := 10                                         # por totem ou Co
 const BAU := [20, 30, 40, 50, 60]                              # o que pode vir no baú da vitória
 const BAU_CHEIO := 150                                         # uma vitória em cada 12 traz o baú cheio
 const MISSAO_PREMIO := 100
+const BAU_DIARIO := 50          # moedas do baú que o lobby dá uma vez por dia
+var bau_dia := ""               # o dia em que o baú diário foi aberto pela última vez
 ## Missões do dia, com a meta de cada tipo. Cada dia sai uma de três famílias diferentes, para nunca vir duas parecidas.
 const MISSOES := {"vitoria": 2, "seguidas": 2, "intacto": 2, "time": 1, "rival": 1, "totens": 3, "dano": 4000, "coracao": 1, "avalanche": 2500,
 	"cartas": 60, "todas": 2, "caras": 6, "partidas": 4, "el": 8, "forte": 8, "feiticos": 12, "voa": 8}
@@ -52,6 +54,7 @@ func carrega() -> void:
 	audio = clampi(int(s.get("audio", 2)), 0, 2)
 	vibrar = bool(s.get("vibrar", true))
 	leve = bool(s.get("leve", false))
+	bau_dia = str(s.get("bau_dia", "")) if typeof(s.get("bau_dia", "")) == TYPE_STRING else ""
 	v = int(s.get("v", 0)); d = int(s.get("d", 0)); e = int(s.get("e", 0)); seq = int(s.get("seq", 0))
 	moedas = maxi(0, int(s.get("moedas", 0)))
 	tutor = bool(s.get("tutor", false))
@@ -77,7 +80,7 @@ func carrega() -> void:
 
 func salva() -> void:
 	var f := FileAccess.open(ARQUIVO, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"rival": rival, "venceu": venceu, "audio": audio, "vibrar": vibrar, "leve": leve, "v": v, "d": d, "e": e, "seq": seq,
+	f.store_string(JSON.stringify({"rival": rival, "venceu": venceu, "audio": audio, "vibrar": vibrar, "leve": leve, "bau_dia": bau_dia, "v": v, "d": d, "e": e, "seq": seq,
 		"baralho": baralho, "moedas": moedas, "niveis": niveis, "missoes": missoes, "trofeus": trofeus, "ligaMax": liga_max, "tutor": tutor, "novas": novas}))
 
 # ---------- rivais, cartas e níveis ----------
@@ -150,6 +153,14 @@ static func milhar(n: int) -> String:
 	return ("-" if n < 0 else "") + t
 
 # ---------- missões do dia ----------
+## Baú diário: uma vez por dia, de graça. Devolve quantas moedas deu (0 se o de hoje já foi aberto).
+func abre_bau_diario() -> int:
+	if bau_dia == hoje(): return 0
+	bau_dia = hoje()
+	moedas += BAU_DIARIO
+	salva()
+	return BAU_DIARIO
+
 static func hoje() -> String:
 	var t := Time.get_date_dict_from_system()
 	return "%d-%d-%d" % [t.year, t.month, t.day]
