@@ -12,7 +12,7 @@ var sorte := RandomNumberGenerator.new()
 func _init() -> void:
 	var alt := 0.0
 	for r: Rect2 in IMP.values(): alt = maxf(alt, r.end.y)
-	im = Image.create(1024, ceili(alt / 16.0) * 16, false, Image.FORMAT_RGBA8)
+	im = Image.create(2048, ceili(alt / 32.0) * 32, false, Image.FORMAT_RGBA8)
 	for nome: String in IMP:
 		sorte.seed = hash(nome)
 		var r: Rect2 = IMP[nome]
@@ -26,7 +26,7 @@ func _init() -> void:
 func pinta(r: Rect2i, f: Callable) -> void:
 	for y in r.size.y:
 		for x in r.size.x:
-			im.set_pixel(r.position.x + x, r.position.y + y, f.call(Vector2(x + 0.5 - r.size.x / 2.0, y + 0.5 - r.size.y / 2.0)))
+			im.set_pixel(r.position.x + x, r.position.y + y, f.call(Vector2((x + 0.5 - r.size.x / 2.0) / 2.0, (y + 0.5 - r.size.y / 2.0) / 2.0)))      # as contas das peças estão na medida antiga, metade desta
 
 # ---------- contas de distância (em pixels; negativo é dentro) ----------
 static func circ(p: Vector2, c: Vector2, r: float) -> float:

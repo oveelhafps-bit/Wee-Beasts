@@ -2976,18 +2976,18 @@ func luz_borda(r: Rect2, g: float, cor: Color) -> void:
 var _bordas := {}
 var _bordas_velhas := {}
 
-## As peças dos golpes, tiros, quedas e feitiços: o lugar de cada uma em arte/efeitos/impacto.png (feita por testes/faz_impacto.gd).
+## As peças dos golpes, tiros, quedas e feitiços: o lugar de cada uma em arte/efeitos/impacto.png (feita por testes/faz_impacto.gd, com o dobro dos pontos: as contas das peças seguem na medida antiga).
 ## Tudo que sai da mesma imagem vira um desenho só na placa; linha com borda lisa e polígono custam um desenho cada.
 const IMP := {
-	"onda": Rect2(0, 0, 192, 192), "aro": Rect2(192, 0, 192, 192), "estrela": Rect2(384, 0, 128, 128), "rachadura1": Rect2(512, 0, 192, 128),
-	"rachadura2": Rect2(704, 0, 192, 128), "corte": Rect2(896, 0, 80, 128), "mais": Rect2(976, 0, 48, 48), "brasa": Rect2(976, 48, 32, 32),
-	"chama": Rect2(384, 128, 64, 64), "gota": Rect2(448, 128, 64, 64), "folha": Rect2(512, 128, 64, 64), "raio": Rect2(576, 128, 64, 64),
-	"lasca1": Rect2(640, 128, 64, 64), "lasca2": Rect2(704, 128, 64, 64), "lasca3": Rect2(768, 128, 64, 64), "t_agua": Rect2(832, 128, 64, 64),
-	"t_fogo": Rect2(896, 128, 64, 64), "t_esporo": Rect2(960, 128, 64, 64), "fumaca1": Rect2(0, 192, 96, 96), "fumaca2": Rect2(96, 192, 96, 96),
-	"queimado": Rect2(192, 192, 128, 88), "poca": Rect2(320, 192, 128, 88), "respingo": Rect2(448, 192, 128, 96), "fino": Rect2(576, 192, 96, 96),
-	"vento": Rect2(672, 192, 96, 96), "brilho": Rect2(768, 192, 64, 64), "boca": Rect2(832, 192, 64, 64), "t_espinho": Rect2(896, 192, 64, 64),
-	"t_raio": Rect2(960, 192, 64, 64), "arco1": Rect2(0, 290, 132, 40), "arco2": Rect2(136, 290, 132, 40), "risca": Rect2(272, 296, 128, 24),
-	"t_cristal": Rect2(404, 290, 64, 40)}
+	"onda": Rect2(0, 0, 384, 384), "aro": Rect2(384, 0, 384, 384), "estrela": Rect2(768, 0, 256, 256), "rachadura1": Rect2(1024, 0, 384, 256),
+	"rachadura2": Rect2(1408, 0, 384, 256), "corte": Rect2(1792, 0, 160, 256), "mais": Rect2(1952, 0, 96, 96), "brasa": Rect2(1952, 96, 64, 64),
+	"chama": Rect2(768, 256, 128, 128), "gota": Rect2(896, 256, 128, 128), "folha": Rect2(1024, 256, 128, 128), "raio": Rect2(1152, 256, 128, 128),
+	"lasca1": Rect2(1280, 256, 128, 128), "lasca2": Rect2(1408, 256, 128, 128), "lasca3": Rect2(1536, 256, 128, 128), "t_agua": Rect2(1664, 256, 128, 128),
+	"t_fogo": Rect2(1792, 256, 128, 128), "t_esporo": Rect2(1920, 256, 128, 128), "fumaca1": Rect2(0, 384, 192, 192), "fumaca2": Rect2(192, 384, 192, 192),
+	"queimado": Rect2(384, 384, 256, 176), "poca": Rect2(640, 384, 256, 176), "respingo": Rect2(896, 384, 256, 192), "fino": Rect2(1152, 384, 192, 192),
+	"vento": Rect2(1344, 384, 192, 192), "brilho": Rect2(1536, 384, 128, 128), "boca": Rect2(1664, 384, 128, 128), "t_espinho": Rect2(1792, 384, 128, 128),
+	"t_raio": Rect2(1920, 384, 128, 128), "arco1": Rect2(0, 580, 264, 80), "arco2": Rect2(272, 580, 264, 80), "risca": Rect2(544, 592, 256, 48),
+	"t_cristal": Rect2(808, 580, 128, 80)}
 const IMP_TX := preload("res://arte/efeitos/impacto.png")      # já entra na abertura do jogo: a primeira pancada da partida não espera por ela
 
 ## Efeitos quadro a quadro feitos no Blender (ferramentas/folhas.py): uma linha por efeito, 12 quadros de 320 pontos. O segundo número é
