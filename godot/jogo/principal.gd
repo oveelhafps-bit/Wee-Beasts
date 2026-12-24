@@ -2223,6 +2223,7 @@ func desenha_voos() -> void:
 
 # ---------- desenho ----------
 func _draw() -> void:
+	entrega_luz()
 	cursor_maozinha()
 	botoes.clear()
 	_novas = 0
@@ -4197,6 +4198,63 @@ func lustro(dentro: Rect2, lz: float, a := 0.26, larg := 44.0) -> void:
 
 ## Brilho redondo que some na beirada: uma textura só, pintada na hora (halos, clarões, vaga-lumes e a bruma do pântano).
 var _brilho_menu: GradientTexture2D
+## ---- Camada de luz: um nó por cima de tudo que SOMA a cor ao que está embaixo (como o brilho que estoura numa foto). Clarões,
+## raios e faíscas das festas vão nela: ficam luminosos em vez de parecerem tinta amarela por cima da cena. Quem desenha pede com
+## luz(), luz_raios(), luz_forma(); o pedido de um quadro aparece no seguinte.
+var luzes: Node2D
+var fila_luz: Array = []
+var luz_pronta: Array = []
+func luz(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
+	if r < 0.5 or cor.a <= 0.004: return
+	fila_luz.append([0, base_menu * c, r * base_menu.get_scale().x, cor, achata])
+
+## Raios finos saindo de um ponto, cada um de um comprimento, tremulando; somem na ponta.
+func luz_raios(c: Vector2, r: float, cor: Color, giro: float, n := 14, larg := 0.05) -> void:
+	if r < 4.0 or cor.a <= 0.004: return      # sem tamanho não há triângulo para desenhar
+	fila_luz.append([1, base_menu * c, r * base_menu.get_scale().x, cor, giro, n, larg])
+
+func luz_forma(pontos: PackedVector2Array, cores: PackedColorArray) -> void:
+	var cx := Rect2(pontos[0], Vector2.ZERO)
+	for pt in pontos: cx = cx.expand(pt)
+	if cx.size.x < 2.0 or cx.size.y < 2.0: return
+	fila_luz.append([2, base_menu * pontos, cores])
+
+func entrega_luz() -> void:
+	if fila_luz.is_empty() and luz_pronta.is_empty(): return
+	if luzes == null:
+		luzes = Node2D.new()
+		var soma := CanvasItemMaterial.new()
+		soma.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		luzes.material = soma
+		luzes.z_index = 40
+		luzes.draw.connect(desenha_luzes)
+		add_child(luzes)
+	luz_pronta = fila_luz
+	fila_luz = []
+	luzes.queue_redraw()
+
+func desenha_luzes() -> void:
+	if _brilho_menu == null: return
+	for l: Array in luz_pronta:
+		match l[0]:
+			0:
+				var rr: float = l[2]
+				var ach: float = l[4]
+				var pc: Vector2 = l[1]
+				luzes.draw_texture_rect(_brilho_menu, Rect2(pc - Vector2(rr, rr * ach), Vector2(rr, rr * ach) * 2.0), false, l[3])
+			1:
+				var cr: Color = l[3]
+				var po: Vector2 = l[1]
+				var nr: int = l[5]
+				for i in nr:
+					var ang: float = l[4] + i * TAU / nr + sin(i * 12.9898) * 0.25
+					var comp: float = l[2] * (0.55 + 0.45 * absf(sin(i * 78.233 + tv * 0.9)))
+					var meia: float = l[6] * (0.6 + 0.8 * absf(sin(i * 3.7)))
+					var cc := Color(cr, cr.a * (0.55 + 0.45 * sin(tv * 2.3 + i * 1.7)))
+					luzes.draw_polygon(PackedVector2Array([po, po + Vector2.from_angle(ang - meia) * comp, po + Vector2.from_angle(ang + meia) * comp]), PackedColorArray([cc, Color(cr, 0.0), Color(cr, 0.0)]))
+			2:
+				luzes.draw_polygon(l[1], l[2])
+
 func brilho_menu(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
 	if _brilho_menu == null:
 		var g := Gradient.new()
@@ -4702,7 +4760,7 @@ func desenha_bau_dia(vs: Vector2) -> void:
 	var c := Vector2(vs.x / 2, vs.y * 0.5)
 	var pe := c + Vector2(0, 0.272 * tam)
 	var boca := c + Vector2(0, -0.13 * tam)
-	var luz := Color(1, 0.84, 0.4)
+	var cor_luz := Color(1, 0.84, 0.4)
 	var k := tam / 512.0
 	if d < BAU_DIA_ABRE:
 		var cai := clampf(d / 0.32, 0, 1)
@@ -4714,8 +4772,12 @@ func desenha_bau_dia(vs: Vector2) -> void:
 		var xt := sin(tv * 58.0) * 6.0 * q
 		if dq > 0.0 and dq < 0.3:      # poeira do tombo
 			for sp: float in [-1.0, 1.0]: brilho_menu(pe + Vector2(sp * (40.0 + dq * 260.0), -6), 34.0 * (1.0 - dq / 0.3) + 10.0, Color(1, 1, 1, 0.28 * (1.0 - dq / 0.3)), 0.5)
-		brilho_menu(boca, tam * (0.5 + 0.6 * q), Color(luz, 0.75 * q * some))
-		raios_menu(boca, tam * 1.1 * q, Color(luz, (0.2 + 0.3 * bate) * q), tv * 0.8)
+		brilho_menu(boca, tam * (0.5 + 0.6 * q), Color(cor_luz, 0.4 * q * some))
+		luz(boca + Vector2(xt, 0), tam * (0.6 + 0.7 * q), Color(1.0, 0.7, 0.25, 0.55 * q * (0.7 + 0.3 * bate)))
+		luz_raios(boca + Vector2(xt, 0), tam * 1.5 * q, Color(1.0, 0.8, 0.4, (0.25 + 0.5 * bate) * q), tv * 0.6, 12, 0.045)
+		for qf in 10:      # faíscas escapando pela fresta, mais a cada batida
+			var uf := fposmod(tv * (1.4 + 0.3 * (qf % 3)) + qf * 0.37, 1.0)
+			luz(boca + Vector2((fposmod(qf * 0.618, 1.0) - 0.5) * tam * 0.7 * (0.4 + uf), -uf * tam * 0.7 * q), 9.0 * (1.0 - uf) + 3.0, Color(1.0, 0.85, 0.45, q * (1.0 - uf)))
 		elipse(pe, 0.38 * tam * (1.0 - alto / vs.y), 0.07 * tam * (1.0 - alto / vs.y), Color(0, 0, 0, 0.4 * esc))
 		var base_b := Transform2D(0.0, Vector2(1.0 + 0.05 * bate, 1.0 - 0.07 * bate), 0.0, pe + Vector2(xt, -alto - quica))
 		draw_set_transform_matrix(base_b)
@@ -4733,16 +4795,32 @@ func desenha_bau_dia(vs: Vector2) -> void:
 		bau_dia_abriu = true
 		som.toca("bau_abre"); som.toca("moeda")
 		vibra("festa")
-		estoura_menu(boca, "", luz, 34, 820.0, 0.9)
+		estoura_menu(boca, "", cor_luz, 34, 820.0, 0.9)
 	var sobe := minf(1.0, o / 0.25)
-	# coluna de luz saindo da boca
-	var larg_c := tam * (0.26 + 0.05 * sin(tv * 5.0))
-	var alt_c := vs.y * 0.6 * sobe
-	var ac := (0.5 + 0.12 * sin(tv * 7.0)) * some
-	draw_polygon(PackedVector2Array([boca + Vector2(-larg_c, 0), boca + Vector2(larg_c, 0), boca + Vector2(larg_c * 2.1, -alt_c), boca + Vector2(-larg_c * 2.1, -alt_c)]), PackedColorArray([Color(1, 0.92, 0.6, ac), Color(1, 0.92, 0.6, ac), Color(1, 0.85, 0.4, 0.0), Color(1, 0.85, 0.4, 0.0)]))
-	raios_menu(boca, tam * 1.7 * minf(1.0, 0.3 + o * 4.0), Color(luz, 0.5 * some), tv * 0.5)
-	raios_menu(boca, tam * 1.2 * minf(1.0, 0.3 + o * 4.0), Color(1, 1, 0.85, 0.3 * some), -tv * 0.8)
-	brilho_menu(boca, tam * (0.9 + 0.5 * exp(-2.2 * o)), Color(luz, (0.5 + 0.45 * exp(-2.2 * o)) * some))
+	# coluna de luz saindo da boca, raios finos girando nos dois sentidos e o clarão quente: tudo na camada que soma
+	var larg_c := tam * (0.24 + 0.04 * sin(tv * 5.0))
+	var alt_c := vs.y * 0.62 * sobe
+	var ac := (0.3 + 0.08 * sin(tv * 7.0)) * some * (1.0 - 0.45 * minf(1.0, o / 0.8))
+	luz_forma(PackedVector2Array([boca + Vector2(-larg_c, 0), boca + Vector2(larg_c, 0), boca + Vector2(larg_c * 2.3, -alt_c), boca + Vector2(-larg_c * 2.3, -alt_c)]), PackedColorArray([Color(1, 0.8, 0.4, ac), Color(1, 0.8, 0.4, ac), Color(1, 0.7, 0.3, 0.0), Color(1, 0.7, 0.3, 0.0)]))
+	luz_forma(PackedVector2Array([boca + Vector2(-larg_c * 0.45, 0), boca + Vector2(larg_c * 0.45, 0), boca + Vector2(larg_c * 0.8, -alt_c * 0.8), boca + Vector2(-larg_c * 0.8, -alt_c * 0.8)]), PackedColorArray([Color(1, 1, 0.8, ac * 0.6), Color(1, 1, 0.8, ac * 0.6), Color(1, 0.9, 0.6, 0.0), Color(1, 0.9, 0.6, 0.0)]))
+	var cresce := minf(1.0, 0.3 + o * 4.0)
+	var quente := exp(-2.2 * o)
+	raios_menu(boca, tam * 1.5 * cresce, Color(cor_luz, 0.16 * some), tv * 0.5)
+	luz_raios(boca, tam * 2.3 * cresce, Color(1.0, 0.78, 0.35, (0.3 + 0.25 * quente) * some), tv * 0.35, 16, 0.05)
+	luz_raios(boca, tam * 1.5 * cresce, Color(1.0, 0.95, 0.7, (0.2 + 0.25 * quente) * some), -tv * 0.55, 11, 0.035)
+	luz(boca, tam * (1.0 + 0.6 * quente), Color(1.0, 0.72, 0.3, (0.28 + 0.6 * quente) * some))
+	luz(boca, tam * 0.45, Color(1.0, 0.95, 0.75, (0.12 + 0.75 * quente + 0.05 * sin(tv * 9.0)) * some))
+	luz(boca, tam * (1.9 + 1.2 * quente), Color(1.0, 0.9, 0.6, 0.9 * quente * some), 0.05)      # um risco de luz deitado, como o reflexo de uma lente
+	for qf in 46:      # faíscas subindo da boca, cada uma com o seu rastro
+		var df := 1.1 + 0.9 * fposmod(qf * 0.377, 1.0)
+		var uf := fposmod((o + qf * 0.13) / df, 1.0)
+		if o < qf * 0.02: continue
+		var semf := fposmod(qf * 0.618034, 1.0)
+		var xf := (semf - 0.5) * tam * (0.5 + 2.0 * uf) + sin(tv * 3.0 + qf) * 8.0
+		var pf := boca + Vector2(xf, -uf * vs.y * (0.3 + 0.25 * semf))
+		var af := sin(uf * PI) * some * (0.6 + 0.4 * sin(tv * 11.0 + qf * 2.3))
+		luz(pf, 7.0 + 6.0 * semf, Color(1.0, 0.8 + 0.2 * semf, 0.4, af))
+		luz(pf + Vector2(0, 12), 4.0, Color(1.0, 0.7, 0.3, af * 0.5), 2.2)
 	for qa in 2:      # dois anéis que se espalham
 		var oa := o - qa * 0.16
 		if oa > 0.0 and oa < 0.7: draw_arc(boca, tam * (0.3 + oa * 2.6), 0, TAU, 56, Color(1, 0.95, 0.7, 1.0 - oa / 0.7), 7.0 * (1.0 - oa / 0.7) + 1.0, true)
@@ -4758,7 +4836,10 @@ func desenha_bau_dia(vs: Vector2) -> void:
 		var sem := fposmod(qm * 0.618034, 1.0)
 		var vel := Vector2((sem - 0.5) * tam * 2.6, -tam * (2.3 + 1.2 * fposmod(qm * 0.377, 1.0)))
 		var pm := boca + vel * tm + Vector2(0, tam * 3.4) * tm * tm
-		moeda_menu(pm, 9.0 + 6.0 * fposmod(qm * 0.23, 1.0), clampf((1.5 - tm) / 0.3, 0, 1) * some, 1.0 + sem)
+		var am := clampf((1.5 - tm) / 0.3, 0, 1) * some
+		moeda_menu(pm, 9.0 + 6.0 * fposmod(qm * 0.23, 1.0), am, 1.0 + sem)
+		var glint := maxf(0.0, sin(tv * 9.0 + qm * 2.1))      # a moeda rebrilha quando vira para a luz
+		if glint > 0.7: luz(pm, 16.0 * glint, Color(1, 0.95, 0.7, am * (glint - 0.7) * 3.0))
 	for qe in 12:      # estrelinhas piscando em volta
 		var ae := qe * TAU / 12.0 + tv * 0.3
 		var re := tam * (0.75 + 0.35 * fposmod(qe * 0.618, 1.0))
@@ -6454,21 +6535,36 @@ func fogos_vitoria(vs: Vector2, tf: float) -> void:
 		if u < 0.45:      # o rastro subindo
 			var su := u / 0.45
 			var pr := Vector2(alvo.x + (0.5 - sem) * 60.0 * (1.0 - su), lerpf(vs.y * 0.6, alvo.y, 1.0 - pow(1.0 - su, 2)))
-			brilho_menu(pr, 7.0, Color(1, 0.95, 0.8, 0.9))
-			draw_line(pr, pr + Vector2(0, 26), Color(1, 0.9, 0.6, 0.4), 2.0)
+			luz(pr, 9.0, Color(1, 0.95, 0.8, 0.95))
+			luz(pr + Vector2(0, 16), 5.0, Color(1, 0.8, 0.5, 0.6), 3.5)
 			continue
 		var ab := (u - 0.45) / 1.3
 		if ab > 1.0: continue
 		var abre := 1.0 - pow(1.0 - ab, 3)
 		var raio := (56.0 + 44.0 * sem) * abre
 		var af := 1.0 - ab * ab
-		if ab < 0.15: brilho_menu(alvo, 90.0 * (1.0 - ab / 0.15) + 20.0, Color(1, 1, 0.9, 0.7 * (1.0 - ab / 0.15)))
-		for g in 18:
-			var ang := g * TAU / 18.0 + sem * 3.0
+		if ab < 0.2: luz(alvo, 130.0 * (1.0 - ab / 0.2) + 30.0, Color(1, 1, 0.9, 0.9 * (1.0 - ab / 0.2)))
+		luz(alvo, raio * 1.5, Color(cf, 0.22 * af))      # o clarão colorido que a flor deixa no céu
+		for g in 22:
+			var ang := g * TAU / 22.0 + sem * 3.0
 			for cam in 2:
 				var rr := raio * (1.0 if cam == 0 else 0.58)
-				var pg := alvo + Vector2(cos(ang + cam * 0.17), sin(ang + cam * 0.17)) * rr + Vector2(0, 46.0 * ab * ab)
-				brilho_menu(pg, 5.0 - cam * 1.5, Color(cf.lightened(0.25 * cam), af * (0.6 + 0.4 * sin(tv * 22.0 + g))))
+				var dirg := Vector2(cos(ang + cam * 0.17), sin(ang + cam * 0.17))
+				var cai := Vector2(0, 46.0 * ab * ab)
+				var pisca := 0.6 + 0.4 * sin(tv * 22.0 + g)
+				for rastro in 3:      # cada faísca arrasta dois pontos mais fracos atrás dela
+					luz(alvo + dirg * rr * (1.0 - rastro * 0.13) + cai, (6.0 - cam * 1.5) * (1.0 - rastro * 0.28), Color(cf.lightened(0.3 * cam), af * pisca * (1.0 - rastro * 0.36)))
+	# luz dourada atrás das feras que comemoram, e brilhos piscando na faixa do título
+	var ct := Vector2(vs.x / 2, vs.y * 0.1)
+	var chega := clampf(tf / 0.6, 0, 1)
+	luz(ct, vs.x * 0.7, Color(1.0, 0.75, 0.3, 0.26 * chega))
+	luz_raios(ct, vs.x * 0.95 * chega, Color(1.0, 0.82, 0.4, 0.2 * chega), tv * 0.2, 16, 0.05)
+	for qb in 9:
+		var bb2 := maxf(0.0, sin(tv * 3.2 + qb * 2.4))
+		var pb2 := Vector2(vs.x * (0.14 + 0.72 * fposmod(qb * 0.618034, 1.0)), vs.y * (0.115 + 0.05 * fposmod(qb * 0.377, 1.0)))
+		luz(pb2, 22.0 * bb2, Color(1, 0.95, 0.7, bb2 * chega))
+		luz(pb2, 46.0 * bb2, Color(1, 0.95, 0.7, 0.8 * bb2 * chega), 0.06)
+		luz(pb2, 46.0 * bb2 * 0.06, Color(1, 0.95, 0.7, 0.8 * bb2 * chega), 16.0)
 
 ## Confete caindo por cima do painel da vitória: uma chuva forte nos primeiros segundos, depois só alguns papéis de vez em quando.
 func confete_vitoria(vs: Vector2, tf: float) -> void:
@@ -6900,6 +6996,14 @@ func desenha_bau(c: Vector2, tam := 190.0, a := 1.0) -> void:
 		draw_texture_rect(_t("ui/bau_aberto"), Rect2(-tam / 2, -tam * 0.892, tam, tam), false, Color(1, 1, 1, a))
 		draw_set_transform_matrix(base_menu)
 		if d < 0.22: brilho_menu(bau_boca, tam * 0.9, Color(1, 1, 0.9, 1.0 - d / 0.22))
+		var qv := exp(-2.5 * d)
+		luz(bau_boca, tam * (0.8 + 0.5 * qv), Color(1.0, 0.72, 0.3, (0.3 + 0.5 * qv) * a * calma))
+		luz_raios(bau_boca, tam * 1.5 * minf(1.0, 0.3 + d * 5.0), Color(1.0, 0.8, 0.4, 0.4 * a * calma), tv * 0.4, 14, 0.05)
+		luz(bau_boca, tam * (1.2 + 1.0 * qv), Color(1.0, 0.9, 0.6, 0.8 * qv * a), 0.05)
+		for qf in 16:      # faíscas subindo
+			var uf := fposmod((d + qf * 0.19) / 1.3, 1.0)
+			var semf := fposmod(qf * 0.618034, 1.0)
+			luz(bau_boca + Vector2((semf - 0.5) * tam * (0.4 + 1.1 * uf), -uf * tam * 0.9), 5.0 + 4.0 * semf, Color(1.0, 0.85, 0.45, sin(uf * PI) * a * calma))
 		for qa in 2:      # dois anéis de luz se espalham da boca
 			var oa := d - qa * 0.14
 			if oa > 0.0 and oa < 0.6: draw_arc(bau_boca, tam * (0.3 + oa * 1.9), 0, TAU, 48, Color(1, 0.95, 0.7, (1.0 - oa / 0.6) * a), 5.0 * (1.0 - oa / 0.6) + 1.0, true)
