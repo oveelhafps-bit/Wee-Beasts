@@ -4571,10 +4571,6 @@ func desenha_menu(vs: Vector2) -> void:
 	draw_texture_rect(bt, Rect2(-lb / 2, -lb * 0.62, lb, lb), false, Color(1, 1, 1, 1.0 if pronto_b else 0.6))
 	draw_set_transform(Vector2.ZERO)
 	if pronto_b: aviso_redondo(c_bau + Vector2(raio_b * 0.72, -raio_b * 0.72), "!")
-	if tv - bau_dia_t < 1.4:      # as moedas do baú sobem
-		var ub := (tv - bau_dia_t) / 1.4
-		escreve("+%d" % perfil.BAU_DIARIO, c_bau + Vector2(raio_b + 34, -ub * 46.0), 30, Color("#ffd54f", 1.0 - ub * ub), true, true)
-		moeda_menu(c_bau + Vector2(raio_b - 2, -ub * 46.0), 11.0, 1.0 - ub * ub)
 	var feitas := lista.filter(func(m): return m.ok).size()
 	var c_mis := Vector2(vs.x - 14 - raio_b + (1.0 - vem_l) * 140.0, cy_b)
 	var s_mis := botao_redondo(c_mis, raio_b, Color("#2f6fb0"), abre_missoes, "Missões", feitas < lista.size())
@@ -4586,6 +4582,7 @@ func desenha_menu(vs: Vector2) -> void:
 	aviso_redondo(c_mis + Vector2(raio_b * 0.72, -raio_b * 0.72), "%d/%d" % [feitas, lista.size()], Color("#2fae5e") if feitas == lista.size() else Color("#d8423e"))
 	desenha_abas(vs)
 	if missoes_abertas: desenha_missoes(vs, lista)
+	desenha_bau_dia(vs)
 	if revela.is_empty() and not perfil.novas.is_empty() and not fenda_fecha: abre_revela()
 	if not revela.is_empty(): desenha_revela(vs)
 	elif novo_rival_i >= 0 and novo_rival_t < 0.0: anuncia_rival()
@@ -4675,11 +4672,108 @@ func aviso_redondo(c: Vector2, txt: String, cor := Color("#d8423e")) -> void:
 	escreve(txt, c + Vector2(0, -1), 15, Color.WHITE, false)
 
 var bau_dia_t := -9.0            # quando o baú do dia foi aberto (as moedas sobem)
+var bau_dia_abriu := true        # a tampa já saltou nesta abertura
+const BAU_DIA_ABRE := 1.15       # o baú cai e chacoalha até aqui; então abre
+const BAU_DIA_DUR := 3.6
 func abre_bau_dia() -> void:
 	if perfil.abre_bau_diario() > 0:
 		bau_dia_t = tv
-		som.toca("bau_abre"); som.toca("moeda")
+		bau_dia_abriu = false
+		som.toca("chacoalha")
 	else: som.toca("nega")
+
+## Toque durante a abertura do baú do dia: antes de abrir, abre na hora; depois, fecha a cena.
+func pula_bau_dia() -> void:
+	var d := tv - bau_dia_t
+	if d < BAU_DIA_ABRE: bau_dia_t = tv - BAU_DIA_ABRE
+	elif d > BAU_DIA_ABRE + 0.5: bau_dia_t = minf(bau_dia_t, tv - BAU_DIA_DUR + 0.3)
+
+## A abertura do baú do dia, por cima do lobby: a tela escurece, o baú cai do alto, chacoalha com a luz escapando pela tampa e
+## abre num clarão, com uma coluna de luz, um anel que se espalha, uma fonte de moedas e o prêmio contando até o valor.
+func desenha_bau_dia(vs: Vector2) -> void:
+	var d := tv - bau_dia_t
+	if d < 0.0 or d >= BAU_DIA_DUR: return
+	botoes.clear()
+	botoes.append({"r": Rect2(Vector2.ZERO, vs), "f": pula_bau_dia, "mudo": true})
+	var some := clampf((BAU_DIA_DUR - d) / 0.3, 0, 1)
+	var esc := clampf(d / 0.25, 0, 1) * some
+	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.01, 0.05, 0.8 * esc))
+	var tam := minf(vs.x * 0.62, 340.0)
+	var c := Vector2(vs.x / 2, vs.y * 0.5)
+	var pe := c + Vector2(0, 0.272 * tam)
+	var boca := c + Vector2(0, -0.13 * tam)
+	var luz := Color(1, 0.84, 0.4)
+	var k := tam / 512.0
+	if d < BAU_DIA_ABRE:
+		var cai := clampf(d / 0.32, 0, 1)
+		var alto := (1.0 - cai * cai) * vs.y * 0.62
+		var dq := d - 0.32
+		var quica := exp(-8.0 * dq) * absf(sin(dq * 17.0)) * 46.0 if dq > 0.0 else 0.0
+		var q := clampf((d - 0.45) / (BAU_DIA_ABRE - 0.45), 0, 1)
+		var bate := pow(absf(sin(q * PI * 4.0)), 0.7) * (0.25 + 0.75 * q) if q > 0.0 else 0.0
+		var xt := sin(tv * 58.0) * 6.0 * q
+		if dq > 0.0 and dq < 0.3:      # poeira do tombo
+			for sp: float in [-1.0, 1.0]: brilho_menu(pe + Vector2(sp * (40.0 + dq * 260.0), -6), 34.0 * (1.0 - dq / 0.3) + 10.0, Color(1, 1, 1, 0.28 * (1.0 - dq / 0.3)), 0.5)
+		brilho_menu(boca, tam * (0.5 + 0.6 * q), Color(luz, 0.75 * q * some))
+		raios_menu(boca, tam * 1.1 * q, Color(luz, (0.2 + 0.3 * bate) * q), tv * 0.8)
+		elipse(pe, 0.38 * tam * (1.0 - alto / vs.y), 0.07 * tam * (1.0 - alto / vs.y), Color(0, 0, 0, 0.4 * esc))
+		var base_b := Transform2D(0.0, Vector2(1.0 + 0.05 * bate, 1.0 - 0.07 * bate), 0.0, pe + Vector2(xt, -alto - quica))
+		draw_set_transform_matrix(base_b)
+		var txb := _t("ui/bau")
+		draw_texture_rect_region(txb, Rect2(-tam / 2, -tam * 0.892 + BAU_TAMPA * k, tam, (512.0 - BAU_TAMPA) * k), Rect2(0, BAU_TAMPA, 512, 512.0 - BAU_TAMPA))
+		var ergue := 34.0 * bate * k
+		if ergue > 0.3: draw_rect(Rect2(-tam * 0.285, -tam * 0.892 + BAU_TAMPA * k - ergue, tam * 0.57, ergue + 3.0 * k), Color(1, 0.95, 0.65))
+		draw_set_transform_matrix(base_b * Transform2D(sin(tv * 31.0) * 0.04 * bate, Vector2(0, -tam * 0.892 + BAU_TAMPA * k - ergue)))
+		draw_texture_rect_region(txb, Rect2(-tam / 2, -BAU_TAMPA * k, tam, BAU_TAMPA * k), Rect2(0, 0, 512, BAU_TAMPA))
+		draw_set_transform(Vector2.ZERO)
+		if d > 0.5: escreve("Baú do dia", Vector2(vs.x / 2, c.y - tam * 0.95), 34, Color(Color("#fff1b0"), clampf((d - 0.5) / 0.2, 0, 1)), true, true)
+		return
+	var o := d - BAU_DIA_ABRE
+	if not bau_dia_abriu:
+		bau_dia_abriu = true
+		som.toca("bau_abre"); som.toca("moeda")
+		vibra("festa")
+		estoura_menu(boca, "", luz, 34, 820.0, 0.9)
+	var sobe := minf(1.0, o / 0.25)
+	# coluna de luz saindo da boca
+	var larg_c := tam * (0.26 + 0.05 * sin(tv * 5.0))
+	var alt_c := vs.y * 0.6 * sobe
+	var ac := (0.5 + 0.12 * sin(tv * 7.0)) * some
+	draw_polygon(PackedVector2Array([boca + Vector2(-larg_c, 0), boca + Vector2(larg_c, 0), boca + Vector2(larg_c * 2.1, -alt_c), boca + Vector2(-larg_c * 2.1, -alt_c)]), PackedColorArray([Color(1, 0.92, 0.6, ac), Color(1, 0.92, 0.6, ac), Color(1, 0.85, 0.4, 0.0), Color(1, 0.85, 0.4, 0.0)]))
+	raios_menu(boca, tam * 1.7 * minf(1.0, 0.3 + o * 4.0), Color(luz, 0.5 * some), tv * 0.5)
+	raios_menu(boca, tam * 1.2 * minf(1.0, 0.3 + o * 4.0), Color(1, 1, 0.85, 0.3 * some), -tv * 0.8)
+	brilho_menu(boca, tam * (0.9 + 0.5 * exp(-2.2 * o)), Color(luz, (0.5 + 0.45 * exp(-2.2 * o)) * some))
+	for qa in 2:      # dois anéis que se espalham
+		var oa := o - qa * 0.16
+		if oa > 0.0 and oa < 0.7: draw_arc(boca, tam * (0.3 + oa * 2.6), 0, TAU, 56, Color(1, 0.95, 0.7, 1.0 - oa / 0.7), 7.0 * (1.0 - oa / 0.7) + 1.0, true)
+	var pop := 0.26 * exp(-7.0 * o) * cos(19.0 * o)
+	elipse(pe, 0.38 * tam, 0.07 * tam, Color(0, 0, 0, 0.4 * some))
+	draw_set_transform_matrix(Transform2D(0.0, Vector2(1.0 - 0.5 * pop, 1.0 + pop), 0.0, pe))
+	draw_texture_rect(_t("ui/bau_aberto"), Rect2(-tam / 2, -tam * 0.892, tam, tam), false, Color(1, 1, 1, some))
+	draw_set_transform(Vector2.ZERO)
+	# fonte de moedas: saem da boca em arco, caem e somem
+	for qm in 34:
+		var tm := o - qm * 0.035
+		if tm <= 0.0 or tm > 1.5: continue
+		var sem := fposmod(qm * 0.618034, 1.0)
+		var vel := Vector2((sem - 0.5) * tam * 2.6, -tam * (2.3 + 1.2 * fposmod(qm * 0.377, 1.0)))
+		var pm := boca + vel * tm + Vector2(0, tam * 3.4) * tm * tm
+		moeda_menu(pm, 9.0 + 6.0 * fposmod(qm * 0.23, 1.0), clampf((1.5 - tm) / 0.3, 0, 1) * some, 1.0 + sem)
+	for qe in 12:      # estrelinhas piscando em volta
+		var ae := qe * TAU / 12.0 + tv * 0.3
+		var re := tam * (0.75 + 0.35 * fposmod(qe * 0.618, 1.0))
+		var pe2 := boca + Vector2(cos(ae), sin(ae) * 0.8) * re
+		var be := maxf(0.0, sin(tv * 4.0 + qe * 1.9)) * some * sobe
+		draw_line(pe2 - Vector2(9, 0) * be, pe2 + Vector2(9, 0) * be, Color(1, 1, 0.85, be), 2.0)
+		draw_line(pe2 - Vector2(0, 9) * be, pe2 + Vector2(0, 9) * be, Color(1, 1, 0.85, be), 2.0)
+	if o < 0.2: draw_rect(Rect2(Vector2.ZERO, vs), Color(1, 1, 0.9, 0.55 * (1.0 - o / 0.2)))      # o clarão da tampa
+	var conta := clampf(o / 0.7, 0, 1)
+	var ep := clampf(o / 0.18, 0, 1)
+	escreve("Baú do dia", Vector2(vs.x / 2, c.y - tam * 0.95), 34, Color(Color("#fff1b0"), some), true, true)
+	escreve_em("+%d" % roundi(perfil.BAU_DIARIO * (1.0 - pow(1.0 - conta, 2))), c + Vector2(0, tam * 0.62), 64, Color(Color("#ffe27a"), ep * some), (0.5 + 0.5 * ep + 0.5 * sin(ep * PI)) * (1.0 + 0.06 * sin(tv * 6.0)), true)
+	moeda_menu(c + Vector2(-92, tam * 0.62), 18.0, ep * some)
+	if o > 1.1: escreve("toque para continuar", Vector2(vs.x / 2, c.y + tam * 0.9), 18, Color(1, 1, 1, 0.6 * some * clampf((o - 1.1) / 0.3, 0, 1)), false)
+	desenha_estouros_menu()
 
 var missoes_abertas := false
 var missoes_t := -9.0
@@ -6154,6 +6248,7 @@ func desenha_fim(vs: Vector2) -> void:
 	degrade(Rect2(0, vs.y - MAO - 220, vs.x, 220), Color(noite, 0.0), noite)
 	draw_rect(Rect2(0, vs.y - MAO, vs.x, MAO), noite)
 	var v: int = p.fim.vencedor
+	if v == 0: fogos_vitoria(vs, tf)
 	var titulo := "Vitória!" if v == 0 else ("Empate" if v < 0 else "Derrota")
 	var cor := Color("#ffd54f") if v == 0 else (Color.WHITE if v < 0 else Color("#b77cff"))
 	var pw := minf(vs.x - 32, 520.0)
@@ -6342,7 +6437,59 @@ func desenha_fim(vs: Vector2) -> void:
 	letra_x = 1.0
 	base_menu = Transform2D.IDENTITY
 	draw_set_transform_matrix(base_menu)
+	if p.fim.vencedor == 0: confete_vitoria(vs, tf)
 	if fenda_fecha: botoes = [{"r": Rect2(Vector2.ZERO, vs), "f": func(): pass, "mudo": true}]      # já está saindo: nada mais responde
+
+## Fogos por trás do painel da vitória: sobem das beiradas da tela e abrem em flor, um a cada meio segundo, em cores que se revezam.
+func fogos_vitoria(vs: Vector2, tf: float) -> void:
+	var cores: Array[Color] = [Color("#ffd54f"), Color("#ff7a5a"), Color("#7ad7ff"), Color("#b77cff"), Color("#8be07a")]
+	for q in 5:
+		var ciclo := 2.5
+		var n := floorf((tf - q * 0.5) / ciclo)
+		if n < 0.0: continue
+		var u := (tf - q * 0.5) - n * ciclo
+		var sem := fposmod((n * 5.0 + q) * 0.618034, 1.0)
+		var alvo := Vector2(vs.x * (0.1 + 0.8 * sem), vs.y * (0.035 + 0.1 * fposmod(sem * 7.3, 1.0)))      # na faixa livre acima do painel
+		var cf: Color = cores[int(n * 3.0 + q) % cores.size()]
+		if u < 0.45:      # o rastro subindo
+			var su := u / 0.45
+			var pr := Vector2(alvo.x + (0.5 - sem) * 60.0 * (1.0 - su), lerpf(vs.y * 0.6, alvo.y, 1.0 - pow(1.0 - su, 2)))
+			brilho_menu(pr, 7.0, Color(1, 0.95, 0.8, 0.9))
+			draw_line(pr, pr + Vector2(0, 26), Color(1, 0.9, 0.6, 0.4), 2.0)
+			continue
+		var ab := (u - 0.45) / 1.3
+		if ab > 1.0: continue
+		var abre := 1.0 - pow(1.0 - ab, 3)
+		var raio := (56.0 + 44.0 * sem) * abre
+		var af := 1.0 - ab * ab
+		if ab < 0.15: brilho_menu(alvo, 90.0 * (1.0 - ab / 0.15) + 20.0, Color(1, 1, 0.9, 0.7 * (1.0 - ab / 0.15)))
+		for g in 18:
+			var ang := g * TAU / 18.0 + sem * 3.0
+			for cam in 2:
+				var rr := raio * (1.0 if cam == 0 else 0.58)
+				var pg := alvo + Vector2(cos(ang + cam * 0.17), sin(ang + cam * 0.17)) * rr + Vector2(0, 46.0 * ab * ab)
+				brilho_menu(pg, 5.0 - cam * 1.5, Color(cf.lightened(0.25 * cam), af * (0.6 + 0.4 * sin(tv * 22.0 + g))))
+
+## Confete caindo por cima do painel da vitória: uma chuva forte nos primeiros segundos, depois só alguns papéis de vez em quando.
+func confete_vitoria(vs: Vector2, tf: float) -> void:
+	var cores: Array[Color] = [Color("#ffd54f"), Color("#ff7a5a"), Color("#7ad7ff"), Color("#b77cff"), Color("#8be07a"), Color("#ff8ad0")]
+	var forte := clampf(1.0 - (tf - 2.5) / 2.0, 0.22, 1.0)
+	for q in 70:
+		if q > 70.0 * forte: break
+		var sem := fposmod(q * 0.618034, 1.0)
+		var dura := 2.2 + 1.6 * fposmod(q * 0.377, 1.0)
+		var u := fposmod((tf + sem * dura) / dura, 1.0)
+		if tf < sem * 0.9: continue      # entram aos poucos
+		var x := vs.x * fposmod(sem * 13.7 + 0.11 * q, 1.0) + sin(tf * (1.3 + sem) + q) * 26.0
+		var y := -20.0 + u * (vs.y + 40.0)
+		var gira := tf * (3.0 + 4.0 * sem) + q
+		var lc := 6.0 + 5.0 * fposmod(q * 0.23, 1.0)
+		var eixo := Vector2(cos(gira), sin(gira)) * lc
+		var vira := lc * 0.55 * cos(gira * 1.7 + q)
+		if absf(vira) < 0.9: vira = 0.9      # de lado o papel ainda tem espessura (um polígono sem área não se desenha)
+		var nrm := Vector2(-eixo.y, eixo.x).normalized() * vira      # o papel vira de lado: a largura some e volta
+		var cc: Color = cores[q % cores.size()]
+		draw_colored_polygon(PackedVector2Array([Vector2(x, y) - eixo - nrm, Vector2(x, y) + eixo - nrm, Vector2(x, y) + eixo + nrm, Vector2(x, y) - eixo + nrm]), Color(cc.lightened(0.25 * maxf(0.0, cos(gira * 1.7 + q))), 0.9 * minf(1.0, (1.0 - u) * 5.0)))
 
 ## Abre o painel do fim: a fanfarra pelo resultado e o baú da vitória.
 func abre_fim() -> void:
@@ -6753,6 +6900,15 @@ func desenha_bau(c: Vector2, tam := 190.0, a := 1.0) -> void:
 		draw_texture_rect(_t("ui/bau_aberto"), Rect2(-tam / 2, -tam * 0.892, tam, tam), false, Color(1, 1, 1, a))
 		draw_set_transform_matrix(base_menu)
 		if d < 0.22: brilho_menu(bau_boca, tam * 0.9, Color(1, 1, 0.9, 1.0 - d / 0.22))
+		for qa in 2:      # dois anéis de luz se espalham da boca
+			var oa := d - qa * 0.14
+			if oa > 0.0 and oa < 0.6: draw_arc(bau_boca, tam * (0.3 + oa * 1.9), 0, TAU, 48, Color(1, 0.95, 0.7, (1.0 - oa / 0.6) * a), 5.0 * (1.0 - oa / 0.6) + 1.0, true)
+		for qe in 8:      # estrelinhas piscando em volta
+			var ae := qe * TAU / 8.0 + tv * 0.3
+			var pe2: Vector2 = bau_boca + Vector2(cos(ae), sin(ae) * 0.7) * tam * (0.62 + 0.2 * fposmod(qe * 0.618, 1.0))
+			var be := maxf(0.0, sin(tv * 4.0 + qe * 1.9)) * a * calma * minf(1.0, d * 4.0)
+			draw_line(pe2 - Vector2(7, 0) * be, pe2 + Vector2(7, 0) * be, Color(1, 1, 0.85, be), 2.0)
+			draw_line(pe2 - Vector2(0, 7) * be, pe2 + Vector2(0, 7) * be, Color(1, 1, 0.85, be), 2.0)
 		var e := clampf(d / 0.18, 0, 1)
 		escreve_em("+%d" % bau.valor, c + Vector2(0, (14 - 14 * e) * s), 40, Color(Color("#fff1b0"), e), s * (0.45 + 0.45 * e + 0.45 * sin(e * PI)) * (1.2 if cheio else 1.0), true)
 		if cheio: escreve_em("Baú cheio!", c + Vector2(0, 31 * s), 20, Color(Color("#fff1b0"), e), s * (0.5 + 0.5 * e))

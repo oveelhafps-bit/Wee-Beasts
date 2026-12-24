@@ -19,7 +19,10 @@ func _initialize() -> void:
 			j.perfil.trofeus = 340; j.perfil.moedas = 215],
 		[2.2, func(): foto("l_lobby"); j.abre_missoes()],
 		[0.5, func(): foto("l_missoes"); j.missoes_abertas = false; j.abre_bau_dia()],
+		[0.75, func(): foto("l_bau1")],
+		[0.55, func(): foto("l_bau2")],
 		[0.5, func(): foto("l_bau")],
+		[2.2, func(): pass],
 		[0.0, func():
 			var fera: Array = j.botoes.filter(func(b): return b.has("fera") and b.r.position.y > 600)
 			fera[0].f.call()
