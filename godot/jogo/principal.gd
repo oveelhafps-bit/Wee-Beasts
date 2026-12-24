@@ -2121,7 +2121,13 @@ func fantasma(chave: String, alvo: Vector2, cor: Color, a: float) -> void:
 		var pe := w2s(clampf(casa.x + d.x, 0.5, D.W - 0.5), uy) if cs.qtd > 1 else alvo
 		elipse(pe, cs.r * 1.4 * esc, cs.r * 0.65 * esc, cor, 2.0)
 		draw_set_transform(pe + Vector2(0, -cs.r * 0.28) * esc, 0, Vector2(ef, ef))
-		draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, a))
+		var pm := pintada_partida(chave, 0)
+		if pm != null:      # a mira mostra a mesma pintura que vai entrar no vale
+			var us: Rect2 = Medidas.USADA[chave]
+			var hm := us.size.y * 1.12
+			var wm := hm * pm.get_width() / pm.get_height()
+			draw_texture_rect(pm, Rect2(us.get_center().x - 128 - wm / 2.0, us.end.y - 160 - hm, wm, hm), false, Color(1, 1, 1, a))
+		else: draw_texture(tx, Vector2(-128, -160), Color(1, 1, 1, a))
 	draw_set_transform(Vector2.ZERO)
 
 ## Círculo tracejado do alcance: uma malha por tamanho, feita uma vez (traço por traço eram 88 linhas suavizadas por quadro).
@@ -3550,6 +3556,8 @@ func desenha_pintada(u: Dictionary, ps: Pose, pt: Texture2D, m: Transform2D, a: 
 	var r0: Rect2 = ps.qs[0][1]      # onde o quadro parado é desenhado: a pintura ocupa o mesmo lugar
 	var hh := r0.size.y * 1.12
 	var ww := hh * pt.get_width() / pt.get_height()
+	if ww > r0.size.x * 1.3:      # pintura mais larga que o boneco (asas abertas): cabe pela largura, para não tomar o vale
+		hh *= r0.size.x * 1.3 / ww; ww = r0.size.x * 1.3
 	var base := Vector2(r0.get_center().x, r0.end.y)
 	var ini := 0 if ps.laco > 0.0 else 1
 	var alvo := Vector3(0, 1, 1)
