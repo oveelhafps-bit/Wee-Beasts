@@ -255,30 +255,38 @@ def nevasco():
 
 def faiscol():
     """sapo elétrico mal-humorado: barrigão, olhos amarelos semicerrados, faíscas nas costas"""
-    pele = toon("pele", "2c6266"); barriga = toon("barriga", "f0e2b8"); olho = toon("olho", "f2962a"); preto = luz("preto", "111111", 1.0)
+    pele = toon("pele", "2c6266"); barriga = toon("barriga", "f0e2b8"); olho = toon("olho", "d2dc52"); laranja = toon("laranja", "f2902a", 0.3); verruga = toon("verruga", "1e4a4e"); preto = luz("preto", "111111", 1.0)
     maos = toon("maos", "5c9a48"); raio = luz("raio", "fff27a", 3.0)
     parte("corpo", (0, 0, 0.08))
     bola(Vector((0, 0, 0.62)), (0.72, 0.62, 0.58), pele)
     parte("barriga", (0, -0.2, 0.5), "corpo")
-    bola(Vector((0, -0.28, 0.52)), (0.6, 0.38, 0.45), barriga)
+    bola(Vector((0, -0.28, 0.5)), (0.6, 0.38, 0.43), barriga)
+    parte("corpo")
+    tubo([Vector((-0.46, -0.44, 0.86)), Vector((-0.2, -0.6, 0.9)), Vector((0.2, -0.6, 0.9)), Vector((0.46, -0.44, 0.86))], 0.022, toon("bocao", "12282c"))      # bocão fechado, caído nos cantos
+    for (vx, vy, vz, vt) in [(-0.5, 0.25, 0.95, 0.07), (0.45, 0.3, 0.98, 0.06), (0.1, 0.45, 1.08, 0.075), (-0.2, 0.5, 0.9, 0.05), (0.55, 0.05, 0.8, 0.05), (-0.6, 0.0, 0.75, 0.055)]:
+        bola(Vector((vx, vy, vz)), (vt, vt, vt * 0.6), verruga)
+    for lado_a in (-1, 1):      # antenas
+        tubo([Vector((lado_a * 0.2, 0.05, 1.15)), Vector((lado_a * 0.3, 0.0, 1.5)), Vector((lado_a * 0.46, -0.05, 1.62))], 0.03, pele, [1, 0.8, 0.7])
+        bola(Vector((lado_a * 0.48, -0.06, 1.66)), (0.085, 0.085, 0.085), laranja)
     if ANIMA:      # bocarra aberta, só na hora do choque
         parte("x_boca", (0, -0.5, 0.86), "corpo")
         bola(Vector((0, -0.5, 0.84)), (0.42, 0.14, 0.17), toon("goela", "22103a"))
         bola(Vector((0, -0.58, 0.75)), (0.26, 0.09, 0.08), toon("lingua", "f06a8a"))
     for lado in (-1, 1):
         parte("olho" + ld(lado), (lado * 0.36, -0.1, 0.95), "corpo")
-        bola(Vector((lado * 0.36, -0.15, 1.12)), (0.24, 0.22, 0.24), olho)
+        bola(Vector((lado * 0.36, -0.15, 1.1)), (0.2, 0.19, 0.2), olho)
         parte("tedio" + ld(lado), (lado * 0.36, -0.36, 1.15), "olho" + ld(lado))
-        bola(Vector((lado * 0.36, -0.36, 1.15)), (0.15, 0.02, 0.025), preto)      # pálpebra de tédio
+        bola(Vector((lado * 0.36, -0.335, 1.11)), (0.12, 0.02, 0.025), preto)      # pálpebra de tédio
         if ANIMA:      # olho arregalado do choque
             parte("x_pupila" + ld(lado), (lado * 0.36, -0.36, 1.13), "olho" + ld(lado))
-            bola(Vector((lado * 0.36, -0.355, 1.13)), (0.075, 0.03, 0.1), preto)
+            bola(Vector((lado * 0.36, -0.33, 1.1)), (0.065, 0.03, 0.085), preto)
         parte("palpebra" + ld(lado), (lado * 0.36, -0.1, 1.12), "olho" + ld(lado))
-        bola(Vector((lado * 0.36, -0.1, 1.22)), (0.25, 0.2, 0.12), pele)          # pálpebra de cima
+        bola(Vector((lado * 0.36, -0.1, 1.19)), (0.22, 0.19, 0.12), pele)          # pálpebra de cima
         parte("mao" + ld(lado), (lado * 0.55, -0.1, 0.72), "corpo")
         bola(Vector((lado * 0.62, -0.25, 0.48)), (0.16, 0.18, 0.2), maos)
         parte("pe" + ld(lado), (lado * 0.4, 0.0, 0.2))
         bola(Vector((lado * 0.45, -0.3, 0.08)), (0.28, 0.24, 0.08), maos)
+        for d in range(3): bola(Vector((lado * (0.45 + (d - 1) * 0.17), -0.52, 0.07)), (0.075, 0.09, 0.06), maos)
         if ANIMA: tubo([Vector((lado * 0.42, -0.12, 0.1)), Vector((lado * 0.42, 0.06, 0.32)), Vector((lado * 0.3, 0.05, 0.62))], 0.12, pele, [0.7, 1.0, 1.1])      # coxa: escondida no corpo, aparece no pulo
         parte("corpo")
         bola(Vector((lado * 0.08, -0.6, 0.92)), (0.015, 0.01, 0.015), preto)
@@ -306,9 +314,15 @@ def espinheiro():
     parte("olhos", (0, -0.42, 1.12), "corpo")
     olhos_luz(Vector((0, -0.42, 1.12)), 0.15, 0.065, "ffb83a")
     parte("corpo")
-    bola(Vector((0, -0.4, 1.28)), (0.3, 0.06, 0.05), casca2, rot=(0, 0.2, 0))
+    for lado_s in (-1, 1): bola(Vector((lado_s * 0.17, -0.41, 1.27)), (0.19, 0.07, 0.06), casca2, rot=(0, -lado_s * 0.45, 0))
+    bola(Vector((0, -0.46, 0.98)), (0.075, 0.09, 0.13), casca2)      # nariz
+    for (kx, kz, kt) in [(-0.3, 0.62, 0.07), (0.28, 0.5, 0.06), (0.32, 0.95, 0.05)]: bola(Vector((kx, -0.36, kz)), (kt, 0.04, kt), casca2)
+    for i in range(7):      # segunda fileira da copa, mais alta
+        ang = i / 7 * math.tau + 0.3
+        bola(Vector((math.cos(ang) * 0.36, math.sin(ang) * 0.3, 2.08 + 0.08 * math.sin(i * 2.1))), (0.3, 0.27, 0.25), folha2 if i % 2 else folha, rot=(0, 0, ang))
+    bola(Vector((0, 0, 2.3)), (0.36, 0.33, 0.26), folha2)
     parte("boca", (0, -0.42, 0.8), "corpo")
-    tubo([Vector((-0.15, -0.42, 0.82)), Vector((0, -0.45, 0.76)), Vector((0.15, -0.42, 0.82))], 0.03, toon("boca", "2a1a10"))
+    tubo([Vector((-0.17, -0.42, 0.74)), Vector((0, -0.45, 0.81)), Vector((0.17, -0.42, 0.74))], 0.032, toon("boca", "2a1a10"))
     if ANIMA:      # boca aberta e espinhos que saltam da copa na hora do tiro
         parte("x_boca", (0, -0.42, 0.78), "corpo")
         bola(Vector((0, -0.46, 0.76)), (0.17, 0.08, 0.15), toon("goela", "2a120a"))
@@ -729,6 +743,10 @@ def cascudo():
     bola(Vector((0, 0.05, 0.45)), (0.7, 0.72, 0.38), pele2)
     parte("casco", (0, 0.1, 0.6), "corpo")
     pedra((0, 0.1, 0.75), (0.72, 0.7, 0.42), casco, sem=41, forca=0.08)
+    for k in range(9):      # aba do casco em placas
+        ang = k / 9 * math.tau + 0.2
+        pedra((math.cos(ang) * 0.7, 0.1 + math.sin(ang) * 0.68, 0.62), (0.24, 0.22, 0.11), casco2 if k % 2 else casco, sem=80 + k, forca=0.08, rot=(0, 0, ang))
+    tubo([Vector((0, 0.7, 0.4)), Vector((0, 0.98, 0.3)), Vector((0, 1.15, 0.36))], 0.11, pele, [1, 0.6, 0.15])      # rabo
     for k in range(5):
         ang = k / 5 * math.tau
         pedra((math.cos(ang) * 0.35, 0.1 + math.sin(ang) * 0.35, 1.05), (0.2, 0.2, 0.14), casco2, sem=42 + k, forca=0.1)
@@ -738,10 +756,12 @@ def cascudo():
         parte("x_pescoco", (0, -0.45, 0.55), "corpo")
         tubo([Vector((0, -0.4, 0.52)), Vector((0, -0.95, 0.58))], 0.2, pele, [1.05, 0.9])
     parte("cabeca", (0, -0.5, 0.55), "corpo")
-    c = Vector((0, -0.75, 0.62)); r = 0.32
-    bola(c, (r, r * 1.05, r * 0.9), pele)
-    olhos_luz(c + Vector((0, -r * 0.8, r * 0.3)), 0.13, 0.065, "ff962a")
-    bola(c + Vector((0, -r * 0.85, r * 0.48)), (0.22, 0.04, 0.04), casco2, rot=(0, 0, 0))
+    c = Vector((0, -0.78, 0.66)); r = 0.4
+    bola(c, (r * 1.08, r * 1.0, r * 0.86), pele)
+    bola(c + Vector((0, -r * 0.3, -r * 0.42)), (r * 0.98, r * 0.86, r * 0.42), pele2)      # queixo largo
+    for lado_n in (-1, 1): bola(c + Vector((lado_n * r * 0.22, -r * 0.98, r * 0.12)), (0.03, 0.02, 0.03), toon("narina", "24401c"))
+    olhos_luz(c + Vector((0, -r * 0.84, r * 0.3)), 0.17, 0.09, "ff962a")
+    for lado_s in (-1, 1): pedra(c + Vector((lado_s * r * 0.42, -r * 0.7, r * 0.7)), (0.2, 0.1, 0.07), casco2, sem=70 + lado_s, forca=0.06, rot=(0, -lado_s * 0.38, 0))      # testa pesada
     parte("boca", c + Vector((0, -r * 0.95, -0.1)), "cabeca")
     tubo([c + Vector((-0.12, -r * 0.95, -0.08)), c + Vector((0, -r * 1.0, -0.12)), c + Vector((0.12, -r * 0.95, -0.08))], 0.02, toon("bc", "1a2a1a"))
     if ANIMA:      # bocada
@@ -752,7 +772,10 @@ def cascudo():
         for ly in (-1, 1):
             parte("pata" + ld(lx) + ("f" if ly < 0 else "t"), (lx * 0.5, 0.05 + ly * 0.36, 0.35))
             if ANIMA: bola(Vector((lx * 0.46, 0.05 + ly * 0.33, 0.27)), (0.15, 0.15, 0.15), pele)      # coxa: quase toda dentro do corpo
-            bola(Vector((lx * 0.55, 0.05 + ly * 0.4, 0.15)), (0.2, 0.2, 0.18), pele)
+            bola(Vector((lx * 0.57, 0.05 + ly * 0.42, 0.16)), (0.23, 0.24, 0.19), pele)
+            for d in range(3):
+                bpy.ops.mesh.primitive_cone_add(vertices=5, radius1=0.05, radius2=0, depth=0.16, location=(lx * (0.57 + (d - 1) * 0.11), 0.05 + ly * 0.42 - 0.22, 0.06))
+                o = bpy.context.object; o.rotation_euler = (math.radians(100), 0, 0); o.data.materials.append(toon("garra", "f0e6c8"))
 
 def rolapedra():
     """pedra que rola: bola de rocha com rachaduras de brasa, rostinho bravo e poeira em volta"""
@@ -765,7 +788,15 @@ def rolapedra():
     for k in range(3):
         tubo([Vector((-0.3 + k * 0.2, -0.52, 0.95 - k * 0.05)), Vector((-0.2 + k * 0.2, -0.56, 0.8)), Vector((-0.28 + k * 0.22, -0.55, 0.62))], 0.019, veio)
     olhos_luz(Vector((0.05, -0.58, 0.62)), 0.16, 0.075, "ffb03a")
-    pedra((0.05, -0.58, 0.75), (0.3, 0.06, 0.05), rocha2, sem=60, forca=0.05, rot=(0, 0.15, 0))
+    for lado_s in (-1, 1): pedra((0.05 + lado_s * 0.17, -0.58, 0.78), (0.19, 0.07, 0.065), rocha2, sem=60 + lado_s, forca=0.05, rot=(0, -lado_s * 0.4, 0))
+    tubo([Vector((-0.12, -0.6, 0.42)), Vector((0.05, -0.63, 0.46)), Vector((0.22, -0.6, 0.42))], 0.022, toon("bocar", "2e2014"))
+    for (a0, b0, a1, b1) in [(-0.9, 0.5, -1.4, 0.1), (0.9, 0.55, 1.5, 0.2), (-0.5, -0.5, -1.1, -0.2), (0.6, -0.55, 1.2, -0.15), (2.4, 0.3, 2.9, -0.2), (-2.5, 0.4, -2.0, 0.75)]:      # rachaduras em volta: ângulo e altura no começo e no fim
+        pts = []
+        for i in range(6):
+            u = i / 5; aa = a0 + (a1 - a0) * u; bb = b0 + (b1 - b0) * u + 0.07 * math.sin(u * 9)
+            rr = 0.585 * math.cos(bb)
+            pts.append(Vector((math.sin(aa) * rr, -math.cos(aa) * rr * 0.97, 0.62 + 0.57 * math.sin(bb))))
+        tubo(pts, 0.024, veio, [0.5, 1, 1, 0.9, 0.7, 0.3])
     poeira = toon("poeira", "c8b89a")
     for k in range(2):
         parte("po%d" % k, (0.36 + k * 0.13, 0.45 + k * 0.05, 0.0))
