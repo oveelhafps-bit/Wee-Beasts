@@ -187,8 +187,10 @@ func saidas() -> void:
 	q(1.2, func():
 		confere("e leva às melhorias do baralho", j.tela == "baralho" and j.modo_melhora and j.p == null, [j.tela, j.modo_melhora])
 		j.festa_nv = {}; j.pela_fenda(j.vai_menu))
-	q(0.36, func(): v.fenda = j.fenda_q; j.perfil.novas = []; j.revela = {}; j.batalha())      # a fenda ainda abre sobre o lobby
-	q(0.03, func(): confere("Batalhar com a fenda abrindo fecha de onde ela está", j.tela == "menu" and v.fenda > 0.3 and v.fenda < 1.0 and j.fenda_q >= v.fenda, [j.tela, v.fenda, j.fenda_q]))
+	q(0.36, func():      # a fenda ainda abre sobre o lobby
+		v.fenda = j.fenda_q; j.perfil.novas = []; j.revela = {}; j.batalha()
+		# conferido na hora: quase fechada, ela termina em 0,03 s e esperar um quadro já dava com a partida aberta, conforme o PC
+		confere("Batalhar com a fenda abrindo fecha de onde ela está", j.tela == "menu" and j.fenda_fecha and v.fenda > 0.3 and v.fenda < 1.0 and j.fenda_q >= v.fenda, [j.tela, j.fenda_fecha, v.fenda, j.fenda_q]))
 	q(1.2, func():
 		confere("e a partida abre com a fenda toda aberta", j.tela == "partida" and j.fenda_q == 0.0 and not j.fenda_fecha, [j.tela, j.fenda_q])
 		j.contagem = 0.0; j.vai = 0.0; j.p.ias[1].t = 1e9; j.p.encerra(0, "coracao"))

@@ -279,7 +279,7 @@ func prepara_imagens() -> void:
 	l.append("arena/ponte_raizes")
 	poses.clear()
 	for k: String in tex.keys():      # o que é só do lobby (palco, logotipo, feras grandes, cartas de fora) sai da memória da placa
-		if not k in l and not k in ["ui/disco", "ui/botao", "arena/cristal_mare"]: tex.erase(k)
+		if not k in l and not k in ["ui/disco", "ui/botao", "ui/barra_topo", "ui/capsula", "arena/cristal_mare"]: tex.erase(k)      # a barra do alto fica (1 MB): abrir as duas peças na volta ao lobby engasgava a fenda
 	queue_redraw()      # o desenho guardado ainda aponta para as imagens soltas: refaz neste quadro, mesmo com o _process parado por um teste
 	_fim_quente = false
 	aquecer = l.filter(func(q): return not tex.has(q))
@@ -4989,7 +4989,7 @@ func abre_missoes() -> void:
 func desenha_missoes(vs: Vector2, lista: Array) -> void:
 	var a := clampf((tv - missoes_t) / 0.18, 0, 1)
 	draw_rect(Rect2(Vector2.ZERO, vs), Color(0.01, 0.01, 0.04, 0.72 * a))
-	var alt_c := 112.0
+	var alt_c := 124.0
 	var pn := Rect2(16, vs.y / 2 - (150 + lista.size() * (alt_c + 12)) / 2.0 + (1.0 - a) * 40.0, vs.x - 32, 150 + lista.size() * (alt_c + 12))
 	painel_pintado(pn.grow(10), Color(0.08, 0.11, 0.2, 0.98))
 	degrade(pn.grow(-6), Color(0.14, 0.3, 0.55, 0.5), Color(0.14, 0.3, 0.55, 0.0))
@@ -5046,32 +5046,40 @@ func cartao_missao(r: Rect2, m: Dictionary, i: int) -> void:
 	if pop > 0.01: r = r.grow(5.0 * pop)
 	var verde := Color("#9dffb0")
 	var cor_m: Color = D.COR[m.el] if m.get("el") != null else Color("#b77cff")
-	caixa(r, Color(cor_m.darkened(0.78), 0.92).lerp(Color(0.2, 0.42, 0.28, 0.95), pop), verde if feita else Color(cor_m, 0.6), 2, 12)
-	verniz(r, 12.0, verde if feita else cor_m.lightened(0.3), false)
-	if feita: lustro(r.grow(-3), fmod(tv - i * 0.3, 3.5) / 0.7, 0.14, 60.0)
-	var alto := r.size.y > 125.0      # celular comprido: letra maior
-	linha_txt(fonte, r.position + Vector2(10, 25), perfil.nome_missao(m), 22 if alto else 20, verde if feita else Color("#ffd54f"), r.size.x - 38)
-	if m.get("el") != null:      # o elemento da missão num medalhão, como nas cartas: o desenho chapado ficava solto ao lado dos ícones das outras
-		var ce := Vector2(r.end.x - 20, r.position.y + 19)
-		bola(ce, 15, Color("#08090c")); bola(ce, 13, D.COR[m.el].darkened(0.5))
-		glifo(m.el, ce, 19, D.COR[m.el].lightened(0.3))
-	elif m.has("rv"):      # o rosto do rival da missão
-		var c := Vector2(r.end.x - 21, r.position.y + 19)
-		bola(c, 16, Color("#2a1a44"))
-		rosto_fera(D.rival_de(m.rv).baralho.filter(func(k): return not D.carta(k).feitico)[0], c, 25)
-	elif m.k == "voa": rosto_fera("zunivolt", Vector2(r.end.x - 20, r.position.y + 20), 27)
-	elif MISSAO_ICONE.has(m.k): icone(MISSAO_ICONE[m.k], Vector2(r.end.x - 20, r.position.y + 19), 32.0)
+	# a placa pintada: a face de pedra recebe a cor da missão (verde quando cumprida) e a moldura dourada vai por cima
+	var face := cor_m.darkened(0.6).lerp(Color(0.13, 0.4, 0.24), 0.8 if feita else 0.0).lerp(Color(0.5, 0.9, 0.6), pop)
+	peca_larga(_t("ui/cartao_face"), r, 0.1, face)
+	degrade(Rect2(r.position.x + 14, r.position.y + 12, r.size.x - 28, r.size.y * 0.4), Color(1, 1, 1, 0.1), Color(1, 1, 1, 0.0))
+	peca_larga(_t("ui/cartao_aro"), r, 0.1, Color(0.8, 1.0, 0.8) if feita else Color.WHITE)
+	if feita: lustro(r.grow(-10), fmod(tv - i * 0.3, 3.5) / 0.7, 0.14, 60.0)
+	# o medalhão da missão, à esquerda: o elemento, o rosto do rival ou o desenho do que ela pede
+	var md := r.size.y - 34.0
+	var cm := Vector2(r.position.x + 30 + md / 2, r.get_center().y)
+	draw_texture_rect(_t("ui/medalha"), Rect2(cm - Vector2(md, md) / 2, Vector2(md, md)), false)
+	if m.get("el") != null: glifo(m.el, cm, md * 0.42, D.COR[m.el].lightened(0.3))
+	elif m.has("rv"): rosto_fera(D.rival_de(m.rv).baralho.filter(func(k): return not D.carta(k).feitico)[0], cm, md * 0.5)
+	elif m.k == "voa": rosto_fera("zunivolt", cm, md * 0.5)
+	elif MISSAO_ICONE.has(m.k): icone(MISSAO_ICONE[m.k], cm, md * 0.52)
+	if feita:      # o selo de cumprida, no canto do medalhão
+		var cs := cm + Vector2(md, md) * 0.3
+		bola(cs, 14, Color("#08090c")); bola(cs, 12, Color("#2fae62"))
+		visto(cs, 0.85, Color.WHITE)
+	var x0 := cm.x + md / 2 + 12
+	var x1 := r.end.x - 38      # as pontas da moldura entram um pouco na placa
+	# o prêmio, no canto de cima: a moeda e quanto vale
+	var pr := Rect2(x1 - 78, r.position.y + 15, 86, 28)
+	caixa_lisa(pr, Color(0.1, 0.32, 0.18, 0.9) if feita else Color(0, 0, 0, 0.42), 14)
+	moeda_menu(Vector2(pr.position.x + 16, pr.get_center().y), 8.5)
+	linha_txt(fonte, Vector2(pr.position.x + 30, pr.position.y + 21), "+%d" % perfil.MISSAO_PREMIO, 18, verde if feita else Color("#ffe9a8"))
+	linha_txt(fonte, Vector2(x0, r.position.y + 36), perfil.nome_missao(m), 21, verde if feita else Color("#ffd54f"), pr.position.x - 8 - x0)
 	var txt: String = perfil.texto_missao(m)
-	var area := Vector2(r.size.x - 18, r.size.y - 64)
-	var tam := letra_que_cabe(fonte_texto, txt, area, 22 if alto else 19, 15)
-	texto_quebrado(r.position + Vector2(10, 34 + tam * 0.9), txt, area.x, tam, Color(1, 1, 1, 0.65 if feita else 0.95))
-	var num: String = "    +%d" % perfil.MISSAO_PREMIO if feita else "%s/%s" % [Perfil.milhar(floori(andou + 0.01)), Perfil.milhar(meta)]
-	var nw := fonte.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	linha_txt(fonte, Vector2(r.end.x - 10 - nw, r.end.y - 10), num, 18, verde if feita else Color(1, 1, 1, 0.9))
-	if feita: visto(Vector2(r.end.x - 10 - nw + 8, r.end.y - 16), 0.9, verde)
-	var barra := Rect2(r.position.x + 10, r.end.y - 21, r.size.x - 34 - nw, 9)
-	caixa_lisa(barra, Color(1, 1, 1, 0.14), 4)
-	if andou > 0.0: caixa_lisa(Rect2(barra.position, Vector2(maxf(9.0, barra.size.x * minf(1.0, andou / meta)), 9)), verde if feita else Color("#ffd54f"), 4)
+	var area := Vector2(x1 - x0, r.size.y - 88)
+	var tam := letra_que_cabe(fonte_texto, txt, area, 19, 14)
+	texto_quebrado(Vector2(x0, r.position.y + 44 + tam * 0.9), txt, area.x, tam, Color(1, 1, 1, 0.7 if feita else 0.95))
+	var num: String = "Cumprida!" if feita else "%s/%s" % [Perfil.milhar(floori(andou + 0.01)), Perfil.milhar(meta)]
+	var nw := fonte.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	linha_txt(fonte, Vector2(x1 - nw, r.end.y - 22), num, 17, verde if feita else Color(1, 1, 1, 0.9))
+	barra_pintada(Rect2(x0, r.end.y - 37, x1 - x0 - nw - 10, 17), andou / meta, verde if feita else Color("#ffd54f"))
 
 ## Maior letra, de cima para baixo até o mínimo, com que o texto quebrado em linhas cabe na área. A conta fica guardada: só muda com o texto
 ## ou com a tela.
@@ -5293,9 +5301,10 @@ var topo_liga := -1              # a liga que o escudo do alto mostra: muda quan
 var topo_liga_t := -9.0
 func desenha_topo(vs: Vector2) -> void:
 	var y0 := rec_c
-	degrade(Rect2(0, 0, vs.x, BARRA), Color(0.04, 0.03, 0.1, 0.95), Color(0.11, 0.08, 0.22, 0.9))
-	draw_rect(Rect2(0, BARRA - 3, vs.x, 3), Color(liga_cor(), 0.85))
-	lustro(Rect2(0, BARRA - 3, vs.x, 3), fmod(tv + 2.0, 4.0) / 1.2, 0.9, 120.0)      # o fio por cima do fundo escuro: como borda da caixa, deixava o céu claro aparecer
+	draw_rect(Rect2(0, 0, vs.x, BARRA - 8), Color(0.03, 0.05, 0.14))      # por baixo da peça (e o recorte da câmera, acima dela)
+	draw_rect(Rect2(0, BARRA - 2, vs.x, 7), Color(0, 0, 0, 0.3))
+	peca_larga(_t("ui/barra_topo"), Rect2(-18, y0 - 8, vs.x + 36, 102), 0.13)      # a barra pintada: esmalte azul, moldura dourada e uma pedra embaixo, no meio
+	lustro(Rect2(0, BARRA - 8, vs.x, 6), fmod(tv + 2.0, 4.0) / 1.2, 0.7, 120.0)
 	# na volta da partida os troféus correm de onde estavam até agora
 	var tr := conta_menu("trofeus", perfil.trofeus, 0.5, 1.1)
 	var ct: Dictionary = contas_menu.trofeus
@@ -5313,16 +5322,16 @@ func desenha_topo(vs: Vector2) -> void:
 	escudo(Vector2(46, y0 + 44), 24 * (1.0 + 0.45 * exp(-5.0 * dl) * cos(13.0 * dl)), Color(liga[2]), liga[1].left(1), 24.0)
 	linha_txt(fonte, Vector2(84, y0 + 33), "Liga " + liga[1], 25, Color(liga[2]))
 	var r := Rect2(84, y0 + 44, bw, 28)
-	caixa(r, Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.15), 1, 14, false)
 	if li + 1 < perfil.LIGAS.size():
 		var de: int = liga[0]
 		var ate: int = perfil.LIGAS[li + 1][0]
 		var q := clampf((tr - de) / (ate - de), 0, 1)
-		if q > 0: caixa(Rect2(r.position, Vector2(maxf(28, r.size.x * q), r.size.y)), Color(liga[2]), Color(0, 0, 0, 0), 0, 14, false)
+		barra_pintada(r.grow(2), maxf(q, 28.0 / r.size.x) if q > 0 else 0.0, Color(liga[2]))
 		var dc: float = tv - ct.t0
 		if dc > 0.0 and dc < ct.dur + 0.3: brilho_menu(Vector2(r.position.x + maxf(28, r.size.x * q), r.get_center().y), 26, Color(1, 1, 1, 0.75 * (1.0 - smoothstep(ct.dur, ct.dur + 0.3, dc))))      # a ponta da barra brilha enquanto anda
 		escreve("%s / %s" % [Perfil.milhar(roundi(tr)), Perfil.milhar(ate)], r.get_center() + Vector2(11, -1), 18, Color.WHITE)
 	else:
+		barra_pintada(r.grow(2), 0.0, Color(liga[2]))
 		escreve(Perfil.milhar(roundi(tr)) + " · liga máxima", r.get_center() + Vector2(13, -1), 18, Color.WHITE)
 	taca(r.position + Vector2(18, 14), 0.9, Color.WHITE)
 	quanto_mudou(ct, Vector2(r.end.x + 30, r.get_center().y), Color("#cfe6ec"))
@@ -5415,9 +5424,19 @@ func pilula_moedas(mr: Rect2, espera: float) -> void:
 	var pula: float = absf(sin(d * 24.0)) * (1.0 - d / q.dur) if corre else 0.0
 	var s := mola_menu(mr) * (1.0 + 0.05 * pula)
 	var m2 := Rect2(mr.get_center() - mr.size * s / 2, mr.size * s)
-	caixa(m2, Color(1, 1, 1, 0.1) if not toque and mr.has_point(mouse) else Color(0, 0, 0, 0.5), Color("#ffd54f"), 2, 22, false)
+	peca_larga(_t("ui/capsula"), m2, 0.1, Color(1.35, 1.35, 1.35) if not toque and mr.has_point(mouse) else Color.WHITE)
 	moeda_menu(m2.position + Vector2(23, mr.size.y / 2) * s, 12.5 * (1.0 + 0.3 * pula))
 	escreve_em(Perfil.milhar(v), m2.position + Vector2(38 + (mr.size.x - 48) / 2, mr.size.y / 2) * s, 22 if v < 100000 else 19, Color("#fff3c4"), s)
+
+## Barra de progresso pintada: a cápsula azul de aro dourado e, dentro, o enchimento na cor pedida com um brilho em cima.
+func barra_pintada(r: Rect2, q: float, cor: Color) -> void:
+	peca_larga(_t("ui/capsula"), r, 0.1)
+	if q <= 0.0: return
+	var d := r.grow(-maxf(2.0, r.size.y * 0.13))
+	var w := maxf(d.size.y, d.size.x * minf(1.0, q))
+	var raio := int(d.size.y / 2)
+	caixa_lisa(Rect2(d.position, Vector2(w, d.size.y)), cor, raio)
+	if w > d.size.y * 1.2 and d.size.y >= 8.0: caixa_lisa(Rect2(d.position + Vector2(d.size.y * 0.35, d.size.y * 0.16), Vector2(w - d.size.y * 0.7, d.size.y * 0.28)), Color(1, 1, 1, 0.32), raio)
 
 ## "+150" ou "-20" ao lado de um número que acabou de correr; sobe um pouco e some.
 func quanto_mudou(q: Dictionary, c: Vector2, cor: Color) -> void:
