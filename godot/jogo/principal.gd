@@ -6664,7 +6664,7 @@ func desenha_fim(vs: Vector2) -> void:
 					# as cartas liberadas chegam viradas: quem são, o lobby apresenta uma por uma
 					var ks: Array = premio.novas
 					escreve("%d cartas novas esperam você no lobby!" % ks.size() if ks.size() > 1 else "Uma carta nova espera você no lobby!", Vector2(cx, yy + 10), 18, Color(Color("#9dffb0"), ra))
-					var cw := 78.0
+					var cw := 68.0      # cabem na linha com folga: maiores, encostavam no texto da missão logo abaixo
 					var ch := cw * 1.42
 					var n: int = mini(ks.size(), 4)
 					var x0 := cx - (n * cw + (n - 1) * 16) / 2
@@ -6672,7 +6672,7 @@ func desenha_fim(vs: Vector2) -> void:
 						var e := clampf((tf - t_l - 0.1 - q * 0.15) * 3.0, 0.0, 1.0)
 						if e <= 0.0: continue
 						var sc := 0.6 + 0.4 * (1.0 - pow(1.0 - e, 3)) + 0.08 * sin(e * PI)
-						var cc := Vector2(x0 + q * (cw + 16) + cw / 2, yy + 28 + ch / 2 + 3.0 * sin(tv * 2.6 + q))
+						var cc := Vector2(x0 + q * (cw + 16) + cw / 2, yy + 30 + ch / 2 + 3.0 * sin(tv * 2.6 + q))
 						brilho_menu(cc, cw * 1.2 * sc, Color(D.COR[D.carta(ks[q]).el], (0.5 + 0.2 * sin(tv * 3.0 + q * 2.0)) * e))
 						draw_set_transform_matrix(base_menu * Transform2D((q - (n - 1) / 2.0) * 0.07 + 0.02 * sin(tv * 2.1 + q), Vector2(sc, sc), 0.0, cc))
 						carta_pronta("verso fim", "costas", Rect2(-cw / 2, -ch / 2, cw, ch), true, false, false)
