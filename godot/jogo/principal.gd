@@ -6393,8 +6393,8 @@ func desenha_guia(r: Rect2, k: String) -> void:
 		var h1 := fonte_texto.get_multiline_string_size("A", HORIZONTAL_ALIGNMENT_LEFT, -1, tam).y
 		texto_quebrado(Vector2(x, y + 4 + tam * 0.86), txt, lw, tam, Color(0.89, 0.94, 0.9, 0.95), maxi(1, roundi(area.y / h1)))
 		# no espaço vazio, a fera como ela é na partida; trocou de carta, a nova chega pulando
-		var sobra := minf(area.y - fonte_texto.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, lw, tam).y - 30, 150.0)
-		if not c.feitico and livre and sobra >= 70: fera_lobby(k, Vector2(r.end.x - 20 - sobra * 0.72, fundo - 10), sobra, 1, Color.WHITE, guia_t, true, 0.35)
+		var sobra := minf(area.y - fonte_texto.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, lw, tam).y - 40, 190.0)
+		if not c.feitico and livre and sobra >= 70: fera_lobby(k, Vector2(r.end.x - 24 - sobra * 0.6, fundo - 8), sobra, 1, Color.WHITE, guia_t, true, 0.35)
 
 ## Qual desenho de arte/ui/icones_ficha.png vai com cada número da ficha, pelo começo do nome (o que não estiver aqui leva a estrela).
 const ICONE_FICHA := {"Vida": 0, "Golpe": 1, "Dano": 1, "Um golpe": 2, "Dura": 2, "Prende": 2, "Atordoa": 2, "Solta": 2, "Alcance": 3, "Tamanho": 3,
@@ -7162,8 +7162,8 @@ func desenha_revela(vs: Vector2) -> void:
 		if not c.feitico:
 			var vai_b := clampf((dl - 0.2) / 0.5, 0, 1)
 			if vai_b > 0.0:
-				var alt_f := h * (0.4 if c.r < 0.6 else 0.5)
-				fera_lobby(q.k, Vector2(lerpf(meio.x + 20, meio.x + tam.x / 2 + 52, 1.0 - pow(1.0 - vai_b, 2)), y + 14), alt_f, 2, Color(1, 1, 1, clampf(vai_b * 5.0, 0, 1) * some), q.v0 + 0.36)
+				var alt_f := h * (0.52 if c.r < 0.6 else 0.62)
+				fera_lobby(q.k, Vector2(lerpf(meio.x + 20, meio.x + tam.x / 2 + 70, 1.0 - pow(1.0 - vai_b, 2)), y + 30), alt_f, 2, Color(1, 1, 1, clampf(vai_b * 5.0, 0, 1) * some), q.v0 + 0.36)
 	if dv > 0.9 and sai <= 0.0:
 		var ac := clampf((dv - 0.9) * 3.0, 0, 1)
 		caixa_lisa(Rect2(vs.x / 2 - 130, vs.y * 0.9 - 21, 260, 42), Color(0.1, 0.13, 0.2, 0.92 * ac), 21)
