@@ -4722,7 +4722,7 @@ func desenha_bau_dia(vs: Vector2) -> void:
 		var txb := _t("ui/bau")
 		draw_texture_rect_region(txb, Rect2(-tam / 2, -tam * 0.892 + BAU_TAMPA * k, tam, (512.0 - BAU_TAMPA) * k), Rect2(0, BAU_TAMPA, 512, 512.0 - BAU_TAMPA))
 		var ergue := 34.0 * bate * k
-		if ergue > 0.3: draw_rect(Rect2(-tam * 0.285, -tam * 0.892 + BAU_TAMPA * k - ergue, tam * 0.57, ergue + 3.0 * k), Color(1, 0.95, 0.65))
+		if ergue > 0.3: brilho_menu(Vector2(0, -tam * 0.892 + BAU_TAMPA * k - ergue * 0.5), tam * 0.42, Color(1, 0.95, 0.65, minf(1.0, ergue / 6.0)), 0.2)      # a luz de dentro escapa pela fresta
 		draw_set_transform_matrix(base_b * Transform2D(sin(tv * 31.0) * 0.04 * bate, Vector2(0, -tam * 0.892 + BAU_TAMPA * k - ergue)))
 		draw_texture_rect_region(txb, Rect2(-tam / 2, -BAU_TAMPA * k, tam, BAU_TAMPA * k), Rect2(0, 0, 512, BAU_TAMPA))
 		draw_set_transform(Vector2.ZERO)
@@ -6873,7 +6873,7 @@ func desenha_revela(vs: Vector2) -> void:
 ## Baú da vitória. Fechado, dá um pulinho de tempos em tempos; tocado, a tampa bate cada vez mais forte com a luz escapando; aberto, salta
 ## num clarão e as moedas voam uma a uma até a linha das moedas. tam é o lado da imagem.
 const BAU_MOEDAS := 12           # quantas moedas voam
-const BAU_TAMPA := 345.0         # onde a tampa encosta na caixa, na imagem de 512
+const BAU_TAMPA := 222.0         # onde a tampa encosta na caixa, na imagem de 512
 var bau_boca := Vector2.ZERO     # de onde as moedas saem
 func desenha_bau(c: Vector2, tam := 190.0, a := 1.0) -> void:
 	var s := tam / 190.0
@@ -6935,7 +6935,7 @@ func desenha_bau(c: Vector2, tam := 190.0, a := 1.0) -> void:
 	var cor := Color(1, 1, 1, a)
 	draw_texture_rect_region(tx, Rect2(-tam / 2, -tam * 0.892 + BAU_TAMPA * k, tam, (512.0 - BAU_TAMPA) * k), Rect2(0, BAU_TAMPA, 512, 512.0 - BAU_TAMPA), cor)
 	var ergue := 26.0 * bate * k
-	if ergue > 0.3: draw_rect(Rect2(-tam * 0.285, -tam * 0.892 + BAU_TAMPA * k - ergue, tam * 0.57, ergue + 3.0 * k), Color(1, 0.95, 0.65, a))      # a luz de dentro escapa pela fresta
+	if ergue > 0.3: brilho_menu(Vector2(0, -tam * 0.892 + BAU_TAMPA * k - ergue * 0.5), tam * 0.42, Color(1, 0.95, 0.65, a * minf(1.0, ergue / 6.0)), 0.2)      # a luz de dentro escapa pela fresta
 	var tomba := sin(tv * 31.0) * 0.035 * bate
 	draw_set_transform_matrix(base_menu * Transform2D(0.0, Vector2(pq.y, pq.z), 0.0, pe + Vector2(x, -h)) * Transform2D(tomba, Vector2(0, -tam * 0.892 + BAU_TAMPA * k - ergue)))
 	draw_texture_rect_region(tx, Rect2(-tam / 2, -BAU_TAMPA * k, tam, BAU_TAMPA * k), Rect2(0, 0, 512, BAU_TAMPA), cor)
