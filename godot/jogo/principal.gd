@@ -4772,11 +4772,11 @@ func desenha_menu(vs: Vector2) -> void:
 
 ## Painel pintado: a face recebe a cor pedida e a moldura dourada vai por cima. Os cantos e os enfeites do meio de cada lado ficam
 ## no tamanho certo (`canto` pixels); só os trechos lisos entre eles esticam.
-func painel_pintado(r: Rect2, cor: Color, canto := 40.0) -> void:
+func painel_pintado(r: Rect2, cor: Color, canto := 40.0, so_aro := false) -> void:
 	var fc := 0.13
 	var fm := 0.06
 	var nomes: Array[String] = ["ui/painel_face", "ui/painel_aro"]
-	for q in 2:
+	for q in range(1 if so_aro else 0, 2):      # so_aro: só a moldura, por cima de um desenho que já está lá
 		var tp := _t(nomes[q])
 		var tz := tp.get_size()
 		var k := canto / (fc * tz.x)
@@ -5774,13 +5774,16 @@ func desenha_regras(vs: Vector2) -> void:
 		var r := Rect2(12, y + 36.0 * (1.0 - chega), vs.x - 24, h)
 		y += h + 7
 		var cor_r: Color = D.COR[ELS_FUNDO[(i + 1) % 5]]
-		caixa_lisa(r, Color(cor_r.darkened(0.78), 0.72), 14)
-		contorno(r, Color(cor_r, 0.55), 2, 14)
-		verniz(r, 14.0, cor_r.lightened(0.3))
-		lustro(r.grow(-3), fmod(tv - i * 0.35, 7.0) / 0.9, 0.09, 90.0)
-		var q := Rect2(r.position + Vector2(7, 7), Vector2(larg_d.call(h, roda), h - 14))      # o quadro do desenho
-		caixa_lisa(q, Color("#22463a"), 11)
-		figura_regra(rg[0], q)
+		painel_pintado(r.grow(3), Color(cor_r.darkened(0.7), 0.94), 24.0)      # cada regra numa placa de moldura dourada, na cor de um elemento
+		degrade(Rect2(r.position.x + 8, r.position.y + 6, r.size.x - 16, h * 0.35), Color(cor_r.lightened(0.2), 0.14), Color(cor_r, 0.0))
+		lustro(r.grow(-6), fmod(tv - i * 0.35, 7.0) / 0.9, 0.09, 90.0)
+		var q := Rect2(r.position + Vector2(9, 9), Vector2(larg_d.call(h, roda), h - 18))      # o quadro do desenho: uma janela para o vale, com a moldura por cima
+		caixa_lisa(q.grow(-2), Color("#22463a"), 9)
+		figura_regra(rg[0], q.grow(-2))
+		painel_pintado(q.grow(2), Color.WHITE, 15.0, true)
+		var cn := q.position + Vector2(5, 5)      # o número da regra, num medalhão no canto
+		draw_texture_rect(_t("ui/medalha"), Rect2(cn - Vector2(19, 19), Vector2(38, 38)), false)
+		escreve(str(i + 1), cn + Vector2(0, -1), 18, Color("#ffe9a8"))
 		var x := q.end.x + 16
 		var lw := r.end.x - x - 12
 		var pe := pe_roda if roda else 0.0
