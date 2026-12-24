@@ -58,7 +58,7 @@ const _CARTAS := {
 	"cascudo": {"nome": "Cascudo", "el": "pedra", "custo": 3, "qtd": 1, "hp": 700, "dano": 78, "cad": 1.2, "alc": 0.3, "vel": 1.05, "r": 0.5, "casco": 0.35,
 		"papel": "Escudeiro", "desc": "Casco grosso: sofre 35% menos dano de tiros. Bom para segurar a frente."},
 	"cinzalada": {"nome": "Cinzalada", "el": "fogo", "custo": 5, "qtd": 1, "hp": 600, "dano": 86, "cad": 1.55, "alc": 2.6, "vel": 1.05, "r": 0.6, "voa": true, "ar": true, "proj": true, "area": 1.0,
-		"papel": "Voador pesado", "desc": "Ave de brasa que voa devagar e cospe fogo em área."},
+		"papel": "Voador pesado", "desc": "Morcego de brasa que voa devagar e cospe fogo em área."},
 	"bolhuda": {"nome": "Bolhuda", "el": "agua", "custo": 4, "qtd": 1, "hp": 640, "dano": 64, "cad": 1.3, "alc": 0.3, "vel": 1.0, "r": 0.55, "divide": "bolhinha",
 		"papel": "Divide ao cair", "desc": "Quando cai, vira duas Bolhinhas que continuam a briga."},
 	"seiva": {"nome": "Seiva", "el": "planta", "custo": 3, "feitico": true, "qtd": 1, "raio": 2.6, "dano": 0, "curaArea": 360,
