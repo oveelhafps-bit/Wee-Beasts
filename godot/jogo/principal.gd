@@ -1233,7 +1233,7 @@ func imp_lugar(a: Dictionary, larg: float, cima := 0.0, corpos := false, sobe :=
 
 const AURA := preload("res://jogo/aura.gd")
 var leveza := preload("res://jogo/leveza.gd").new()      # corta enfeites sozinha quando o aparelho não dá conta
-const IMP_MAX := 260                 # pedaços na tela ao mesmo tempo
+const IMP_MAX := 340                 # pedaços na tela ao mesmo tempo
 ## Como cada pedaço se mexe: [peso em casas/s² (negativo sobe), freio por segundo, pulo ao nascer, vida, tamanho, giro]
 const IMP_JEITO := {"chama": [-4.0, 7.0, 1.6, 0.38, 0.2, 0.0], "brasa": [-3.6, 3.6, 2.2, 0.8, 0.13, 0.0], "gota": [15.0, 0.6, 3.6, 0.6, 0.15, 0.0],
 	"folha": [5.0, 6.5, 4.0, 0.95, 0.2, 7.0], "raio": [0.0, 9.0, 0.6, 0.22, 0.2, 0.0], "lasca": [17.0, 0.4, 4.0, 1.2, 0.13, 13.0], "fumo": [-0.9, 5.0, 0.5, 0.6, 0.42, 0.0]}
@@ -1242,11 +1242,13 @@ const IMP_JEITO := {"chama": [-4.0, 7.0, 1.6, 0.38, 0.2, 0.0], "brasa": [-3.6, 3
 func imp_solta(f: String, x: float, y: float, chao: float, n: int, forca: float, d := Vector2.ZERO, cor := Color.WHITE, tam := 1.0) -> void:
 	var j: Array = IMP_JEITO[f]
 	var lado := 1.0 if randf() < 0.5 else -1.0
+	if leveza.nivel == 0: n = ceili(n * 1.5)      # efeitos cheios: mais pedaços, maiores e que duram mais
+	tam *= 1.3
 	for i in mini(n, IMP_MAX - parts.size()):
 		var a := d.angle() + randf_range(0.45, 1.45) * lado if d != Vector2.ZERO else randf() * TAU
 		lado = -lado
 		var v := forca * randf_range(0.6, 1.2)
-		var vida: float = j[3] * randf_range(0.75, 1.2)
+		var vida: float = j[3] * randf_range(0.9, 1.45)
 		parts.append({"x": x, "y": y, "vx": cos(a) * v, "vy": sin(a) * v * 0.6 - j[2] * randf_range(0.5, 1.2), "t": vida, "max": vida, "cor": cor, "r": j[4] * tam * randf_range(0.75, 1.2),
 			"f": f, "g": randf() * TAU, "gi": randf_range(-1.0, 1.0) * j[5], "p": j[0], "at": j[1], "ch": chao + sin(a) * v * 0.22 + randf_range(-0.1, 0.2)})
 
@@ -1261,12 +1263,15 @@ func imp_espalha(f: String, x: float, y: float, r: float, n: int, forca: float, 
 
 ## Peça de impacto.png por cima das feras: cresce de w0 a w1 casas freando e some no fim. Devolve a peça, para quem quiser girar ou atrasar.
 func imp_fx(s: String, x: float, y: float, w0: float, w1: float, dur: float, cor := Color.WHITE, g := 0.0) -> Dictionary:
+	if s != "aro": w0 *= 1.25; w1 *= 1.35      # o aro mostra o alcance verdadeiro: esse não cresce
+	dur *= 1.35      # tudo maior e um pouco mais demorado, para dar tempo de ver
 	var q := {"tipo": "peca", "s": s, "x": x, "y": y, "w0": w0, "w1": w1, "g": g, "gi": 0.0, "ach": 1.0, "some": 0.6, "cor": cor, "t": dur, "max": dur}
 	fx.append(q)
 	return q
 
 ## Efeito quadro a quadro com l casas de largura; embaixo: entra na fila das marcas do chão, por baixo das feras.
 func imp_folha(nome: String, x: float, y: float, l: float, dur := 0.45, cor := Color.WHITE, embaixo := false) -> Dictionary:
+	l *= 1.22; dur *= 1.25
 	var q := {"tipo": "peca", "s": "", "folha": nome, "x": x, "y": y, "w0": l, "w1": l, "g": 0.0, "gi": 0.0, "ach": 1.0, "some": 0.6, "cor": cor, "vira": randf() < 0.5, "t": dur, "max": dur}
 	if embaixo: imp_marcas().append(q)
 	else: fx.append(q)
@@ -4309,6 +4314,7 @@ var luz_pronta_p: Array = []
 var clar: Array = []
 func acende_luz(x: float, y: float, r0: float, r1: float, cor: Color, dur: float, achata := 1.0, espera := 0.0, raios := 0) -> void:
 	if leveza.nivel >= 2 or clar.size() >= 48: return
+	r1 *= 1.25; dur *= 1.3; cor.a = minf(cor.a * 1.25, 0.9)
 	clar.append({"x": x, "y": y, "r0": r0, "r1": r1, "cor": cor, "t0": tv + espera, "dur": dur, "ach": achata, "raios": raios})
 
 func luz_p(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
