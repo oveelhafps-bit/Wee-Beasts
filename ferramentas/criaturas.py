@@ -237,7 +237,7 @@ def nevasco():
         bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.055, radius2=0, depth=0.16, location=(-0.25 + i * 0.1, -0.9, 1.12))
         o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(dente)
     parte("olhos", (0, -0.86, 1.3), "cabeca")
-    olhos_luz(Vector((0, -0.86, 1.3)), 0.15, 0.05, "ffffff")
+    olhos_luz(Vector((0, -0.86, 1.3)), 0.16, 0.075, "c4f6ff")
     parte("corpo")
     for (x, y, z, h, r, rx) in [(0, 0.3, 1.6, 1.2, 0.28, -0.35), (-0.42, 0.3, 1.5, 0.9, 0.22, -0.3), (0.45, 0.3, 1.52, 1.0, 0.24, -0.3), (-0.15, 0.55, 1.4, 0.7, 0.18, -0.6), (0.25, 0.6, 1.35, 0.6, 0.16, -0.7), (-0.65, 0.1, 1.35, 0.55, 0.15, -0.2), (0.7, 0.1, 1.38, 0.6, 0.15, -0.2)]:
         cristal((x, y, z), h, r, cris, rot=(rx, x * 0.5, 0))
@@ -247,6 +247,9 @@ def nevasco():
         parte("punho" + ld(lado), (lado * 1.0, -0.17, 0.98), "braco" + ld(lado))
         pedra((lado * 1.05, -0.25, 0.7), (0.28, 0.28, 0.4), gelo, sem=17 + lado)
         pedra((lado * 1.1, -0.35, 0.28), (0.42, 0.4, 0.32), gelo2, sem=19 + lado)
+        for d in range(3):
+            bpy.ops.mesh.primitive_cone_add(vertices=5, radius1=0.085, radius2=0, depth=0.34, location=(lado * (1.1 + (d - 1) * 0.22), -0.76, 0.2))
+            o = bpy.context.object; o.rotation_euler = (math.radians(104), 0, 0); o.data.materials.append(cris)
         cristal((lado * 1.25, -0.3, 0.55), 0.7, 0.16, cris, rot=(0, lado * 0.7, 0))
         parte("braco" + ld(lado))
         cristal((lado * 1.0, -0.1, 1.5), 0.55, 0.14, cris, rot=(0, lado * 0.4, 0))
@@ -366,7 +369,9 @@ def javabrasa():
         x = -0.2 + i * 0.1
         bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.04, radius2=0, depth=0.14 if i in (0, 4) else 0.09, location=c + Vector((x, -r * 0.88, -r * 0.08)))
         o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(dente)
-    olhos_luz(c + Vector((0, -r * 0.8, r * 0.28)), 0.17, 0.08, "ffd23a", forma=(1, 1))
+    olhos_luz(c + Vector((0, -r * 0.8, r * 0.28)), 0.17, 0.1, "ffd23a", forma=(1, 1))
+    for lado_s in (-1, 1): bola(c + Vector((lado_s * 0.17, -r * 0.84, r * 0.62)), (0.15, 0.035, 0.04), osso, rot=(0, -lado_s * 0.5, 0))
+    chama(c + Vector((0, -0.05, r * 0.72)), 0.17, cores=("8a1418", "c02222", "ee4a2a"))
     if ANIMA:      # bocarra do ataque
         parte("x_boca", (0, -0.35, 1.2), "cabeca")
         bola(c + Vector((0, -r * 0.72, -r * 0.42)), (r * 0.6, r * 0.3, r * 0.42), boca_m)
@@ -377,7 +382,7 @@ def javabrasa():
         bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.2, radius2=0.0, depth=0.5, location=c + Vector((lado * r * 1.05, 0.05, r * 0.15)))
         o = bpy.context.object; o.rotation_euler = (0, lado * math.radians(80), 0); o.scale = (1, 0.35, 1); o.data.materials.append(pele); liso(o, 1)
         parte("asa" + ld(lado), (lado * 0.2, 0.25, 0.95), "corpo")
-        asa(lado, Vector((lado * 0.2, 0.25, 0.95)), 0.75, 0.55, toon("asav", "7c1c26"), rot=0.3)
+        asa(lado, Vector((lado * 0.2, 0.25, 0.95)), 0.98, 0.72, toon("asav", "7c1c26"), rot=0.3)
         parte("braco" + ld(lado), (lado * 0.25, -0.05, 0.95), "corpo")
         tubo([Vector((lado * 0.25, -0.05, 0.95)), Vector((lado * 0.45, -0.2, 0.7)), Vector((lado * 0.5, -0.3, 0.5))], 0.06, pele)
         for d in range(3):
@@ -527,6 +532,11 @@ def orvalha():
         if v.co.z < -0.1: v.co.z = -0.1 - 0.06 * math.sin(math.atan2(v.co.y, v.co.x) * 8)
     o.scale = (0.6, 0.6, 0.55); liso(o, 1)
     bola(Vector((0, 0, 1.05)), (0.32, 0.32, 0.25), dentro)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.55, minor_radius=0.075, location=(0, 0, 0.94)); o = bpy.context.object; o.data.materials.append(tent); liso(o, 1)
+    for k in range(7):
+        ang = k / 7 * math.tau + 0.2; rr = 0.36 if k % 2 else 0.2
+        bola(Vector((math.cos(ang) * rr, math.sin(ang) * rr, 1.0 + 0.55 * math.sqrt(max(0.0, 1 - (rr / 0.6) ** 2)))), (0.06, 0.06, 0.025), dentro)
+    tubo([Vector((-0.09, -0.6, 0.985)), Vector((0, -0.615, 0.955)), Vector((0.09, -0.6, 0.985))], 0.014, toon("bc", "14246a"))
     parte("olhos", (0, -0.57, 1.1), "corpo")
     olhos_luz(Vector((0, -0.57, 1.1)), 0.19, 0.1, "1c2c74", forma=(0.9, 1.0))
     parte("corpo")
@@ -538,7 +548,8 @@ def orvalha():
     for k in range(7):
         ang = k / 7 * math.tau; x, y = math.cos(ang) * 0.35, math.sin(ang) * 0.35
         parte("tent%d" % k, (x, y, 0.95), "corpo")
-        tubo([Vector((x, y, 0.95)), Vector((x * 1.1 + 0.05, y, 0.6)), Vector((x * 0.9 - 0.05, y, 0.35)), Vector((x * 1.05, y, 0.1))], 0.04, tent, [1, 0.8, 0.6, 0.2])
+        tubo([Vector((x, y, 0.95)), Vector((x * 1.1 + 0.05, y, 0.6)), Vector((x * 0.9 - 0.05, y, 0.35)), Vector((x * 1.05, y, 0.1)), Vector((x * 1.2 + 0.04, y, -0.08))], 0.062, tent, [1, 0.85, 0.7, 0.45, 0.15])
+        for (tz, tx) in [(0.62, 1.1), (0.36, 0.9)]: bola(Vector((x * tx, y - 0.04 * (1 if y <= 0 else -1), tz)), (0.028, 0.028, 0.028), dentro)
     for k in range(5):
         parte("gota%d" % k, (-0.6 + k * 0.3, -0.2, 1.6 + 0.1 * (k % 2)))
         bola(Vector((-0.6 + k * 0.3, -0.2, 1.6 + 0.1 * (k % 2))), (0.04, 0.04, 0.04), dentro)
@@ -814,8 +825,8 @@ def dentuco():
     c = Vector((0, -0.05, 1.2)); r = 0.44
     bola(c, (r, r * 0.92, r * 0.88), osso)
     for lado in (-1, 1):
-        bola(c + Vector((lado * r * 0.38, -r * 0.78, 0)), (0.12, 0.05, 0.1), escuro, rot=(0, lado * 0.3, 0))
-        bola(c + Vector((lado * r * 0.38, -r * 0.82, 0)), (0.04, 0.02, 0.04), luz("brasa", "ff7a3a", 3))
+        bola(c + Vector((lado * r * 0.38, -r * 0.78, 0)), (0.15, 0.05, 0.14), escuro, rot=(0, lado * 0.3, 0))
+        bola(c + Vector((lado * r * 0.38, -r * 0.82, 0)), (0.05, 0.02, 0.05), luz("brasa", "ff7a3a", 3))
     bola(c + Vector((0, -r * 0.9, -r * 0.22)), (0.04, 0.03, 0.05), escuro)
     parte("dentes", c + Vector((0, -r * 0.8, -r * 0.4)), "cabeca")
     for i in range(5):
@@ -831,10 +842,17 @@ def dentuco():
     o.scale = (r * 1.12, r * 1.05, r * 0.95); liso(o, 1)
     bpy.ops.mesh.primitive_torus_add(major_radius=r * 1.05, minor_radius=0.05, location=c + Vector((0, 0.02, r * 0.12))); bpy.context.object.data.materials.append(metal2)
     bola(c + Vector((0, 0.05, r * 1.05)), (0.06, 0.3, 0.12), metal2)
+    bola(c + Vector((0, -r * 1.0, r * 0.32)), (0.045, 0.04, 0.19), metal2)
+    for lado_e in (-1, 1): bola(c + Vector((lado_e * r * 0.98, -r * 0.2, -r * 0.2)), (0.06, 0.16, 0.2), metal)      # protetores do rosto
     parte("corpo", (0, 0, 0.42))
-    bola(Vector((0, 0, 0.62)), (0.24, 0.2, 0.25), osso)
+    bola(Vector((0, 0, 0.62)), (0.22, 0.18, 0.25), toon("vao", "3a3038"))
+    tubo([Vector((0, -0.19, 0.42)), Vector((0, -0.21, 0.68))], 0.03, osso)
+    for zc in (0.5, 0.57, 0.64):
+        tubo([Vector((-0.23, -0.02, zc + 0.03)), Vector((-0.14, -0.19, zc)), Vector((0, -0.23, zc - 0.01)), Vector((0.14, -0.19, zc)), Vector((0.23, -0.02, zc + 0.03))], 0.026, osso)
     bola(Vector((0, -0.02, 0.72)), (0.32, 0.25, 0.14), metal)
     bpy.ops.mesh.primitive_torus_add(major_radius=0.25, minor_radius=0.06, location=(0, 0, 0.42)); bpy.context.object.data.materials.append(couro)
+    for (sx_, sz_, sw_) in [(-0.1, 0.27, 0.11), (0.03, 0.24, 0.12), (0.14, 0.28, 0.09)]:      # saiote em tiras
+        bola(Vector((sx_, -0.22, sz_)), (sw_, 0.03, 0.16), toon("pano", "6a4428"))
     for lado in (-1, 1):
         parte("braco" + ld(lado), (lado * 0.36, 0, 0.78), "corpo")
         bola(Vector((lado * 0.38, 0, 0.8)), (0.16, 0.15, 0.1), metal2)
