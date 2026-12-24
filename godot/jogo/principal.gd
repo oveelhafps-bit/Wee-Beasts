@@ -279,7 +279,7 @@ func prepara_imagens() -> void:
 	l.append("arena/ponte_raizes")
 	poses.clear()
 	for k: String in tex.keys():      # o que é só do lobby (palco, logotipo, feras grandes, cartas de fora) sai da memória da placa
-		if not k in l and not k in ["ui/disco", "ui/botao", "ui/barra_topo", "ui/capsula", "arena/cristal_mare"]: tex.erase(k)      # a barra do alto fica (1 MB): abrir as duas peças na volta ao lobby engasgava a fenda
+		if not k in l and not k in ["ui/disco", "ui/botao", "ui/barra_topo", "ui/capsula", "ui/painel_face", "ui/painel_aro", "ui/medalha", "arena/cristal_mare"]: tex.erase(k)      # a barra do alto fica (1 MB): abrir as duas peças na volta ao lobby engasgava a fenda
 	queue_redraw()      # o desenho guardado ainda aponta para as imagens soltas: refaz neste quadro, mesmo com o _process parado por um teste
 	_fim_quente = false
 	aquecer = l.filter(func(q): return not tex.has(q))
@@ -3774,9 +3774,9 @@ func retrato_de(lado: int) -> String:
 
 func desenha_placar(vs: Vector2) -> void:
 	# fundo com degradê e fio de luz embaixo
-	draw_rect(Rect2(0, 0, vs.x, TOPO), Color(0.04, 0.06, 0.07, 0.94))
-	draw_rect(Rect2(0, TOPO - 18, vs.x, 18), Color(0, 0, 0, 0.25))
-	draw_line(Vector2(0, TOPO), Vector2(vs.x, TOPO), Color(1, 1, 1, 0.1), 2)
+	draw_rect(Rect2(0, 0, vs.x, TOPO - 6), Color(0.03, 0.05, 0.14))
+	draw_rect(Rect2(0, TOPO, vs.x, 6), Color(0, 0, 0, 0.28))
+	peca_larga(_t("ui/barra_topo"), Rect2(-18, rec_c - 7, vs.x + 36, 78), 0.13)      # a mesma barra pintada dos menus
 	var pt: Array = p.pontos()
 	if p.fim != null and p.fim.motivo == "coracao" and p.fim.vencedor >= 0: pt[p.fim.vencedor] = 3      # o Coração caiu: os três acendem
 	var nome: String = p.rival.nome if p.rival != null else "Rival"
@@ -3788,16 +3788,16 @@ func desenha_placar(vs: Vector2) -> void:
 		var x0: float = 8.0 if lado == 0 else vs.x - 8 - pw - 50
 		if lado == 1: x0 = vs.x - 58 - pw
 		var r := Rect2(x0, y0 + 10, pw, 44)
-		caixa_lisa(r, cor.darkened(0.5), 22)      # caixa_lisa, e não caixa: o placar é desenhado a partida inteira
-		caixa_lisa(r.grow(-2), cor.darkened(0.8), 20)
-		caixa_lisa(Rect2(r.position + Vector2(12, 4), Vector2(pw - 24, 14)), Color(1, 1, 1, 0.07), 7)
+		peca_larga(_t("ui/capsula"), r, 0.1)      # a cápsula pintada, com um fundo na cor do lado
+		caixa_lisa(r.grow(-4), Color(cor.darkened(0.55), 0.7), 18)
 		if pt[lado] != ponto_ant[lado]:
 			if pt[lado] > ponto_ant[lado]: ponto_t[lado] = tv
 			ponto_ant[lado] = pt[lado]
 		var pp := clampf(1.0 - (tv - ponto_t[lado]) / 0.6, 0.0, 1.0)      # marcou: o número pula com um clarão
 		var cx := r.get_center().x + (20.0 if lado == 0 else -20.0)      # o retrato fica na ponta de fora
 		var cr := Vector2(r.position.x + 23 if lado == 0 else r.end.x - 23, r.get_center().y)
-		bola(cr, 24, Color(0.03, 0.04, 0.06)); bola(cr, 22, cor); bola(cr, 19.5, cor.darkened(0.72))
+		draw_texture_rect(_t("ui/medalha"), Rect2(cr - Vector2(30, 30), Vector2(60, 60)), false)      # o retrato num medalhão dourado
+		bola(cr, 19, cor.darkened(0.6))
 		rosto_fera(retrato_de(lado), cr, 34)
 		escreve("Você" if lado == 0 else nome, Vector2(cx, r.position.y + 12), 17, cor.lightened(0.35), false)
 		# três cristais: cada totem derrubado acende um, o Coração acende todos
@@ -3821,8 +3821,8 @@ func desenha_placar(vs: Vector2) -> void:
 	var borda_t: Color = {"partida": Color(cor_t, 0.35), "alta": Color("#8fdcff", 0.85), "folego": Color("#ffb74d", 0.85)}[p.fase]
 	if alerta: borda_t = Color(cor_t, 0.5 + 0.4 * sin(tv * 10))
 	var cap := Rect2(vs.x / 2 - 52, y0 + 4, 104, 36)
-	caixa_lisa(cap, borda_t, 18)
-	caixa_lisa(cap.grow(-2 if p.fase == "partida" else -3), Color(0.02, 0.03, 0.04), 16)
+	if p.fase != "partida" or alerta: caixa_lisa(cap.grow(3), borda_t, 21)      # a fase acende um aro em volta da cápsula
+	peca_larga(_t("ui/capsula"), cap, 0.1)
 	escreve(rel, cap.get_center() + Vector2(0, -1), 28, cor_t, true, true)
 	# selo da maré embaixo do relógio: o elemento da vez, o próximo e uma barrinha com o tempo até a troca
 	var ma: String = p.mare.atual
@@ -3872,8 +3872,8 @@ var mao_sob := -1                                # carta sob o mouse no quadro a
 func desenha_mao(vs: Vector2) -> void:
 	anda_mao()
 	var y0 := vs.y - MAO
-	draw_rect(Rect2(0, y0, vs.x, MAO), Color(0.05, 0.08, 0.08, 0.95))
-	draw_line(Vector2(0, y0), Vector2(vs.x, y0), Color(0.89, 0.94, 0.9, 0.15), 2)
+	draw_rect(Rect2(0, y0 + 12, vs.x, MAO - 12), Color(0.03, 0.05, 0.12))
+	painel_pintado(Rect2(-16, y0 - 3, vs.x + 32, MAO + 34), Color(0.09, 0.13, 0.27), 34.0)      # a bandeja das cartas: o painel pintado, com a moldura dourada no alto
 	var pad := 10.0
 	var prox_w := minf(78.0, vs.x * 0.14)
 	var larg := (vs.x - pad * 2 - prox_w - pad * 4) / 4
@@ -3882,7 +3882,8 @@ func desenha_mao(vs: Vector2) -> void:
 	var na_fila := carta_na_fila()
 	# próxima carta: a que acabou de virar a próxima cresce no lugar dela
 	var pr := Rect2(pad, y0 + 26, prox_w, minf(prox_w * 1.42, MAO - rec_b - 34))
-	escreve("Próxima", Vector2(pr.get_center().x, y0 + 13), 17, Color(0.89, 0.94, 0.9, 0.7), false)
+	quadro_pintado(pr.grow(5).grow_individual(0, 18, 0, 0))      # o nicho da próxima carta
+	escreve("Próxima", Vector2(pr.get_center().x, y0 + 14), 16, Color(0.89, 0.94, 0.9, 0.8), false)
 	var kp := (tv - prox_t) / 0.2
 	if kp > 0.0:
 		var pv := pr if kp >= 1.0 else Rect2(pr.get_center() - pr.size * passa_e_volta(kp) / 2, pr.size * passa_e_volta(kp))
@@ -3961,7 +3962,7 @@ func desenha_mao(vs: Vector2) -> void:
 	var cheia := ess >= D.ESS_MAX
 	var dobro: bool = p.fase != "partida"     # maré alta e último fôlego: a essência enche em dobro
 	# dez gomos arredondados num trilho: cada ponto de essência é uma peça que se conta de relance
-	caixa_lisa(Rect2(bx - 5, by - 7, bw + 10, 36), Color(0.02, 0.02, 0.05, 0.95), 13)
+	peca_larga(_t("ui/capsula"), Rect2(bx - 9, by - 10, bw + 18, 42), 0.1)      # o trilho pintado
 	var gw := bw / 10.0
 	for i in 10:
 		var gomo := Rect2(bx + i * gw + 2, by - 2, gw - 4, 26)
@@ -6328,11 +6329,7 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	for i in mini(nums.size(), filas * 3):
 		var q: Array = nums[i]
 		var rq := Rect2(x + (i % 3) * (lq + 6), fundo + (i / 3) * hq, lq, hq - 5)
-		if _sb_quadro == null:      # o quadrinho pintado: azul fundo com um fio dourado
-			_sb_quadro = StyleBoxTexture.new()
-			_sb_quadro.texture = _t("ui/quadro")
-			_sb_quadro.set_texture_margin_all(14)
-		draw_style_box(_sb_quadro, rq)
+		quadro_pintado(rq)
 		linha_txt(fonte_texto, rq.position + Vector2(9, 18 + mais * 0.3), q[0], 18, Color(0.89, 0.94, 0.9, 0.8), lq - 12)
 		var sobe: bool = modo_melhora and livre and nv < D.NIVEL_MAX and q.size() > 2      # no modo de melhorar: o valor de agora e o do próximo nível
 		var v: String = q[1] + (" › " + q[2] if sobe else "")
@@ -6367,6 +6364,13 @@ func desenha_guia(r: Rect2, k: String) -> void:
 const ICONE_FICHA := {"Vida": 0, "Golpe": 1, "Dano": 1, "Um golpe": 2, "Dura": 2, "Prende": 2, "Atordoa": 2, "Solta": 2, "Alcance": 3, "Tamanho": 3,
 	"Passo": 4, "Empurra": 4, "Acerta": 5, "Ele acerta": 5, "Pega": 5, "Cura": 6}
 var _sb_quadro: StyleBoxTexture
+## O quadrinho pintado (azul fundo com um fio dourado), esticado para o retângulo pedido.
+func quadro_pintado(r: Rect2) -> void:
+	if _sb_quadro == null:
+		_sb_quadro = StyleBoxTexture.new()
+		_sb_quadro.texture = _t("ui/quadro")
+		_sb_quadro.set_texture_margin_all(14)
+	draw_style_box(_sb_quadro, r)
 ## Os números da carta no nível nv: [nome, valor, valor no próximo nível (só nos que mudam)].
 func numeros_ficha(k: String, nv: int) -> Array:
 	var c := D.carta(k)
