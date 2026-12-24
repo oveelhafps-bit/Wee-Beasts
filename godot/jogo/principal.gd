@@ -3388,17 +3388,23 @@ func desenha_unid(u: Dictionary) -> void:
 	# os membros vêm do quadro; aqui só o que é do corpo inteiro, a partir dos pés: bote, pulo, respiração, virada, queda e pancada
 	var pes := Vector2(0, u.r * 0.8 * esc)
 	var m := Transform2D(0, pe + Vector2(ps.bx * ps.bote + u.dx * ps.salta + rc.x, ps.sobe + cai + ps.by * ps.bote + u.dy * ps.salta + rc.y) * esc + pes)
+	var m0 := m
 	m = m * Transform2D(Vector2(sx * ps.tam * (1 - ps.respira) * ps.vira, 0), Vector2(0, sy * ps.tam * (1 + ps.respira)), Vector2.ZERO)
 	m = m * Transform2D(ps.gira, Vector2.ZERO) * Transform2D(0, -pes)
+	# a pintura não vira de lado afinando até sumir (isso é o que parece papel): troca de lado quase inteira, e tomba só um terço
+	var vp: float = signf(ps.vira) * (0.82 + 0.18 * absf(ps.vira))
+	var mp := m0 * Transform2D(Vector2(sx * ps.tam * vp, 0), Vector2(0, sy * ps.tam), Vector2.ZERO) * Transform2D(ps.gira * 0.35, Vector2.ZERO) * Transform2D(0, -pes)
 	var luz := clarao(u.id)
 	if luz > 0.0: m = m * Transform2D(Vector2(1 + 0.13 * luz, 0), Vector2(0, 1 - 0.1 * luz), Vector2.ZERO)
 	var vis := 1.15 if u.predio else 1.38
 	var s: float = escala_fera(u.chave, u.r, u.predio)
-	m = m * Transform2D(0, Vector2(0, -u.r * (vis - 1) * 0.75 * esc)) * Transform2D(Vector2(s, 0), Vector2(0, s), Vector2.ZERO)
+	var porte_m := Transform2D(0, Vector2(0, -u.r * (vis - 1) * 0.75 * esc)) * Transform2D(Vector2(s, 0), Vector2(0, s), Vector2.ZERO)
+	m = m * porte_m
+	mp = mp * porte_m
 	if u.r >= 0.7 and not u.predio: a *= alfa_de(u, 1.7, 2.6)
 	var pt := pintada_partida(u.chave, u.lado)
 	if pt != null:
-		desenha_pintada(u, ps, pt, m, a, luz)
+		desenha_pintada(u, ps, pt, mp, a, luz)
 	else:
 		var qd: Array = ps.qs[ps.q]
 		# a pose nova entra por cima da antiga e só então a antiga some, com as duas cabeças no mesmo lugar: só braços e pernas se misturam
@@ -3550,8 +3556,11 @@ func pintada_partida(chave: String, lado: int) -> Texture2D:
 	if not _pint_m.has(nome): _pint_m[nome] = ResourceLoader.exists("res://arte/" + nome + ".png")
 	return _t(nome) if _pint_m[nome] else null
 
-## A pintura é uma imagem só: o passo, a armada e o golpe são balanço, giro e esticada feitos aqui, em volta dos pés.
-var pint_jeito := {}                 # id -> Vector3(giro, largura, altura) de agora, que corre atrás do alvo
+## A pintura é uma imagem só, mas não se mexe como placa: é cortada em faixas deitadas, e cada faixa anda um pouco diferente. Os pés
+## ficam firmes no chão, o corpo amassa e estica a partir deles, e a cabeça chega atrasada (pende para trás na saída, passa do ponto na
+## chegada). Nada gira a figura inteira.
+var pint_jeito := {}                 # id -> Vector3(pende, largura, altura) do corpo, que corre atrás do alvo
+var pint_topo := {}                  # id -> quanto a cabeça pende: segue o corpo com atraso
 func desenha_pintada(u: Dictionary, ps: Pose, pt: Texture2D, m: Transform2D, a: float, luz: float) -> void:
 	var r0: Rect2 = ps.qs[0][1]      # onde o quadro parado é desenhado: a pintura ocupa o mesmo lugar
 	var hh := r0.size.y * 1.12
@@ -3560,23 +3569,48 @@ func desenha_pintada(u: Dictionary, ps: Pose, pt: Texture2D, m: Transform2D, a: 
 		hh *= r0.size.x * 1.3 / ww; ww = r0.size.x * 1.3
 	var base := Vector2(r0.get_center().x, r0.end.y)
 	var ini := 0 if ps.laco > 0.0 else 1
+	var dt := get_process_delta_time()
+	var lado: float = ps.bx if absf(ps.bx) > 0.3 else -0.4 * ps.base      # para onde o golpe vai, na tela
 	var alvo := Vector3(0, 1, 1)
 	var sobe := 0.0
-	var frente := -ps.base      # para que lado da tela ela tomba quando bate
-	if ps.q == ini + ps.n: alvo = Vector3(-0.16 * frente, 1.1, 0.88)            # arma o golpe: encolhe e joga o corpo para trás
-	elif ps.q == ini + ps.n + 1: alvo = Vector3(0.24 * frente, 0.9, 1.14)       # bate: estica e tomba para a frente
-	elif ps.q == ini + ps.n + 2: alvo = Vector3(0.08 * frente, 1.04, 0.96)
-	elif ps.q >= ini and ps.q < ini + ps.n:      # andando: gingado de um lado para o outro e um pulinho por passo
+	var passo := 0.0                 # os pés vão para um lado e a cabeça para o outro
+	var pressa := 13.0
+	if ps.q == ini + ps.n: alvo = Vector3(-0.13 * lado, 1.13, 0.85); pressa = 11.0          # arma: afunda nos pés e puxa o corpo para trás
+	elif ps.q == ini + ps.n + 1: alvo = Vector3(0.2 * lado, 0.88, 1.18); pressa = 30.0      # bate: dispara para cima e para a frente
+	elif ps.q == ini + ps.n + 2: alvo = Vector3(0.05 * lado, 1.07, 0.93); pressa = 16.0     # assenta, mais baixa e larga
+	elif ps.q >= ini and ps.q < ini + ps.n:
 		var f := ps.fase * TAU
-		alvo = Vector3(sin(f) * 0.075, 1.0 + 0.04 * cos(f * 2.0), 1.0 - 0.04 * cos(f * 2.0))
-		sobe = absf(sin(f)) * hh * 0.07
+		var chao := maxf(0.0, cos(f * 2.0))      # perto de 1 quando o pé bate no chão
+		alvo = Vector3(sin(f) * 0.03, 1.0 + 0.07 * chao, 1.0 - 0.08 * chao)
+		sobe = absf(sin(f)) * hh * (0.05 if u.voa else 0.09)
+		passo = sin(f) * ww * 0.035
 	var j: Vector3 = pint_jeito.get(u.id, alvo)
-	j = j.lerp(alvo, 1.0 - exp(-get_process_delta_time() * (26.0 if ps.q == ini + ps.n + 1 else 14.0)))
+	j = j.lerp(alvo, 1.0 - exp(-dt * pressa))
 	pint_jeito[u.id] = j
-	draw_set_transform_matrix(m * encaixa(ps, 0) * Transform2D(0, base) * Transform2D(j.x, Vector2(j.y, j.z), 0.0, Vector2.ZERO) * Transform2D(0, -base))
-	var onde := Rect2(base.x - ww / 2.0, base.y - hh - sobe, ww, hh)
-	draw_texture_rect(pt, onde, false, Color(1, 1, 1, a))
-	if luz > 0.0: draw_texture_rect(pt, onde, false, Color(2, 2, 2, a * 0.6 * luz))
+	var topo: float = pint_topo.get(u.id, j.x)
+	topo = lerpf(topo, j.x + (j.x - topo) * 0.6, 1.0 - exp(-dt * 7.0))      # atrasa e passa um pouco do ponto
+	pint_topo[u.id] = topo
+	var folego := sin(ps.peito + u.id * 1.3) * 0.03
+	draw_set_transform_matrix(m * encaixa(ps, 0) if ps.solta else m)      # fera solta do chão: só o deslocamento do corpo, sem girar a figura
+	const FAIXAS := 7
+	var antes_e := Vector2.ZERO
+	var antes_d := Vector2.ZERO
+	for i in FAIXAS + 1:
+		var v := float(i) / FAIXAS                # 0 no alto da cabeça, 1 nos pés
+		var alto := 1.0 - v
+		var pende := lerpf(j.x, topo, alto) * hh * pow(alto, 1.35)
+		var meia := ww * 0.5 * lerpf(1.0, j.y, pow(alto, 0.5) * 0.4 + 0.6 * sin(PI * minf(1.0, alto * 1.15))) * (1.0 + folego * sin(PI * v))
+		var cx := base.x + pende - passo * v * v * v + passo * 0.5 * alto
+		var y := base.y - sobe * (0.35 + 0.65 * alto) - hh * j.z * alto
+		var e := Vector2(cx - meia, y)
+		var d := Vector2(cx + meia, y)
+		if i > 0:
+			var v0 := float(i - 1) / FAIXAS
+			var pontos := PackedVector2Array([antes_e, antes_d, d, e])
+			var uvs := PackedVector2Array([Vector2(0, v0), Vector2(1, v0), Vector2(1, v), Vector2(0, v)])
+			draw_polygon(pontos, PackedColorArray([Color(1, 1, 1, a)]), uvs, pt)
+			if luz > 0.0: draw_polygon(pontos, PackedColorArray([Color(2, 2, 2, a * 0.6 * luz)]), uvs, pt)
+		antes_e = e; antes_d = d
 
 func nova_pose(chave: String, lado: int, id: int) -> Pose:
 	var nome := chave + ("_costas" if lado == 0 else "")
