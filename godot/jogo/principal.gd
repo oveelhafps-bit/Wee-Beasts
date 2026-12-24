@@ -279,7 +279,7 @@ func prepara_imagens() -> void:
 	l.append("arena/ponte_raizes")
 	poses.clear()
 	for k: String in tex.keys():      # o que é só do lobby (palco, logotipo, feras grandes, cartas de fora) sai da memória da placa
-		if not k in l and not k in ["ui/disco", "ui/botao", "ui/barra_topo", "ui/capsula", "ui/painel_face", "ui/painel_aro", "ui/medalha", "arena/cristal_mare"]: tex.erase(k)      # a barra do alto fica (1 MB): abrir as duas peças na volta ao lobby engasgava a fenda
+		if not k in l and not k in ["ui/disco", "ui/botao", "ui/barra_topo", "ui/capsula", "ui/painel_face", "ui/painel_aro", "ui/medalha", "ui/emotes", "arena/cristal_mare"]: tex.erase(k)      # a barra do alto fica (1 MB): abrir as duas peças na volta ao lobby engasgava a fenda
 	queue_redraw()      # o desenho guardado ainda aponta para as imagens soltas: refaz neste quadro, mesmo com o _process parado por um teste
 	_fim_quente = false
 	aquecer = l.filter(func(q): return not tex.has(q))
@@ -1662,7 +1662,7 @@ func desenha_baloes() -> void:
 		var a := clampf(b.t / 0.3, 0, 1)
 		var w := larg * esc * sc
 		var h := 1.3 * esc * sc
-		if k == 1 and menu_reacao and not pausa: c.y = maxf(c.y, TOPO + 74 + h / 2)      # a fileira de reações aberta fica por cima: a fala do rival desce para baixo dela
+		if k == 1 and menu_reacao and not pausa: c.y = maxf(c.y, TOPO + 102 + h / 2)      # a fileira de reações aberta fica por cima: a fala do rival desce para baixo dela
 		var fundo := Color("#fbf1cf", a) if k == 0 else Color("#e4d2ff", a)
 		var r := Rect2(c - Vector2(w, h) / 2, Vector2(w, h))
 		if k == 0: draw_colored_polygon(PackedVector2Array([r.position + Vector2(2, h * 0.28), r.position + Vector2(-0.6 * esc * sc, h * 0.62), r.position + Vector2(2, h * 0.78)]), fundo)
@@ -1671,6 +1671,12 @@ func desenha_baloes() -> void:
 		draw_set_transform(c, 0.0, Vector2.ONE * sc / 1.45)      # um tamanho de letra só (veja a contagem)
 		escreve(b.txt, Vector2(0, 1), int(0.62 * esc * 1.45), Color(0.11, 0.1, 0.05, a), false)
 		draw_set_transform(Vector2.ZERO)
+		var qual := REACOES.find(b.txt)      # a reação leva o rostinho dela na ponta do balão, que chega com um pulo
+		if qual >= 0: emote(qual, Vector2(r.end.x if k == 0 else r.position.x, r.position.y + h * 0.1 - 0.35 * esc * sin(ent * PI)), h * 1.5, a)
+
+## Rostinho de uma reação (arte/ui/emotes.png, na ordem de REACOES).
+func emote(i: int, c: Vector2, lado: float, a := 1.0) -> void:
+	draw_texture_rect_region(_t("ui/emotes"), Rect2(c - Vector2(lado, lado) / 2, Vector2(lado, lado)), Rect2(i * 128, 0, 128, 128), Color(1, 1, 1, a))
 
 var pegou_em := Vector2.ZERO  # onde o dedo apertou na carta
 var mirando := -9.0           # quando o dedo apertou no vale com a carta já escolhida
@@ -2306,11 +2312,13 @@ func _draw() -> void:
 		if menu_reacao and not pausa:
 			var bw := (vs.x - 20 - 30 - 50) / 4.0   # a fileira termina antes do "!", que fica livre para fechar
 			for i in 4:      # estouram uma atrás da outra, a partir do balãozinho; a área de toque já nasce no lugar
-				var rr := Rect2(8 + i * (bw + 10), TOPO + 8, bw, 60)
+				var rr := Rect2(8 + i * (bw + 10), TOPO + 8, bw, 88)
 				var er := maxf(0.01, passa_e_volta((tv - reacao_t) / 0.18 - (3 - i) * 0.2))
 				draw_set_transform(rr.get_center() * (1.0 - er), 0.0, Vector2(er, er))
-				botao(rr, REACOES[i], reage.bind(i), Color("#3a3520"))
+				botao(rr, "", reage.bind(i), Color("#2c3f7a"))
 				botoes[-1].r = rr.grow_individual(4, 8, 4, 10)
+				emote(i, rr.get_center() + Vector2(0, -14 + 2.5 * sin(tv * 3.0 + i)), 58.0)      # o rostinho da reação, balançando de leve, e a fala embaixo
+				escreve(REACOES[i], rr.get_center() + Vector2(0, 26), 16, Color("#fff1d0"))
 			draw_set_transform(Vector2.ZERO)
 	if pausa and tela == "partida": desenha_pausa(vs)
 	if tela == "fim":
