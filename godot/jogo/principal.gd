@@ -6267,8 +6267,8 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	var cor: Color = D.COR[c.el]
 	var livre: bool = perfil.liberada(k)
 	var nv: int = perfil.nivel(k) if livre else perfil.nivel_de_chegada(k)      # a trancada mostra o nível com que chega
-	caixa(r, Color(cor.darkened(0.76), 0.94), Color(cor, 0.85), 3, 14)
-	verniz(r, 14.0, cor.lightened(0.3))
+	painel_pintado(r.grow(5), Color(cor.darkened(0.7), 0.97), 30.0)      # a moldura dourada dos painéis, com a face na cor do elemento
+	degrade(Rect2(r.position.x + 10, r.position.y + 8, r.size.x - 20, r.size.y * 0.3), Color(cor.lightened(0.2), 0.16), Color(cor, 0.0))
 	# a carta grande à esquerda, no meio da altura do painel
 	var alt := minf(r.size.y - 24, 290.0)
 	var lado := alt / 1.42
@@ -6284,12 +6284,13 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	# o nível em cinco gemas
 	for i in D.NIVEL_MAX:
 		var g := Vector2(r.end.x - 24 - (D.NIVEL_MAX - 1 - i) * 21, y + 15)
-		draw_colored_polygon(PackedVector2Array([g + Vector2(0, -10), g + Vector2(9, 0), g + Vector2(0, 10), g + Vector2(-9, 0)]), Color("#0b1412"))
-		draw_colored_polygon(PackedVector2Array([g + Vector2(0, -7.5), g + Vector2(6.5, 0), g + Vector2(0, 7.5), g + Vector2(-6.5, 0)]), Color("#ffd54f") if i < nv else Color(1, 1, 1, 0.16))
+		icone("moeda", g, 25.0, Color.WHITE if i < nv else Color(0.16, 0.18, 0.3, 0.85))      # a gema pintada; apagada, só a sombra dela
 	y += 38
-	glifo(c.el, Vector2(x + 9, y + 10), 20, cor)
-	linha_txt(fonte, Vector2(x + 24, y + 17), "%s · %s · nível %d" % [D.EL[c.el], c.papel, nv], 20, cor.lightened(0.15), lw - 24)
-	y += 25
+	var papel := "%s · %s · nível %d" % [D.EL[c.el], c.papel, nv]
+	caixa_lisa(Rect2(x - 4, y - 3, minf(lw + 4, fonte.get_string_size(papel, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 42), 27), Color(cor.darkened(0.5), 0.85), 13)
+	glifo(c.el, Vector2(x + 10, y + 10), 19, cor.lightened(0.2))
+	linha_txt(fonte, Vector2(x + 25, y + 17), papel, 19, cor.lightened(0.55), lw - 30)
+	y += 30
 	# de baixo para cima: os botões (no celular), forte e fraca, os números; o que ela faz ocupa o que sobrar
 	var com_botao := toque or celular() or (modo_melhora and tela == "baralho")      # vendo os preços o botão "Melhorar" existe também no PC: é o único lugar que gasta moedas
 	if com_botao:
@@ -6304,6 +6305,7 @@ func desenha_guia(r: Rect2, k: String) -> void:
 		var x2 := x
 		for q: Array in [["Vence ", D.FORTE[c.el]], ["Perde para ", fraco]]:
 			var w1 := fonte.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+			caixa_lisa(Rect2(x2 - 6, fundo - 1, w1 + fonte.get_string_size(D.EL[q[1]], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 40, 27), Color(0, 0, 0, 0.3), 13)
 			linha_txt(fonte, Vector2(x2, fundo + 19), q[0], 20, Color(0.89, 0.94, 0.9, 0.8))
 			glifo(q[1], Vector2(x2 + w1 + 12, fundo + 12), 20, D.COR[q[1]])
 			linha_txt(fonte, Vector2(x2 + w1 + 26, fundo + 19), D.EL[q[1]], 20, D.COR[q[1]])
@@ -6323,13 +6325,26 @@ func desenha_guia(r: Rect2, k: String) -> void:
 	for i in mini(nums.size(), filas * 3):
 		var q: Array = nums[i]
 		var rq := Rect2(x + (i % 3) * (lq + 6), fundo + (i / 3) * hq, lq, hq - 5)
-		caixa_lisa(rq, Color(1, 1, 1, 0.06), 8)
+		if _sb_quadro == null:      # o quadrinho pintado: azul fundo com um fio dourado
+			_sb_quadro = StyleBoxTexture.new()
+			_sb_quadro.texture = _t("ui/quadro")
+			_sb_quadro.set_texture_margin_all(14)
+		draw_style_box(_sb_quadro, rq)
 		linha_txt(fonte_texto, rq.position + Vector2(9, 18 + mais * 0.3), q[0], 18, Color(0.89, 0.94, 0.9, 0.8), lq - 12)
 		var sobe: bool = modo_melhora and livre and nv < D.NIVEL_MAX and q.size() > 2      # no modo de melhorar: o valor de agora e o do próximo nível
 		var v: String = q[1] + (" › " + q[2] if sobe else "")
 		var tam := 21 + roundi(mais * 0.2)
-		while tam > 14 and fonte.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > lq - 14: tam -= 1
-		linha_txt(fonte, rq.position + Vector2(9, 39 + mais * 0.7), v, tam, Color("#9dffb0") if sobe else Color.WHITE)
+		# o desenho do número (coração, garras, ampulheta...) ao lado do valor, quando os dois cabem sem apertar a letra
+		var li := 25.0 + mais * 0.3
+		var com_icone: bool = fonte.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= lq - 18 - li
+		var folga := (li + 4.0) if com_icone else 0.0
+		while tam > 14 and fonte.get_string_size(v, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > lq - 14 - folga: tam -= 1
+		if com_icone:
+			var ni := 7
+			for nome_i: String in ICONE_FICHA:
+				if q[0].begins_with(nome_i): ni = ICONE_FICHA[nome_i]; break
+			draw_texture_rect_region(_t("ui/icones_ficha"), Rect2(rq.position + Vector2(7, 32 + mais * 0.7 - li / 2), Vector2(li, li)), Rect2((ni % 4) * 96, (ni / 4) * 96, 96, 96))
+		linha_txt(fonte, rq.position + Vector2(9 + folga, 39 + mais * 0.7), v, tam, Color("#9dffb0") if sobe else Color.WHITE)
 	# o que ela faz (e o que solta ao cair), no espaço que sobrou
 	var txt: String = c.desc
 	if c.divide != "":
@@ -6345,6 +6360,10 @@ func desenha_guia(r: Rect2, k: String) -> void:
 		var sobra := minf(area.y - fonte_texto.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, lw, tam).y - 30, 150.0)
 		if not c.feitico and livre and sobra >= 70: fera_lobby(k, Vector2(r.end.x - 26 - sobra * 0.5, fundo - 10), sobra, 1, Color.WHITE, guia_t, true, 0.35)
 
+## Qual desenho de arte/ui/icones_ficha.png vai com cada número da ficha, pelo começo do nome (o que não estiver aqui leva a estrela).
+const ICONE_FICHA := {"Vida": 0, "Golpe": 1, "Dano": 1, "Um golpe": 2, "Dura": 2, "Prende": 2, "Atordoa": 2, "Solta": 2, "Alcance": 3, "Tamanho": 3,
+	"Passo": 4, "Empurra": 4, "Acerta": 5, "Ele acerta": 5, "Pega": 5, "Cura": 6}
+var _sb_quadro: StyleBoxTexture
 ## Os números da carta no nível nv: [nome, valor, valor no próximo nível (só nos que mudam)].
 func numeros_ficha(k: String, nv: int) -> Array:
 	var c := D.carta(k)

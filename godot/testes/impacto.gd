@@ -129,7 +129,7 @@ func _process(_dt: float) -> bool:
 		maior = maxi(maior, j.parts.size() + j.fx.size() + j.textos.size())
 	j.p.unid.clear()      # quem ficou de pé continua soltando a faísca da maré
 	for e in j.p.estr: e.hp = e.hpMax      # e totem machucado continua soltando fumaça
-	for i in 150: j.efeitos(D.PASSO)
+	for i in 300: j.efeitos(D.PASSO)      # 10 s: a raiz do Enraizar lançado no último instante prende 3 s e ainda deixa o resto dela no chão por 4
 	confere("a partida acaba com as listas vazias", j.parts.is_empty() and j.fx.is_empty() and j.textos.is_empty() and j.recuo.is_empty(), "(no auge: %d peças)" % maior)
 	print("impacto: %d certos, %d errados" % [certos, errados])
 	return true
