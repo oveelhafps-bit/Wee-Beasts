@@ -156,12 +156,15 @@ def fagulhas():
 
 def pedregao():
     """golem de pedra: cabeça-bloco, punhos enormes, olhos de brasa e cinto com runa"""
-    p = toon("pedra", "5f7358"); p2 = toon("pedra2", "4a5c4c"); cinto = toon("cinto", "8a5a3a"); runa = luz("runa", "ff9a3a", 1.4)
+    p = toon("pedra", "4a6650"); p2 = toon("pedra2", "36493e"); cinto = toon("cinto", "7a4a2e"); runa = luz("runa", "ff9a3a", 1.4); musgo = toon("musgo", "6a9a3a"); marfim = toon("marfim", "f2e2b8")
     parte("corpo", (0, 0, 0.6))
     pedra((0, 0, 1.0), (0.75, 0.6, 0.62), p, sem=1)                       # tronco
     parte("cabeca", (0, 0, 1.45), "corpo")
     pedra((0, -0.05, 1.72), (0.55, 0.48, 0.45), p2, sem=2)                # cabeça
     pedra((0, -0.4, 1.86), (0.42, 0.12, 0.1), p, sem=8, forca=0.1)        # sobrancelha brava
+    for ladop in (-1, 1):      # presas que sobem do queixo
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.075, radius2=0, depth=0.3, location=(ladop * 0.23, -0.47, 1.5))
+        o = bpy.context.object; o.rotation_euler = (math.radians(-12), ladop * 0.2, 0); o.data.materials.append(marfim)
     parte("olhos", (0, -0.5, 1.68), "cabeca")
     olhos_luz(Vector((0, -0.5, 1.68)), 0.22, 0.13, "ff8a1a", forma=(1.0, 0.9))
     if ANIMA:      # bocarra do golpe
@@ -170,6 +173,7 @@ def pedregao():
     for lado in (-1, 1):
         parte("braco" + ld(lado), (lado * 0.85, 0, 1.35), "corpo")
         pedra((lado * 0.95, 0, 1.35), (0.38, 0.38, 0.36), p2, sem=3 + lado)       # ombro
+        bola(Vector((lado * 0.98, 0.0, 1.62)), (0.3, 0.3, 0.13), musgo)
         parte("punho" + ld(lado), (lado * 1.0, -0.03, 1.1), "braco" + ld(lado))
         pedra((lado * 1.05, -0.05, 0.85), (0.28, 0.28, 0.4), p, sem=5 + lado)     # braço
         pedra((lado * 1.08, -0.15, 0.32), (0.42, 0.42, 0.36), p2, sem=7 + lado)   # punho
@@ -340,32 +344,34 @@ def javabrasa():
 
 def cinzalada():
     """morcego de brasa: corpo redondo de carvão, asas largas com veios em brasa e olhos acesos"""
-    carvao = toon("carvao", "3a2a2e"); brasa = toon("brasa", "ff6a2a", 0.8); asa_m = toon("asa", "5a2a2a")
+    carvao = toon("carvao", "2a252e"); brasa = toon("brasa", "f58a2a", 0.25); asa_m = toon("asa", "f0792a", 0.15)
     parte("corpo", (0, 0, 0.9))
     bola(Vector((0, 0, 0.9)), (0.48, 0.42, 0.48), carvao)
     parte("focinho", (0, -0.2, 0.85), "corpo")
-    bola(Vector((0, -0.25, 0.85)), (0.3, 0.18, 0.3), brasa)
+    bola(Vector((0, -0.2, 0.74)), (0.34, 0.26, 0.3), brasa)
     if ANIMA:      # goela acesa na hora de cuspir
         parte("x_goela", (0, -0.4, 0.8), "corpo")
         bola(Vector((0, -0.42, 0.79)), (0.24, 0.1, 0.24), toon("goela", "7a1408"))
         bola(Vector((0, -0.48, 0.76)), (0.15, 0.08, 0.15), luz("fogo", "ffe07a", 2.0))
     parte("corpo")
-    olhos_luz(Vector((0, -0.42, 1.05)), 0.18, 0.08, "ffd23a", forma=(1, 0.8))
+    olhos_luz(Vector((0, -0.42, 1.05)), 0.18, 0.085, "ff3a2a", forma=(1, 0.9))
     for lado in (-1, 1):
         parte("corpo")
         bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.15, radius2=0, depth=0.45, location=(lado * 0.28, 0, 1.4))
         o = bpy.context.object; o.rotation_euler = (0, lado * 0.3, 0); o.data.materials.append(carvao)
+        bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.09, radius2=0, depth=0.3, location=(lado * 0.28, -0.07, 1.37))
+        o = bpy.context.object; o.rotation_euler = (0, lado * 0.3, 0); o.data.materials.append(brasa)
         parte("asa" + ld(lado), (lado * 0.35, 0.05, 1.0), "corpo")
         asa(lado, Vector((lado * 0.35, 0.05, 1.0)), 1.0, 0.75, asa_m, rot=0.15)
         for k in range(3):
-            tubo([Vector((lado * 0.4, 0, 1.3)), Vector((lado * (0.6 + k * 0.18), -0.05, 1.0 - k * 0.12)), Vector((lado * (0.7 + k * 0.22), -0.08, 0.72 - k * 0.1))], 0.02, brasa, [1, 0.7, 0.3])
+            tubo([Vector((lado * 0.4, 0, 1.3)), Vector((lado * (0.6 + k * 0.18), -0.05, 1.0 - k * 0.12)), Vector((lado * (0.7 + k * 0.22), -0.08, 0.72 - k * 0.1))], 0.02, toon("veio", "a8481c"), [1, 0.7, 0.3])
         parte("pe" + ld(lado), (lado * 0.15, -0.02, 0.5), "corpo")
         bola(Vector((lado * 0.15, -0.05, 0.4)), (0.07, 0.08, 0.1), carvao)
     parte("presas", (0, -0.42, 0.86), "corpo")
     bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.05, radius2=0, depth=0.12, location=(-0.1, -0.44, 0.78)); o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(toon("d", "fff4d0"))
     bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.05, radius2=0, depth=0.12, location=(0.1, -0.44, 0.78)); o = bpy.context.object; o.rotation_euler = (math.pi, 0, 0); o.data.materials.append(toon("d", "fff4d0"))
     parte("fogo", (0, 0.05, 1.28), "corpo")
-    chama(Vector((0, 0.05, 1.3)), 0.22)
+    chama(Vector((0, 0.05, 1.3)), 0.11)
 
 def fornalha():
     """fornalha viva: torre de tijolos com boca de fogo, olhos de brasa e chaminé soltando chama"""
@@ -570,21 +576,22 @@ def cogulinhos():
 
 def zunivolt():
     """coruja de tempestade: corpo redondo de penas, tufos de raio, asas abertas com faíscas"""
-    pena = toon("pena", "5a6ae0"); creme = toon("creme", "fff2c8"); raio = luz("raio", "fff27a", 3.0); bico = toon("bico", "ffb83a")
+    pena = toon("pena", "2f6474"); creme = toon("creme", "f6e8c4"); raio = luz("raio", "fff27a", 3.0); bico = toon("bico", "f0902a"); ambar = toon("ambar", "e8a22a"); anel = toon("anel", "3a4a2a")
     parte("corpo", (0, 0, 0.75))
     bola(Vector((0, 0, 0.75)), (0.5, 0.45, 0.6), pena)
-    bola(Vector((0, -0.25, 0.7)), (0.32, 0.2, 0.4), creme)
+    bola(Vector((0, -0.2, 0.68)), (0.41, 0.3, 0.47), creme)
     parte("cabeca", (0, 0, 1.1), "corpo")
     c = Vector((0, -0.05, 1.38)); r = 0.46
     bola(c, (r * 1.15, r, r * 0.9), pena)
     for lado in (-1, 1):
         parte("cabeca")
         bola(c + Vector((lado * r * 0.42, -r * 0.80, 0)), (r * 0.44, r * 0.2, r * 0.46), creme)
-        bola(c + Vector((lado * r * 0.40, -r * 0.98, 0)), (r * 0.27, r * 0.07, r * 0.28 * (0.12 if PISCA else 1)), luz("olho", "ffc21a", 1.1))
+        bola(c + Vector((lado * r * 0.40, -r * 0.98, 0)), (r * 0.27, r * 0.07, r * 0.28 * (0.12 if PISCA else 1)), luz("olho", "e8791a", 1.1))
         PISCA or bola(c + Vector((lado * r * 0.36, -r * 1.04, 0)), (r * 0.13, r * 0.03, r * 0.17), luz("pu", "101018", 1))
         PISCA or bola(c + Vector((lado * r * 0.36 - r * 0.05, -r * 1.07, r * 0.07)), (r * 0.045, r * 0.02, r * 0.05), luz("bri", "ffffff", 1.6))
         parte("tufo" + ld(lado), c + Vector((lado * r * 0.6, 0, r * 0.6)), "cabeca")
-        tubo([c + Vector((lado * r * 0.6, 0, r * 0.6)), c + Vector((lado * r * 0.85, -0.02, r * 0.95)), c + Vector((lado * r * 0.7, -0.02, r * 1.05)), c + Vector((lado * r * 1.0, -0.03, r * 1.45))], 0.06, raio, [1, 0.8, 0.7, 0.2])
+        tubo([c + Vector((lado * r * 0.55, 0, r * 0.6)), c + Vector((lado * r * 0.95, -0.02, r * 0.95)), c + Vector((lado * r * 0.78, -0.03, r * 1.42))], 0.085, ambar, [1, 0.75, 0.12])
+        tubo([c + Vector((lado * r * 0.57, 0, r * 0.62)), c + Vector((lado * r * 0.7, -0.01, r * 0.74))], 0.1, anel, [1, 1])
         parte("asa" + ld(lado), (lado * 0.4, 0.05, 0.9), "corpo")
         asa(lado, Vector((lado * 0.4, 0.05, 0.9)), 0.8, 0.6, pena, rot=0.2)
         parte("raio" + ld(lado), (lado * 0.8, -0.1, 0.9), "asa" + ld(lado))
