@@ -3390,15 +3390,19 @@ func desenha_unid(u: Dictionary) -> void:
 	var s: float = escala_fera(u.chave, u.r, u.predio)
 	m = m * Transform2D(0, Vector2(0, -u.r * (vis - 1) * 0.75 * esc)) * Transform2D(Vector2(s, 0), Vector2(0, s), Vector2.ZERO)
 	if u.r >= 0.7 and not u.predio: a *= alfa_de(u, 1.7, 2.6)
-	var qd: Array = ps.qs[ps.q]
-	# a pose nova entra por cima da antiga e só então a antiga some, com as duas cabeças no mesmo lugar: só braços e pernas se misturam
-	var e := (tv - ps.troca) / ps.dura if ps.dura > 0.0 else 1.0
-	if e < 1.0:
-		draw_set_transform_matrix(m * encaixa(ps, ps.q0))
-		draw_texture_rect_region(ps.tx, ps.qs[ps.q0][1], ps.qs[ps.q0][0], Color(1, 1, 1, a * minf(1.0, 2.0 - 2.0 * e)))
-	draw_set_transform_matrix(m * encaixa(ps, ps.q))
-	draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(1, 1, 1, a * minf(1.0, 2.0 * e)))
-	if luz > 0.0: draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(2, 2, 2, a * 0.6 * luz))
+	var pt := pintada_partida(u.chave, u.lado)
+	if pt != null:
+		desenha_pintada(u, ps, pt, m, a, luz)
+	else:
+		var qd: Array = ps.qs[ps.q]
+		# a pose nova entra por cima da antiga e só então a antiga some, com as duas cabeças no mesmo lugar: só braços e pernas se misturam
+		var e := (tv - ps.troca) / ps.dura if ps.dura > 0.0 else 1.0
+		if e < 1.0:
+			draw_set_transform_matrix(m * encaixa(ps, ps.q0))
+			draw_texture_rect_region(ps.tx, ps.qs[ps.q0][1], ps.qs[ps.q0][0], Color(1, 1, 1, a * minf(1.0, 2.0 - 2.0 * e)))
+		draw_set_transform_matrix(m * encaixa(ps, ps.q))
+		draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(1, 1, 1, a * minf(1.0, 2.0 * e)))
+		if luz > 0.0: draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(2, 2, 2, a * 0.6 * luz))
 	draw_set_transform(Vector2.ZERO)
 	# a metade da frente do anel passa por cima dos pés: o corpo das feras largas tapava o anel todo
 	var tf := anel_tx(porte, true)
@@ -3532,6 +3536,39 @@ func pose_fera(u: Dictionary) -> Pose:
 	ps.peito += dt * (6.0 if falta < 0.3 and not u.predio else 2.6)      # na briga, respira ofegante
 	ps.respira = sin(ps.peito + u.id * 1.3) * (0.02 if solto else 0.035) * ps.folego
 	return ps
+
+## A fera pintada da partida (arte/feras/m): frente para a do rival, costas para a sua. Sem pintura, fica o boneco de quadros.
+var _pint_m := {}
+func pintada_partida(chave: String, lado: int) -> Texture2D:
+	var nome := "feras/m/" + chave + ("_costas" if lado == 0 else "")
+	if not _pint_m.has(nome): _pint_m[nome] = ResourceLoader.exists("res://arte/" + nome + ".png")
+	return _t(nome) if _pint_m[nome] else null
+
+## A pintura é uma imagem só: o passo, a armada e o golpe são balanço, giro e esticada feitos aqui, em volta dos pés.
+var pint_jeito := {}                 # id -> Vector3(giro, largura, altura) de agora, que corre atrás do alvo
+func desenha_pintada(u: Dictionary, ps: Pose, pt: Texture2D, m: Transform2D, a: float, luz: float) -> void:
+	var r0: Rect2 = ps.qs[0][1]      # onde o quadro parado é desenhado: a pintura ocupa o mesmo lugar
+	var hh := r0.size.y * 1.12
+	var ww := hh * pt.get_width() / pt.get_height()
+	var base := Vector2(r0.get_center().x, r0.end.y)
+	var ini := 0 if ps.laco > 0.0 else 1
+	var alvo := Vector3(0, 1, 1)
+	var sobe := 0.0
+	var frente := -ps.base      # para que lado da tela ela tomba quando bate
+	if ps.q == ini + ps.n: alvo = Vector3(-0.16 * frente, 1.1, 0.88)            # arma o golpe: encolhe e joga o corpo para trás
+	elif ps.q == ini + ps.n + 1: alvo = Vector3(0.24 * frente, 0.9, 1.14)       # bate: estica e tomba para a frente
+	elif ps.q == ini + ps.n + 2: alvo = Vector3(0.08 * frente, 1.04, 0.96)
+	elif ps.q >= ini and ps.q < ini + ps.n:      # andando: gingado de um lado para o outro e um pulinho por passo
+		var f := ps.fase * TAU
+		alvo = Vector3(sin(f) * 0.075, 1.0 + 0.04 * cos(f * 2.0), 1.0 - 0.04 * cos(f * 2.0))
+		sobe = absf(sin(f)) * hh * 0.07
+	var j: Vector3 = pint_jeito.get(u.id, alvo)
+	j = j.lerp(alvo, 1.0 - exp(-get_process_delta_time() * (26.0 if ps.q == ini + ps.n + 1 else 14.0)))
+	pint_jeito[u.id] = j
+	draw_set_transform_matrix(m * encaixa(ps, 0) * Transform2D(0, base) * Transform2D(j.x, Vector2(j.y, j.z), 0.0, Vector2.ZERO) * Transform2D(0, -base))
+	var onde := Rect2(base.x - ww / 2.0, base.y - hh - sobe, ww, hh)
+	draw_texture_rect(pt, onde, false, Color(1, 1, 1, a))
+	if luz > 0.0: draw_texture_rect(pt, onde, false, Color(2, 2, 2, a * 0.6 * luz))
 
 func nova_pose(chave: String, lado: int, id: int) -> Pose:
 	var nome := chave + ("_costas" if lado == 0 else "")
