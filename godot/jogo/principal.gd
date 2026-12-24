@@ -3556,34 +3556,83 @@ func pintada_partida(chave: String, lado: int) -> Texture2D:
 	if not _pint_m.has(nome): _pint_m[nome] = ResourceLoader.exists("res://arte/" + nome + ".png")
 	return _t(nome) if _pint_m[nome] else null
 
-## A pintura é uma imagem só, mas não se mexe como placa: é cortada em faixas deitadas, e cada faixa anda um pouco diferente. Os pés
-## ficam firmes no chão, o corpo amassa e estica a partir deles, e a cabeça chega atrasada (pende para trás na saída, passa do ponto na
-## chegada). Nada gira a figura inteira.
+## A pintura é uma imagem só, mas se mexe como boneco articulado: uma malha por cima dela dobra com «ossos» (cabeça, braços, pernas)
+## marcados à mão em cada pintura. Onde um osso manda, a malha gira em volta da junta; entre ele e o corpo a dobra é suave, sem abrir
+## buraco. Por cima disso o corpo inteiro amassa e estica a partir dos pés, e a cabeça chega atrasada. Fera sem ossos marcados só amassa.
+## Cada osso: [nome, junta x, junta y, ponta x, ponta y, raio], em fração da imagem (raio em fração da altura).
+const OSSOS := {
+	"pedregao": [["cab", 0.5, 0.52, 0.5, 0.15, 0.3], ["be", 0.2, 0.42, 0.13, 0.72, 0.17], ["bd", 0.8, 0.42, 0.85, 0.72, 0.17], ["pe", 0.38, 0.72, 0.36, 0.93, 0.11], ["pd", 0.62, 0.72, 0.64, 0.93, 0.11]],
+	"pedregao_costas": [["cab", 0.5, 0.2, 0.5, 0.04, 0.13], ["be", 0.2, 0.33, 0.12, 0.8, 0.17], ["bd", 0.82, 0.33, 0.9, 0.78, 0.17], ["pe", 0.36, 0.68, 0.33, 0.93, 0.12], ["pd", 0.64, 0.68, 0.67, 0.93, 0.12]],
+}
+const MALHA_N := Vector2i(14, 16)
+var _malhas := {}
+func malha_pint(nome: String, asp: float) -> Dictionary:
+	if _malhas.has(nome): return _malhas[nome]
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var pesos := []
+	var ossos: Array = OSSOS.get(nome, [])
+	for y in MALHA_N.y + 1:
+		for x in MALHA_N.x + 1:
+			var q := Vector2(float(x) / MALHA_N.x, float(y) / MALHA_N.y)
+			uv.append(q)
+			var p := Vector2(q.x * asp, q.y)
+			var ws := []
+			var soma := 0.0
+			for i in ossos.size():
+				var o: Array = ossos[i]
+				var a := Vector2(o[1] * asp, o[2])
+				var b := Vector2(o[3] * asp, o[4])
+				var t := (p - a).dot(b - a) / (b - a).length_squared()
+				var d := p.distance_to(a + (b - a) * clampf(t, 0.0, 1.3))
+				var w := (1.0 - smoothstep(o[5] * 0.55, o[5] * 1.15, d)) * smoothstep(-0.15, 0.3, t)
+				if (o[0] as String).begins_with("b"):      # o braço não arrasta o que está do lado de dentro dele (barriga, coxa)
+					var dentro: float = (p.x - (a + (b - a) * clampf(t, 0.0, 1.0)).x) * (1.0 if o[1] < 0.5 else -1.0)
+					w *= 1.0 - smoothstep(o[5] * 0.3, o[5] * 0.62, dentro)
+				if w > 0.01: ws.append([i, w]); soma += w
+			if soma > 1.0:
+				for w in ws: w[1] /= soma
+			pesos.append(ws)
+	for y in MALHA_N.y:
+		for x in MALHA_N.x:
+			var i0 := y * (MALHA_N.x + 1) + x
+			idx.append_array([i0, i0 + 1, i0 + MALHA_N.x + 2, i0, i0 + MALHA_N.x + 2, i0 + MALHA_N.x + 1])
+	_malhas[nome] = {uv = uv, idx = idx, pesos = pesos, ossos = ossos}
+	return _malhas[nome]
+
 var pint_jeito := {}                 # id -> Vector3(pende, largura, altura) do corpo, que corre atrás do alvo
 var pint_topo := {}                  # id -> quanto a cabeça pende: segue o corpo com atraso
+var pint_oss := {}                   # id -> um Vector3(giro, desvio x, desvio y) por osso
 func desenha_pintada(u: Dictionary, ps: Pose, pt: Texture2D, m: Transform2D, a: float, luz: float) -> void:
 	var r0: Rect2 = ps.qs[0][1]      # onde o quadro parado é desenhado: a pintura ocupa o mesmo lugar
 	var hh := r0.size.y * 1.12
-	var ww := hh * pt.get_width() / pt.get_height()
+	var asp := float(pt.get_width()) / pt.get_height()
+	var ww := hh * asp
 	if ww > r0.size.x * 1.3:      # pintura mais larga que o boneco (asas abertas): cabe pela largura, para não tomar o vale
 		hh *= r0.size.x * 1.3 / ww; ww = r0.size.x * 1.3
 	var base := Vector2(r0.get_center().x, r0.end.y)
 	var ini := 0 if ps.laco > 0.0 else 1
 	var dt := get_process_delta_time()
 	var lado: float = ps.bx if absf(ps.bx) > 0.3 else -0.4 * ps.base      # para onde o golpe vai, na tela
+	var ml := malha_pint(u.chave + ("_costas" if u.lado == 0 else ""), asp)
+	var tem: bool = not ml.ossos.is_empty()
+	var mole := 0.5 if tem else 1.0      # com ossos, o corpo inteiro amassa menos: quem conta o golpe são os braços
 	var alvo := Vector3(0, 1, 1)
 	var sobe := 0.0
 	var passo := 0.0                 # os pés vão para um lado e a cabeça para o outro
 	var pressa := 13.0
-	if ps.q == ini + ps.n: alvo = Vector3(-0.13 * lado, 1.13, 0.85); pressa = 11.0          # arma: afunda nos pés e puxa o corpo para trás
-	elif ps.q == ini + ps.n + 1: alvo = Vector3(0.2 * lado, 0.88, 1.18); pressa = 30.0      # bate: dispara para cima e para a frente
-	elif ps.q == ini + ps.n + 2: alvo = Vector3(0.05 * lado, 1.07, 0.93); pressa = 16.0     # assenta, mais baixa e larga
+	var fase := 0                    # 0 parada, 1 andando, 2 arma, 3 bate, 4 assenta
+	var f := ps.fase * TAU
+	if ps.q == ini + ps.n: alvo = Vector3(-0.13 * lado, 1.13, 0.85); pressa = 11.0; fase = 2          # arma: afunda nos pés e puxa o corpo para trás
+	elif ps.q == ini + ps.n + 1: alvo = Vector3(0.2 * lado, 0.88, 1.18); pressa = 30.0; fase = 3      # bate: dispara para cima e para a frente
+	elif ps.q == ini + ps.n + 2: alvo = Vector3(0.05 * lado, 1.07, 0.93); pressa = 16.0; fase = 4     # assenta, mais baixa e larga
 	elif ps.q >= ini and ps.q < ini + ps.n:
-		var f := ps.fase * TAU
+		fase = 1
 		var chao := maxf(0.0, cos(f * 2.0))      # perto de 1 quando o pé bate no chão
 		alvo = Vector3(sin(f) * 0.03, 1.0 + 0.07 * chao, 1.0 - 0.08 * chao)
-		sobe = absf(sin(f)) * hh * (0.05 if u.voa else 0.09)
-		passo = sin(f) * ww * 0.035
+		sobe = absf(sin(f)) * hh * (0.05 if u.voa else 0.09) * mole
+		passo = sin(f) * ww * 0.035 * mole
+	alvo = Vector3(alvo.x * mole, 1.0 + (alvo.y - 1.0) * mole, 1.0 + (alvo.z - 1.0) * mole)
 	var j: Vector3 = pint_jeito.get(u.id, alvo)
 	j = j.lerp(alvo, 1.0 - exp(-dt * pressa))
 	pint_jeito[u.id] = j
@@ -3591,26 +3640,59 @@ func desenha_pintada(u: Dictionary, ps: Pose, pt: Texture2D, m: Transform2D, a: 
 	topo = lerpf(topo, j.x + (j.x - topo) * 0.6, 1.0 - exp(-dt * 7.0))      # atrasa e passa um pouco do ponto
 	pint_topo[u.id] = topo
 	var folego := sin(ps.peito + u.id * 1.3) * 0.03
+	# para onde vai cada osso
+	var os: Array = pint_oss.get(u.id, [])
+	if tem:
+		if os.size() != ml.ossos.size():
+			os = []
+			for o in ml.ossos: os.append(Vector3.ZERO)
+		for i in ml.ossos.size():
+			var o: Array = ml.ossos[i]
+			var esq: float = 1.0 if o[1] < 0.5 else -1.0      # de que lado da pintura o membro está
+			var t := Vector3.ZERO
+			match o[0].left(1):
+				"b":      # braço: balança no passo, abre para armar e desce com tudo no golpe
+					if fase == 1: t = Vector3(-0.16 * esq * sin(f), 0, 0.03 * esq * sin(f))
+					elif fase == 2: t = Vector3(0.46 * esq, 0, -0.035)
+					elif fase == 3: t = Vector3(-0.3 * esq, 0, 0.05)
+					elif fase == 4: t = Vector3(-0.12 * esq, 0, 0.02)
+					else: t = Vector3(0.05 * esq * sin(ps.peito + u.id), 0, 0)
+				"p":      # perna: uma sobe enquanto a outra apoia
+					if fase == 1: t = Vector3(0.1 * esq * sin(f), 0, -0.055 * maxf(0.0, esq * sin(f)))
+					elif fase == 2: t = Vector3(0.09 * esq, 0, 0)
+					elif fase == 3: t = Vector3(-0.05 * esq, 0, 0)
+				"c":      # cabeça: acompanha o passo e mergulha no golpe
+					if fase == 1: t = Vector3(0.05 * sin(f), 0, 0.012 * cos(f * 2.0))
+					elif fase == 2: t = Vector3(-0.06 * signf(lado), 0, -0.025)
+					elif fase == 3: t = Vector3(0.09 * signf(lado), 0, 0.035)
+					else: t = Vector3(0, 0, 0.008 * sin(ps.peito + u.id))
+			os[i] = (os[i] as Vector3).lerp(t, 1.0 - exp(-dt * ([16.0, 16.0, 24.0, 34.0, 14.0][fase])))
+		pint_oss[u.id] = os
 	draw_set_transform_matrix(m * encaixa(ps, 0) if ps.solta else m)      # fera solta do chão: só o deslocamento do corpo, sem girar a figura
-	const FAIXAS := 7
-	var antes_e := Vector2.ZERO
-	var antes_d := Vector2.ZERO
-	for i in FAIXAS + 1:
-		var v := float(i) / FAIXAS                # 0 no alto da cabeça, 1 nos pés
-		var alto := 1.0 - v
-		var pende := lerpf(j.x, topo, alto) * hh * pow(alto, 1.35)
-		var meia := ww * 0.5 * lerpf(1.0, j.y, pow(alto, 0.5) * 0.4 + 0.6 * sin(PI * minf(1.0, alto * 1.15))) * (1.0 + folego * sin(PI * v))
-		var cx := base.x + pende - passo * v * v * v + passo * 0.5 * alto
-		var y := base.y - sobe * (0.35 + 0.65 * alto) - hh * j.z * alto
-		var e := Vector2(cx - meia, y)
-		var d := Vector2(cx + meia, y)
-		if i > 0:
-			var v0 := float(i - 1) / FAIXAS
-			var pontos := PackedVector2Array([antes_e, antes_d, d, e])
-			var uvs := PackedVector2Array([Vector2(0, v0), Vector2(1, v0), Vector2(1, v), Vector2(0, v)])
-			draw_polygon(pontos, PackedColorArray([Color(1, 1, 1, a)]), uvs, pt)
-			if luz > 0.0: draw_polygon(pontos, PackedColorArray([Color(2, 2, 2, a * 0.6 * luz)]), uvs, pt)
-		antes_e = e; antes_d = d
+	var uvs: PackedVector2Array = ml.uv
+	var pts := PackedVector2Array()
+	pts.resize(uvs.size())
+	for k in uvs.size():
+		var q := uvs[k]
+		if tem:
+			var p := Vector2(q.x * asp, q.y)
+			var soma := Vector2.ZERO
+			for w in ml.pesos[k]:
+				var o: Array = ml.ossos[w[0]]
+				var e: Vector3 = os[w[0]]
+				var junta := Vector2(o[1] * asp, o[2])
+				soma += (junta + (p - junta).rotated(e.x) + Vector2(e.y, e.z) - p) * w[1]
+			p += soma
+			q = Vector2(p.x / asp, p.y)
+		var alto := 1.0 - q.y            # 0 nos pés, 1 no alto da cabeça
+		var am := maxf(alto, 0.0)
+		var pende := lerpf(j.x, topo, am) * hh * pow(am, 1.35)
+		var meia := ww * 0.5 * lerpf(1.0, j.y, pow(am, 0.5) * 0.4 + 0.6 * sin(PI * minf(1.0, am * 1.15))) * (1.0 + folego * sin(PI * clampf(q.y, 0.0, 1.0)))
+		var v3 := (1.0 - am) * (1.0 - am) * (1.0 - am)
+		pts[k] = Vector2(base.x + pende - passo * v3 + passo * 0.5 * am + (q.x - 0.5) * 2.0 * meia, base.y - sobe * (0.35 + 0.65 * am) - hh * j.z * alto)
+	var item := get_canvas_item()
+	RenderingServer.canvas_item_add_triangle_array(item, ml.idx, pts, PackedColorArray([Color(1, 1, 1, a)]), uvs, PackedInt32Array(), PackedFloat32Array(), pt.get_rid())
+	if luz > 0.0: RenderingServer.canvas_item_add_triangle_array(item, ml.idx, pts, PackedColorArray([Color(2, 2, 2, a * 0.6 * luz)]), uvs, PackedInt32Array(), PackedFloat32Array(), pt.get_rid())
 
 func nova_pose(chave: String, lado: int, id: int) -> Pose:
 	var nome := chave + ("_costas" if lado == 0 else "")
