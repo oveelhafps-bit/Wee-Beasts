@@ -652,6 +652,11 @@ func le_eventos() -> void:
 					po.t += 0.07 * i
 				anel(a.x, a.y, 0.5, 4.2, cor, 0.7); treme(0.9)
 				anel(a.x, a.y, 0.4, 6.0, Color(1, 1, 1, 0.6), 0.8)
+				acende_luz(a.x, a.y - 1.2, 2.0, 5.6, Color(cor.lightened(0.3), 0.62), 0.7, 1.0, 0.0, 12)
+				acende_luz(a.x, a.y - 1.2, 1.0, 2.4, Color(1, 0.98, 0.9, 0.5), 0.24)
+				acende_luz(a.x, a.y - 3.2, 0.9, 0.35, Color(cor.lightened(0.5), 0.6), 0.55, 6.0)      # a coluna do cristal que se parte
+				for i in 7:      # fagulhas do cristal subindo
+					acende_luz(a.x + sin(i * 2.4) * 1.3, a.y - 1.4 - 0.5 * i, 0.3, 0.12, Color(cor.lightened(0.55), 0.8), 0.5 + 0.06 * i, 1.0, 0.08 + 0.07 * i)
 				# a peça rachada desaba no lugar (afunda, tomba e some sobre o entulho) em vez de sumir de um quadro para o outro;
 				# o y um tico maior faz ela ser desenhada por cima do entulho
 				var rachado: String = a.tipo + str(a.lado) + "_rachado" + ("_costas" if a.tipo == "totem" and a.lado == 0 else "")
@@ -663,6 +668,8 @@ func le_eventos() -> void:
 					anel(a.x, a.y, 0.5, 7.5, Color.WHITE, 1.0)
 					treme(1.0)
 					fx.append({"tipo": "clarao", "t": 0.35, "max": 0.35})
+					acende_luz(a.x, a.y - 1.3, 3.0, 10.5, Color(cor.lightened(0.25), 0.55), 1.1, 1.0, 0.0, 18)
+					acende_luz(a.x, a.y - 1.3, 1.6, 4.0, Color(1, 1, 1, 0.4), 0.35)
 				if p.fim == null and a.tipo == "totem":
 					if a.lado == 1: avisa("Totem do rival caiu", "Agora você pode chamar feras naquele flanco", 3.2)
 					else: avisa("Você perdeu um totem", "O rival ganhou espaço no seu flanco", 3.2)
@@ -671,6 +678,8 @@ func le_eventos() -> void:
 					get_tree().create_timer(1.1).timeout.connect(func(): if p == essa and p.fim == null and tela == "partida": balao(1, fala))
 			"invoca":
 				fx.append({"tipo": "invoca", "x": e.x, "y": e.y, "cor": D.COR[e.el], "t": 0.7, "max": 0.7})
+				acende_luz(e.x, e.y - 1.3, 0.55, 0.22, Color((D.COR[e.el] as Color).lightened(0.4), 0.55), 0.45, 4.2)
+				acende_luz(e.x, e.y, 0.5, 1.5, Color((D.COR[e.el] as Color).lightened(0.3), 0.45), 0.4, 0.55)
 			"anel":
 				anel(e.x, e.y, e.r0, e.r1, D.COR[e.el], e.dur)
 			"pouso": imp_pouso(e.de)
@@ -783,6 +792,7 @@ func imp_na_fera(e: Dictionary) -> void:
 	if e.forte:      # o elemento venceu: estrela na cor dele, com o miolo branco
 		imp_fx("estrela", x, y, a.r * 1.5 + 0.4, a.r * 2.6 + 0.9, 0.17, cor.lightened(0.2), randf() * TAU)
 		imp_fx("estrela", x, y, a.r * 0.9 + 0.3, a.r * 1.5 + 0.6, 0.12, Color.WHITE, fx[-1].g)
+		acende_luz(x, y, a.r + 0.5, a.r * 2.0 + 1.3, Color(cor.lightened(0.4), 0.7), 0.24, 1.0, 0.0, 9)
 	if e.get("casco", false):      # o casco segurou parte do tiro: lascas cinza voltam para o lado de quem atirou e, na primeira vez, a palavra
 		if leveza.nivel < 2: imp_solta("lasca", x, y, a.y + 0.3, 3 if leveza.nivel == 0 else 2, 5.0, -d, Color("#e3e9e4"), 1.5)
 		if not casco_ja.has(a.id) and a.vivo and not e.forte:      # no golpe forte a palavra fica para o próximo tiro: "Forte!" e "Casco!" juntos se contradizem
@@ -833,11 +843,14 @@ func imp_pancada(u: Dictionary, a: Dictionary) -> void:
 			m.gi = 2.0; m.some = 0.45
 		imp_fx("estrela", x, y, [0.4, 0.7][peso], [0.75, 1.25][peso], [0.09, 0.11][peso], cor.lightened(0.75), randf() * TAU)
 		imp_fx("fino", x, y, 0.35, [1.05, 1.6][peso], [0.16, 0.2][peso], Color(cor.lightened(0.5), 0.85))
+		if peso == 1: acende_luz(x, y, 0.4, 1.0, Color(cor.lightened(0.55), 0.45), 0.14)
 	else:
 		var l := maxf(imp_larg(u), imp_larg(a) * 0.8)
 		var cx: float = a.x - d.x * a.r
 		var cy: float = a.y - d.y * a.r * 0.7 + 0.3
 		imp_fx("estrela", x, y, 1.2, 2.3, 0.13, Color.WHITE, randf() * TAU)
+		acende_luz(x, y, 0.9, 2.1, Color(1, 0.95, 0.84, 0.62), 0.2)
+		acende_luz(cx, cy, 1.0, l * 0.8 + 1.4, Color(cor.lightened(0.45), 0.4), 0.3, 0.5)
 		anel(cx, cy, 0.4, l * 0.5 + 0.7, Color(1, 1, 1, 0.8), 0.3)      # o tranco corre pelo chão
 		imp_marca("rachadura1" if randf() < 0.5 else "rachadura2", cx, cy, l * 0.95, l * 1.15 + 1.1, 1.5)
 		imp_folha("poeira", cx, cy, l * 1.4 + 1.2, 0.55, imp_terra(0), true)
@@ -882,6 +895,7 @@ func imp_disparo(u: Dictionary) -> void:
 	var x: float = u.x + d.x * u.r * 0.8
 	var y: float = u.y + d.y * u.r * 0.8 - h
 	imp_fx("boca", x, y, 0.45 + u.r * 0.3, 0.75 + u.r * 0.6, 0.12, (D.COR[u.el] as Color).lightened(0.45), d.angle())
+	acende_luz(x, y, 0.3 + u.r * 0.3, 0.6 + u.r * 0.6, Color((D.COR[u.el] as Color).lightened(0.4), 0.5), 0.12)
 	if u.area > 0: imp_solta("fumo", x, y, INF, 2, 2.6, d, Color(1, 1, 1, 0.6), 0.6)
 	if u.area > 0 and u.el == "fogo":      # Fornalha e Cinzalada cospem fogo de verdade
 		imp_folha("fogo", x, y, 0.8 + u.r, 0.3)
@@ -895,6 +909,7 @@ func imp_acerto(e: Dictionary) -> void:
 	var h: float = imp_meio(a) if not a.is_empty() else (0.8 if e.get("voa", false) else 0.3)
 	var cor := cor_el(e.el, e.lado)
 	imp_fx("estrela", e.x, e.y - h, 0.4, 0.75, 0.1, cor.lightened(0.6), randf() * TAU)
+	acende_luz(e.x, e.y - h, 0.35, 0.85, Color(cor.lightened(0.5), 0.5), 0.14)
 	imp_elemento(e.el, e.x, e.y - h, e.y + 0.3, 0, Vector2.ZERO, a if not a.is_empty() else {"voa": e.get("voa", false)}, cor)
 
 ## Tiro em área: aro no tamanho verdadeiro do estouro, clarão e o elemento se espalhando até a beirada.
@@ -904,6 +919,8 @@ func imp_estouro(e: Dictionary) -> void:
 	imp_aro(e.x, e.y, r, cor.lightened(0.3), 0.36)
 	imp_fx("brilho", e.x, e.y - 0.2, r * 1.6, r * 3.0, 0.16, Color(cor.lightened(0.5), 0.9))
 	imp_fx("estrela", e.x, e.y - 0.3, r * 0.8, r * 1.5, 0.12, Color(1, 1, 1, 0.95), randf() * TAU)
+	acende_luz(e.x, e.y - 0.25, r * 0.9, r * 2.3, Color(cor.lightened(0.35), 0.62), 0.3, 0.8)
+	acende_luz(e.x, e.y - 0.3, r * 0.5, r * 1.0, Color(1, 0.97, 0.88, 0.5), 0.14)
 	match e.el:
 		"fogo":
 			imp_marca("queimado", e.x, e.y + 0.1, r * 1.4, r * 1.9, 1.5)
@@ -931,6 +948,7 @@ func imp_morte(a: Dictionary) -> void:
 	var chao: float = a.y + a.r * 0.5
 	var cor: Color = D.COR[a.el]
 	imp_fx("estrela", a.x, y, 0.8 * g, 1.7 * g, 0.13, cor.lightened(0.55), randf() * TAU)
+	acende_luz(a.x, y, 0.7 * g, 1.9 * g, Color(cor.lightened(0.3), 0.6), 0.34, 1.0, 0.0, 10 if grande else 0)
 	match a.el:
 		"fogo":      # some em fumaça, com brasas subindo
 			imp_folha("fogo", a.x, y, 2.3 * g, 0.55)
@@ -997,6 +1015,16 @@ func imp_magia(e: Dictionary) -> void:
 	fx.append({"tipo": "feitico", "chave": e.chave, "lado": e.lado, "x": e.x, "y": e.y, "raio": r, "cor": cor, "t": dur, "max": dur, "resto": resto})
 	imp_aro(e.x, e.y, r, IMP_CURA if e.chave == "seiva" else cor.lightened(0.4), 0.7)
 	imp_marca("brilho", e.x, e.y, r * 2.2, r * 2.9, 0.3, Color(IMP_CURA if e.chave == "seiva" else cor.lightened(0.6), 0.95), 0.9)
+	var cor_luz: Color = IMP_CURA if e.chave == "seiva" else cor.lightened(0.3)
+	acende_luz(e.x, e.y, r * 1.1, r * 2.5, Color(cor_luz, 0.34), 0.9 if e.chave == "seiva" else 0.5, 0.7)
+	match e.chave:
+		"trovoada":      # o raio acende o céu em cima do ponto, duas vezes
+			acende_luz(e.x, e.y - 3.2, 1.1, 0.5, Color(1, 0.98, 0.75, 0.7), 0.16, 6.5)
+			acende_luz(e.x, e.y - 3.2, 0.9, 0.4, Color(1, 0.98, 0.75, 0.5), 0.2, 6.5, 0.2)
+			acende_luz(e.x, e.y - 0.2, r * 0.7, r * 1.7, Color(1, 0.97, 0.7, 0.42), 0.22, 0.8, 0.0, 12)
+		"geiser": acende_luz(e.x, e.y - r * 1.2, r * 0.9, r * 0.6, Color(0.7, 0.9, 1.0, 0.32), 0.6, 2.3)
+		"maremoto": acende_luz(e.x, e.y, r * 1.3, r * 2.2, Color(0.6, 0.85, 1.0, 0.35), 0.7, 0.6, 0.1)
+		"enraizar": acende_luz(e.x, e.y, r * 0.8, r * 1.8, Color(0.75, 1.0, 0.5, 0.4), 0.6, 0.6, 0.12)
 	match e.chave:
 		"geiser":
 			var pc := imp_marca("poca", e.x, e.y + 0.2, r * 1.1, r * 1.5, 1.6, Color(1, 1, 1, 0.8), 0.8)
@@ -1094,6 +1122,7 @@ func imp_final(v: int) -> void:
 	for s in p.estr:
 		if s.lado != v or not s.vivo: continue
 		imp_fx("brilho", s.x, s.y - 1.7, 2.0, 7.5, 0.7, Color(cor.lightened(0.4), 0.9))
+		acende_luz(s.x, s.y - 1.7, 1.6, 4.6, Color(cor.lightened(0.35), 0.6), 0.9, 1.0, 0.0, 12 if s.tipo == "coracao" else 0)
 		imp_solta("lasca", s.x, s.y - 2.0, s.y + 1.0, 9, 6.0, Vector2.ZERO, cor, 1.15)
 		if s.tipo == "coracao":
 			for i in 3:
@@ -2857,6 +2886,7 @@ func desenha_vale() -> void:
 	# tiros
 	desenha_tiros()
 	desenha_fx()
+	desenha_clar()
 	# a maré tinge as bordas do vale; embaixo das barras, dos números e da mira, para não mudar a cor deles
 	var vs := area_jogo()
 	luz_borda(Rect2(0, TOPO, vs.x, vs.y - TOPO - MAO), 2.6 * esc, Color(cor_mare, 0.24 + 0.05 * sin(tv * 1.6)))
@@ -3062,6 +3092,7 @@ func desenha_tiros() -> void:
 		var cauda := minf(andou, 1.7) * esc
 		draw_texture_rect_region(IMP_TX, Rect2(-cauda, -0.2 * tam, cauda + 0.1 * tam, 0.4 * tam), IMP.risca, Color(cor.lightened(0.3), 0.85))
 		draw_texture_rect_region(IMP_TX, Rect2(-0.5 * tam, -0.5 * tam, tam, tam), IMP.brilho, Color(cor, 0.6))
+		luz_p(pos, 0.62 * tam, Color(cor.lightened(0.2), 0.34))
 		var qual := "t_cristal"
 		var s := 0.43 * tam
 		match q.el:
@@ -3652,6 +3683,8 @@ func desenha_fx() -> void:
 				draw_set_transform(b)
 				var w := (1.5 - 0.6 * k) * esc
 				draw_texture_rect_region(IMP_TX, Rect2(-w / 2, -w / 2, w, w), IMP.brilho, Color(1, 0.95, 0.6, al))
+				luz_p(b, w * 0.8, Color(1, 0.93, 0.55, al * 0.6))
+				luz_p(a.lerp(b, 0.5), a.distance_to(b) * 0.6 + w * 0.3, Color(0.75, 0.8, 1.0, al * 0.22))
 			"estalo":      # arcos curtos saindo do corpo para os lados
 				var c := w2s(q.x, q.y)
 				for i in q.n:
@@ -4221,6 +4254,7 @@ func luz_forma(pontos: PackedVector2Array, cores: PackedColorArray) -> void:
 	fila_luz.append([2, base_menu * pontos, cores])
 
 func entrega_luz() -> void:
+	entrega_luz_p()
 	if fila_luz.is_empty() and luz_pronta.is_empty(): return
 	if luzes == null:
 		luzes = Node2D.new()
@@ -4228,15 +4262,71 @@ func entrega_luz() -> void:
 		soma.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		luzes.material = soma
 		luzes.z_index = 40
-		luzes.draw.connect(desenha_luzes)
+		luzes.draw.connect(desenha_luzes.bind(false))
 		add_child(luzes)
 	luz_pronta = fila_luz
 	fila_luz = []
 	luzes.queue_redraw()
 
-func desenha_luzes() -> void:
-	if _brilho_menu == null: return
-	for l: Array in luz_pronta:
+## ---- A mesma luz dentro da partida: outra camada que soma, presa numa janela do tamanho do vale para o clarão de um golpe perto da
+## beirada não vazar por cima do placar nem da mão. Os golpes pedem com acende_luz() (em casas do vale, com tempo para apagar) e quem
+## desenha a cada quadro (tiros, choque em cadeia) pede com luz_p() (em pixels). No aparelho no limite (leveza 2) não há nada disto.
+var luzes_p: Node2D
+var janela_p: Control
+var fila_luz_p: Array = []
+var luz_pronta_p: Array = []
+var clar: Array = []
+func acende_luz(x: float, y: float, r0: float, r1: float, cor: Color, dur: float, achata := 1.0, espera := 0.0, raios := 0) -> void:
+	if leveza.nivel >= 2 or clar.size() >= 48: return
+	clar.append({"x": x, "y": y, "r0": r0, "r1": r1, "cor": cor, "t0": tv + espera, "dur": dur, "ach": achata, "raios": raios})
+
+func luz_p(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
+	if leveza.nivel >= 2 or r < 0.5 or cor.a <= 0.004: return
+	fila_luz_p.append([0, c, r, cor, achata])
+
+func desenha_clar() -> void:
+	var n := 0
+	for q: Dictionary in clar:
+		var k: float = (tv - q.t0) / q.dur
+		if k >= 1.0 or k < -20.0: continue
+		clar[n] = q
+		n += 1
+		if k < 0.0: continue
+		var some := (1.0 - k) * (1.0 - k)
+		var r: float = lerpf(q.r0, q.r1, 1.0 - some) * esc
+		var c := w2s(q.x, q.y)
+		var cor: Color = q.cor
+		luz_p(c, r, Color(cor, cor.a * some), q.ach)
+		if q.raios > 0 and r * 1.6 >= 8.0:
+			fila_luz_p.append([1, c, r * 1.6, Color(cor.lightened(0.3), cor.a * some * 0.55), q.t0 * 3.0, q.raios, 0.07, 0.12])
+	clar.resize(n)
+
+func entrega_luz_p() -> void:
+	if fila_luz_p.is_empty() and luz_pronta_p.is_empty(): return
+	if luzes_p == null:
+		janela_p = Control.new()
+		janela_p.clip_contents = true
+		janela_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		janela_p.z_index = 39
+		add_child(janela_p)
+		luzes_p = Node2D.new()
+		var soma := CanvasItemMaterial.new()
+		soma.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		luzes_p.material = soma
+		luzes_p.draw.connect(desenha_luzes.bind(true))
+		janela_p.add_child(luzes_p)
+	var vj := area_jogo()
+	janela_p.position = Vector2(0, TOPO)
+	janela_p.size = Vector2(vj.x, vj.y - TOPO - MAO)
+	luzes_p.position = -janela_p.position
+	luz_pronta_p = fila_luz_p
+	fila_luz_p = []
+	luzes_p.queue_redraw()
+
+func desenha_luzes(da_partida: bool) -> void:
+	faz_brilho()
+	var luzes := luzes_p if da_partida else self.luzes
+	for l: Array in (luz_pronta_p if da_partida else luz_pronta):
 		match l[0]:
 			0:
 				var rr: float = l[2]
@@ -4286,7 +4376,7 @@ func luz_festa(c: Vector2, r: float, cor: Color, a: float, t: float, faiscas := 
 		luz(p, 5.0 + 5.0 * sem, Color(clara, af))
 		luz(p + Vector2(0, 9), 3.0, Color(cor, af * 0.5), 2.2)
 
-func brilho_menu(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
+func faz_brilho() -> void:
 	if _brilho_menu == null:
 		var g := Gradient.new()
 		g.offsets = PackedFloat32Array([0.0, 0.3, 0.65, 1.0])
@@ -4295,6 +4385,9 @@ func brilho_menu(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
 		_brilho_menu.width = 128; _brilho_menu.height = 128
 		_brilho_menu.fill = GradientTexture2D.FILL_RADIAL; _brilho_menu.fill_from = Vector2(0.5, 0.5); _brilho_menu.fill_to = Vector2(1.0, 0.5)
 		_brilho_menu.gradient = g
+
+func brilho_menu(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
+	faz_brilho()
 	draw_texture_rect(_brilho_menu, Rect2(c - Vector2(r, r * achata), Vector2(r, r * achata) * 2.0), false, cor)
 
 ## Leque de raios de luz atrás de um prêmio: malha feita uma vez (cheia no meio, some na ponta), girada e pintada na hora.
