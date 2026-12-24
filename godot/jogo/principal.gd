@@ -975,6 +975,8 @@ func imp_morte(a: Dictionary) -> void:
 		imp_folha("fumaca", a.x, y, 2.6, 0.6, imp_terra(0))
 	if grande:
 		anel(a.x, chao, 0.3, 2.0, cor.lightened(0.2), 0.4); treme(0.3)
+	elif not a.predio:      # toda fera que cai fecha com um aro da cor do elemento
+		anel(a.x, chao, 0.2, 0.7 + 0.6 * g, Color(cor.lightened(0.3), 0.75), 0.3)
 
 ## Cor dos pedaços de cada fera de pedra.
 func imp_corpo(chave: String) -> Color:
@@ -992,6 +994,7 @@ func imp_pouso(u: Dictionary) -> void:
 		treme(0.45)
 	else:
 		imp_folha("poeira", u.x, chao, imp_larg(u) * 0.85 + 0.6, 0.42, imp_terra(0), true)
+		anel(u.x, chao, 0.15, imp_larg(u) * 0.5 + 0.55, Color(1, 1, 1, 0.6), 0.28)
 
 ## Carta jogada: a fera que voa chega num redemoinho de ar e a construção brota do chão (os pousos têm aviso próprio).
 func imp_chegada(e: Dictionary) -> void:
