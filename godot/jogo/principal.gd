@@ -1027,6 +1027,18 @@ func imp_magia(e: Dictionary) -> void:
 	imp_marca("brilho", e.x, e.y, r * 2.2, r * 2.9, 0.3, Color(IMP_CURA if e.chave == "seiva" else cor.lightened(0.6), 0.95), 0.9)
 	var cor_luz: Color = IMP_CURA if e.chave == "seiva" else cor.lightened(0.3)
 	acende_luz(e.x, e.y, r * 1.1, r * 2.5, Color(cor_luz, 0.34), 0.9 if e.chave == "seiva" else 0.5, 0.7)
+	if e.chave != "seiva":      # a pancada do feitiço: onda de choque, estrela branca no meio, aro que corre até a beirada e pó levantado nela
+		choque.solta(e.x, e.y, 9.0, r * 1.25)
+		imp_fx("estrela", e.x, e.y - 0.3, r * 0.7, r * 1.6, 0.16, Color.WHITE, randf() * TAU)
+		imp_fx("estrela", e.x, e.y - 0.3, r * 1.0, r * 2.1, 0.2, Color(cor.lightened(0.45), 0.85), randf() * TAU)
+		anel(e.x, e.y, r * 0.25, r * 1.05, Color(1, 1, 1, 0.8), 0.32)
+		if leveza.nivel < 2:
+			for i in 6:
+				var ab := TAU * i / 6.0 + randf() * 0.5
+				imp_espalha("fumo", e.x + cos(ab) * r * 0.9, e.y + sin(ab) * r * 0.62, 0.2, 1, 2.6, Color(imp_terra(0), 0.55), 0.7)
+	else:      # a cura sobe em folhas claras
+		imp_solta("folha", e.x, e.y - 0.2, INF, 8, 6.0, Vector2(0, -1), Color(1.1, 1.2, 0.95), 1.0)
+		anel(e.x, e.y, r * 0.3, r, Color(IMP_CURA, 0.7), 0.5)
 	match e.chave:
 		"trovoada":      # o raio acende o céu em cima do ponto, duas vezes
 			acende_luz(e.x, e.y - 3.2, 1.1, 0.5, Color(1, 0.98, 0.75, 0.7), 0.16, 6.5)
