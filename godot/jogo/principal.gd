@@ -1271,7 +1271,7 @@ func imp_fx(s: String, x: float, y: float, w0: float, w1: float, dur: float, cor
 
 ## Efeito quadro a quadro com l casas de largura; embaixo: entra na fila das marcas do chão, por baixo das feras.
 func imp_folha(nome: String, x: float, y: float, l: float, dur := 0.45, cor := Color.WHITE, embaixo := false) -> Dictionary:
-	l *= 1.22; dur *= 1.25
+	dur *= 1.25
 	var q := {"tipo": "peca", "s": "", "folha": nome, "x": x, "y": y, "w0": l, "w1": l, "g": 0.0, "gi": 0.0, "ach": 1.0, "some": 0.6, "cor": cor, "vira": randf() < 0.5, "t": dur, "max": dur}
 	if embaixo: imp_marcas().append(q)
 	else: fx.append(q)
@@ -2990,7 +2990,7 @@ const IMP := {
 	"t_cristal": Rect2(404, 290, 64, 40)}
 const IMP_TX := preload("res://arte/efeitos/impacto.png")      # já entra na abertura do jogo: a primeira pancada da partida não espera por ela
 
-## Efeitos quadro a quadro feitos no Blender (ferramentas/folhas.py): uma linha por efeito, 12 quadros de 160 pontos. O segundo número é
+## Efeitos quadro a quadro feitos no Blender (ferramentas/folhas.py): uma linha por efeito, 12 quadros de 320 pontos. O segundo número é
 ## quanto o meio da imagem fica acima do ponto pedido, em larguras: água e poeira nascem no chão, o resto estoura em volta do ponto.
 const FOLHA_TX := preload("res://arte/efeitos/folhas.png")
 const FOLHA := {"fogo": [0, 0.0], "agua": [1, 0.135], "planta": [2, 0.0], "eletrico": [3, 0.0], "poeira": [4, 0.045], "fumaca": [5, 0.0]}
@@ -3058,7 +3058,7 @@ func imp_desenha(q: Dictionary) -> void:
 	if q.has("folha"):
 		var l: float = q.w0 * esc * (0.95 + 0.1 * k)      # cresce um tico sem parar, para não se ver a troca dos quadros
 		draw_set_transform(w2s(q.x, q.y - q.get("voa", 0.0) * k), 0.0, Vector2(-1.0 if q.vira else 1.0, 1.0))
-		draw_texture_rect_region(FOLHA_TX, Rect2(-l / 2.0, -l * (0.5 + FOLHA[q.folha][1]), l, l), Rect2(mini(int(k * 12.0), 11) * 160, FOLHA[q.folha][0] * 160, 160, 160), q.cor)
+		draw_texture_rect_region(FOLHA_TX, Rect2(-l / 2.0, -l * (0.5 + FOLHA[q.folha][1]), l, l), Rect2(mini(int(k * 12.0), 11) * 320, FOLHA[q.folha][0] * 320, 320, 320), q.cor)
 		return
 	var o: Rect2 = IMP[q.s]
 	var e := 1.0 - pow(1.0 - (minf(1.0, k * 3.5) if q.has("depressa") else k), 3.0)

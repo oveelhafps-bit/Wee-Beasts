@@ -10,7 +10,7 @@ sys.argv = ["x", "--", ARGS[2]]
 exec(compile(fonte, "criaturas_base", "exec")); OUT = ARGS[2]
 f2 = open(ARGS[1], encoding="utf-8").read(); exec(compile(f2[f2.index("def motor("):f2.index("def ponte(")], "extras_base", "exec"))
 
-LADO, QUADROS, ELEV = 160, 12, 38
+LADO, QUADROS, ELEV = 320, 12, 38
 _e = math.radians(ELEV)
 CAM = Vector((0, -math.cos(_e), math.sin(_e)))      # para onde a câmera está
 CIMA = Vector((0, math.sin(_e), math.cos(_e)))      # o alto da imagem
