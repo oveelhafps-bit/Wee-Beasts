@@ -841,9 +841,15 @@ func imp_pancada(u: Dictionary, a: Dictionary) -> void:
 		if peso == 1 or u.chave == "dentuco":      # quem tem corpo ou espada para isso corta o ar
 			var m := imp_fx("corte", x - d.x * 0.2, y - d.y * 0.2, 0.8, 1.15, 0.15, cor.lightened(0.7), d.angle() - 1.1)
 			m.gi = 2.0; m.some = 0.45
+		else:      # as pequenas também riscam o ar, num corte curto
+			var m2 := imp_fx("corte", x - d.x * 0.15, y - d.y * 0.15, 0.5, 0.8, 0.12, cor.lightened(0.75), d.angle() - 1.1)
+			m2.gi = 2.0; m2.some = 0.45
 		imp_fx("estrela", x, y, [0.4, 0.7][peso], [0.75, 1.25][peso], [0.09, 0.11][peso], cor.lightened(0.75), randf() * TAU)
 		imp_fx("fino", x, y, 0.35, [1.05, 1.6][peso], [0.16, 0.2][peso], Color(cor.lightened(0.5), 0.85))
-		if peso == 1: acende_luz(x, y, 0.4, 1.0, Color(cor.lightened(0.55), 0.45), 0.14)
+		acende_luz(x, y, [0.3, 0.45][peso], [0.75, 1.15][peso], Color(cor.lightened(0.55), [0.4, 0.5][peso]), 0.14)
+		if peso == 1:      # golpe médio: a pose de quem apanha para um instante e a tela dá um tranco curto
+			imp_para(a.id, 0.04)
+			treme(0.1, 0.18)
 	else:
 		var l := maxf(imp_larg(u), imp_larg(a) * 0.8)
 		var cx: float = a.x - d.x * a.r
@@ -908,7 +914,8 @@ func imp_acerto(e: Dictionary) -> void:
 	imp_elo_de = a
 	var h: float = imp_meio(a) if not a.is_empty() else (0.8 if e.get("voa", false) else 0.3)
 	var cor := cor_el(e.el, e.lado)
-	imp_fx("estrela", e.x, e.y - h, 0.4, 0.75, 0.1, cor.lightened(0.6), randf() * TAU)
+	imp_fx("estrela", e.x, e.y - h, 0.45, 0.95, 0.11, cor.lightened(0.6), randf() * TAU)
+	imp_fx("fino", e.x, e.y - h, 0.3, 1.0, 0.16, Color(cor.lightened(0.5), 0.8))
 	acende_luz(e.x, e.y - h, 0.35, 0.85, Color(cor.lightened(0.5), 0.5), 0.14)
 	imp_elemento(e.el, e.x, e.y - h, e.y + 0.3, 0, Vector2.ZERO, a if not a.is_empty() else {"voa": e.get("voa", false)}, cor)
 
