@@ -166,8 +166,11 @@ def fagulhas():
     for i, (x, alt, tam, lado) in enumerate([(0, 1.15, 0.42, 0.0), (-0.3, 1.0, 0.3, -0.5), (0.32, 1.05, 0.32, 0.6), (-0.12, 1.2, 0.24, -0.3), (0.18, 1.2, 0.22, 0.4)]):
         parte("fogo%d" % i, (x, 0.05, alt), "cabeca")
         chama(Vector((x, 0.05, alt)), tam, lado=lado)
+    parte("cabeca")
+    tubo([Vector((-0.14, -0.4, 0.75)), Vector((0.0, -0.43, 0.71)), Vector((0.17, -0.39, 0.79))], 0.018, toon("bc", "5a1a10"))
     parte("olhos", (0, -0.42, 0.95), "cabeca")
     olhos_luz(Vector((0, -0.42, 0.95)), 0.18, 0.13, "ffd84a", forma=(0.8, 1.0))
+    for lado_s in (-1, 1): bola(Vector((lado_s * 0.18, -0.42, 1.12)), (0.13, 0.03, 0.035), toon("sobr", "a03a14"), rot=(0, -lado_s * 0.45, 0))
     if ANIMA:      # bocona de mordida
         parte("x_boca", (0, -0.4, 0.8), "cabeca")
         bola(Vector((0, -0.43, 0.76)), (0.24, 0.07, 0.17), toon("goela", "5a1210"))
@@ -183,6 +186,10 @@ def fagulhas():
     bola(Vector((0, -0.42, 0.68)), (0.1, 0.05, 0.1), ouro)
     bola(Vector((0, -0.4, 0.3)), (0.3, 0.12, 0.07), couro)
     bola(Vector((0, -0.5, 0.3)), (0.09, 0.03, 0.07), ouro)
+    for lado_b in (-1, 1):
+        tubo([Vector((lado_b * 0.3, -0.05, 0.62)), Vector((lado_b * 0.52, -0.2, 0.5)), Vector((lado_b * 0.58, -0.32, 0.58))], 0.06, rosto, [1, 0.9, 0.85])
+        bola(Vector((lado_b * 0.59, -0.34, 0.6)), (0.075, 0.075, 0.075), rosto)
+    chama(Vector((0.59, -0.36, 0.68)), 0.13)
     for lado in (-1, 1):
         parte("pe" + ld(lado), (lado * 0.17, 0, 0.3))
         bola(Vector((lado * 0.17, -0.12, 0.03)), (0.11, 0.14, 0.08), couro)
@@ -567,16 +574,20 @@ def slime(cor, brilho_cor, s=1.0, coroa=False):
             v.co.x *= (1.1 - z * 0.25) * ondas; v.co.y *= (1.1 - z * 0.25) * ondas; v.co.z = z * 0.55
         if z > 0.95: v.co.z += 0.12; v.co.x += 0.05
     o.scale = (0.62 * s, 0.55 * s, 0.62 * s); o.location = (0, 0, 0.36 * s); liso(o, 2)
+    bola(Vector((0, 0, 0.03)), (0.8 * s, 0.72 * s, 0.04), gosma)
+    bolha = toon("bolha", brilho_cor, 0.2)
+    for (bx, by, bz, bt) in [(0.36, -0.1, 1.08, 0.075), (-0.2, 0.0, 1.22, 0.05), (0.52, -0.2, 0.9, 0.04)]: bola(Vector((bx * s, by * s, bz * s)), (bt * s,) * 3, bolha)
     for (x, y, z, h) in [(-0.5, -0.2, 0.42, 0.14), (-0.3, -0.45, 0.3, 0.1), (0.48, -0.3, 0.25, 0.12), (0.2, -0.5, 0.55, 0.08)]:
         bola(Vector((x * s, y * s, z * s)), (0.06 * s, 0.06 * s, h * s), gosma)
         bola(Vector((x * s, y * s, (z - h) * s)), (0.075 * s, 0.075 * s, 0.075 * s), gosma)
     parte("poca", (0.6 * s, -0.25 * s, 0))
     bola(Vector((0.85 * s, -0.25 * s, 0.02)), (0.16 * s, 0.12 * s, 0.02), gosma)
     parte("corpo")
-    bola(Vector((-0.38 * s, -0.3 * s, 0.8 * s)), (0.06 * s, 0.03 * s, 0.14 * s), brilho, rot=(0, 0.6, 0))
+    bola(Vector((-0.38 * s, -0.3 * s, 0.8 * s)), (0.08 * s, 0.03 * s, 0.18 * s), brilho, rot=(0, 0.6, 0))
     bola(Vector((-0.18 * s, -0.48 * s, 0.68 * s)), (0.03 * s, 0.02 * s, 0.03 * s), brilho)
     parte("olhos", (0.12 * s, -0.52 * s, 0.66 * s), "corpo")
-    olhos_luz(Vector((0.12 * s, -0.52 * s, 0.66 * s)), 0.17 * s, 0.09 * s, "ffffff", forma=(1, 1))
+    olhos_luz(Vector((0.12 * s, -0.52 * s, 0.66 * s)), 0.17 * s, 0.1 * s, "ffffff", forma=(1, 1))
+    for dx_ in (-0.3, 0.3): bola(Vector(((0.12 + dx_) * s, (-0.57 + 0.06 * abs(dx_ + 0.12)) * s, 0.55 * s)), (0.06 * s, 0.02 * s, 0.035 * s), luz("bo", "ff9ac0", 0.9))
     if ANIMA:      # boca aberta do bote
         parte("x_boca", (0.14 * s, -0.55 * s, 0.46 * s), "corpo")
         bola(Vector((0.14 * s, -0.57 * s, 0.44 * s)), (0.17 * s, 0.06 * s, 0.12 * s), toon("goela", "0a2a5a"))
@@ -658,8 +669,10 @@ def cogulinhos():
     for k in range(5):
         ang = k / 5 * math.tau
         bola(Vector((math.cos(ang) * 0.3, math.sin(ang) * 0.3, 1.05)), (0.08, 0.08, 0.04), pinta)
+    bola(Vector((0, 0, 0.775)), (0.53, 0.5, 0.06), toon("lamina", "f6dcae"))
     parte("corpo")
     olhos_luz(Vector((0, -0.3, 0.52)), 0.125, 0.085, "202020", forma=(0.85, 1.1))
+    bola(Vector((0, -0.31, 0.36)), (0.04, 0.02, 0.028), toon("bc", "5a3418"))
     bola(Vector((0, -0.31, 0.66)), (0.22, 0.03, 0.03), raiz, rot=(0, 0.15, 0))
     if ANIMA:      # boquinha de grito na cabeçada
         parte("x_boca", (0, -0.3, 0.38), "corpo")
@@ -714,27 +727,40 @@ def zangao():
         parte("cabeca")
         bola(c + Vector((lado * r * 0.42, -r * 0.7, r * 0.1)), (0.13, 0.06, 0.15), luz("o", "101018", 1))
         bola(c + Vector((lado * r * 0.36, -r * 0.78, r * 0.22)), (0.04, 0.02, 0.04), luz("b", "ffffff", 2))
-        bola(c + Vector((lado * r * 0.42, -r * 0.72, r * 0.6)), (0.1, 0.022, 0.022), preto, rot=(0, lado * 0.45, 0))      # sobrancelha brava
+        bola(c + Vector((lado * r * 0.42, -r * 0.72, r * 0.6)), (0.11, 0.024, 0.026), preto, rot=(0, -lado * 0.5, 0))      # sobrancelha brava
         parte("antena" + ld(lado), c + Vector((lado * r * 0.3, 0, r * 0.8)), "cabeca")
         tubo([c + Vector((lado * r * 0.3, 0, r * 0.8)), c + Vector((lado * r * 0.5, -0.05, r * 1.3)), c + Vector((lado * r * 0.7, -0.1, r * 1.5))], 0.025, preto)
         bola(c + Vector((lado * r * 0.7, -0.1, r * 1.55)), (0.06, 0.06, 0.06), raio)
         parte("asa" + ld(lado), (lado * 0.12, 0.12, 1.02), "corpo")
         bola(Vector((lado * 0.35, 0.15, 1.15)), (0.3, 0.05, 0.18), asa_m, rot=(0, lado * -0.5, lado * 0.3))
+        bola(Vector((lado * 0.3, 0.32, 1.02)), (0.21, 0.04, 0.12), asa_m, rot=(0, lado * -0.25, lado * 0.6))
     parte("ferrao", (0, 0.5, 0.65), "corpo")
     bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.08, radius2=0, depth=0.25, location=(0, 0.6, 0.65)); o = bpy.context.object; o.rotation_euler = (math.radians(-90), 0, 0); o.data.materials.append(raio)
+    parte("corpo")
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.3, minor_radius=0.075, location=(0, -0.14, 0.78)); o = bpy.context.object; o.rotation_euler = (math.pi / 2, 0, 0); o.data.materials.append(toon("gola", "fff0c0")); liso(o, 1)
+    for lado_p in (-1, 1):
+        for k in range(3):
+            tubo([Vector((lado_p * 0.25, -0.1 + k * 0.2, 0.45)), Vector((lado_p * 0.4, -0.14 + k * 0.2, 0.3)), Vector((lado_p * 0.36, -0.18 + k * 0.2, 0.18))], 0.024, preto, [1, 0.9, 0.5])
+    parte("cabeca")
+    tubo([c + Vector((-0.08, -r * 0.86, -r * 0.3)), c + Vector((0.0, -r * 0.9, -r * 0.37)), c + Vector((0.1, -r * 0.85, -r * 0.27))], 0.013, preto)
 
 def colmeia():
     """colmeia elétrica: casa de favo em camadas, bobina de cobre em cima soltando raios, porta que brilha"""
     favo = toon("favo", "eaa828"); favo2 = toon("favo2", "c8841c"); cobre = toon("cobre", "c87a3a"); raio = luz("raio", "fff27a", 3.0); madeira = toon("mad", "6a4a2a")
     parte("corpo")
+    for k in range(3):
+        ang = k / 3 * math.tau - math.pi / 2
+        bola(Vector((math.cos(ang) * 0.62, math.sin(ang) * 0.55, 0.06)), (0.2, 0.2, 0.11), madeira)
     for i, (z, r) in enumerate([(0.25, 0.7), (0.65, 0.78), (1.05, 0.7), (1.4, 0.55), (1.68, 0.36)]):
         parte("anel%d" % i, (0, 0, z), "corpo")
         bpy.ops.mesh.primitive_torus_add(major_radius=r * 0.8, minor_radius=r * 0.28, location=(0, 0, z)); o = bpy.context.object; o.data.materials.append(favo if i % 2 else favo2); liso(o, 1)
     parte("miolo", (0, 0, 0.9), "corpo")
     bola(Vector((0, 0, 0.9)), (0.62, 0.62, 0.8), favo2)
+    for (mx, my, mz, mh) in [(0.52, -0.7, 0.8, 0.14), (-0.6, -0.6, 1.2, 0.12), (0.28, -0.62, 1.42, 0.1), (-0.3, -0.84, 0.74, 0.1)]:      # mel escorrendo
+        bola(Vector((mx, my, mz)), (0.055, 0.045, mh), toon("mel", "ffb428", 0.4)); bola(Vector((mx, my - 0.01, mz - mh)), (0.07, 0.06, 0.07), toon("mel", "ffb428", 0.4))
     parte("porta", (0, -0.88, 0.5), "corpo")
-    bola(Vector((0, -0.93, 0.5)), (0.17, 0.05, 0.17), luz("porta", "3a1a08", 1.0))
-    bola(Vector((0, -0.88, 0.5)), (0.25, 0.08, 0.25), madeira)
+    bola(Vector((0, -0.93, 0.5)), (0.2, 0.05, 0.2), luz("porta", "2a1206", 1.0))
+    bola(Vector((0, -0.88, 0.5)), (0.28, 0.08, 0.28), madeira)
     parte("olhos", (0, -0.8, 1.06), "corpo"); olhos_luz(Vector((0, -0.80, 1.06)), 0.24, 0.13, "fff6d0", forma=(0.9, 1.0))
     parte("bobina", (0, 0, 1.85), "corpo")
     for k in range(4):
