@@ -4209,9 +4209,10 @@ func luz(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
 	fila_luz.append([0, base_menu * c, r * base_menu.get_scale().x, cor, achata])
 
 ## Raios finos saindo de um ponto, cada um de um comprimento, tremulando; somem na ponta.
-func luz_raios(c: Vector2, r: float, cor: Color, giro: float, n := 14, larg := 0.05) -> void:
+## Com furo > 0 os raios nascem a essa fração do raio, não no centro: a luz fica em volta da carta ou do escudo, sem riscar a arte.
+func luz_raios(c: Vector2, r: float, cor: Color, giro: float, n := 14, larg := 0.05, furo := 0.0) -> void:
 	if r < 4.0 or cor.a <= 0.004: return      # sem tamanho não há triângulo para desenhar
-	fila_luz.append([1, base_menu * c, r * base_menu.get_scale().x, cor, giro, n, larg])
+	fila_luz.append([1, base_menu * c, r * base_menu.get_scale().x, cor, giro, n, larg, furo])
 
 func luz_forma(pontos: PackedVector2Array, cores: PackedColorArray) -> void:
 	var cx := Rect2(pontos[0], Vector2.ZERO)
@@ -4251,9 +4252,39 @@ func desenha_luzes() -> void:
 					var comp: float = l[2] * (0.55 + 0.45 * absf(sin(i * 78.233 + tv * 0.9)))
 					var meia: float = l[6] * (0.6 + 0.8 * absf(sin(i * 3.7)))
 					var cc := Color(cr, cr.a * (0.55 + 0.45 * sin(tv * 2.3 + i * 1.7)))
-					luzes.draw_polygon(PackedVector2Array([po, po + Vector2.from_angle(ang - meia) * comp, po + Vector2.from_angle(ang + meia) * comp]), PackedColorArray([cc, Color(cr, 0.0), Color(cr, 0.0)]))
+					var fu: float = l[7]
+					if fu <= 0.0:
+						luzes.draw_polygon(PackedVector2Array([po, po + Vector2.from_angle(ang - meia) * comp, po + Vector2.from_angle(ang + meia) * comp]), PackedColorArray([cc, Color(cr, 0.0), Color(cr, 0.0)]))
+					else:      # um losango comprido: nasce apagado na beira do furo, acende no meio e some na ponta
+						var ini: float = l[2] * fu
+						if comp < ini + 8.0: continue
+						var md := lerpf(ini, comp, 0.3)
+						luzes.draw_polygon(PackedVector2Array([po + Vector2.from_angle(ang) * ini, po + Vector2.from_angle(ang - meia * 0.6) * md, po + Vector2.from_angle(ang) * comp, po + Vector2.from_angle(ang + meia * 0.6) * md]), PackedColorArray([Color(cr, 0.0), cc, Color(cr, 0.0), cc]))
 			2:
 				luzes.draw_polygon(l[1], l[2])
+
+## A luz de uma revelação (carta nova, subida de nível, subida de liga), na camada que soma: halo na cor da coisa, raios finos nos
+## dois sentidos, um risco de lente que estoura no começo (t = segundos desde a revelação) e faíscas subindo em volta.
+func luz_festa(c: Vector2, r: float, cor: Color, a: float, t: float, faiscas := 22) -> void:
+	if a <= 0.01 or r < 4.0: return
+	var quente := exp(-2.4 * maxf(t, 0.0))
+	var clara := cor.lightened(0.45)
+	luz(c, r * (1.15 + 0.5 * quente), Color(cor, (0.13 + 0.55 * quente) * a))
+	luz(c, r * 0.5, Color(1, 0.97, 0.85, 0.7 * quente * a))
+	luz(c, r * (1.7 + 1.3 * quente), Color(clara, 0.85 * quente * a), 0.045)
+	var cresce := minf(1.0, 0.3 + t * 4.0)
+	luz_raios(c, r * 2.0 * cresce, Color(clara, (0.3 + 0.3 * quente) * a), tv * 0.3, 16, 0.07, 0.33)
+	luz_raios(c, r * 1.5 * cresce, Color(1, 0.96, 0.8, (0.2 + 0.25 * quente) * a), -tv * 0.5, 11, 0.05, 0.4)
+	for q in faiscas:
+		var dura := 1.2 + 0.9 * fposmod(q * 0.377, 1.0)
+		var u := fposmod((t + q * 0.17) / dura, 1.0)
+		if t < q * 0.025: continue
+		var sem := fposmod(q * 0.618034, 1.0)
+		var ang := sem * TAU + tv * 0.25
+		var p := c + Vector2(cos(ang) * r * (0.55 + 0.5 * u), sin(ang) * r * 0.45 - u * r * 0.9)
+		var af := sin(u * PI) * a * (0.6 + 0.4 * sin(tv * 11.0 + q * 2.3))
+		luz(p, 5.0 + 5.0 * sem, Color(clara, af))
+		luz(p + Vector2(0, 9), 3.0, Color(cor, af * 0.5), 2.2)
 
 func brilho_menu(c: Vector2, r: float, cor: Color, achata := 1.0) -> void:
 	if _brilho_menu == null:
@@ -6050,6 +6081,8 @@ func desenha_festa_nv(vs: Vector2) -> void:
 	var junta := clampf((d - 0.16) / (te - 0.16), 0, 1)
 	if ds < 0.0:
 		brilho_menu(pos, alt * (0.55 + 0.35 * junta), Color(cor, 0.75 * junta * foi))
+		luz(pos, alt * (0.7 + 0.4 * junta), Color(cor, 0.45 * junta * foi))
+		luz_raios(pos, alt * 1.2 * junta, Color(cor.lightened(0.4), 0.4 * junta * foi), tv * 0.9, 12, 0.04)
 		for i in 16:
 			var p := fposmod(d * 2.6 + i * 0.618, 1.0)
 			bola(pos + Vector2.from_angle(i * 2.39996) * (1.0 - p) * alt * 0.95, 1.5 + 3.0 * p, Color(cor.lightened(0.5), p * junta * foi))
@@ -6057,8 +6090,9 @@ func desenha_festa_nv(vs: Vector2) -> void:
 	else:
 		var br := exp(-1.1 * ds) * (1.0 - sai)
 		brilho_menu(pos, alt * (1.05 + 0.25 * br), Color(cor, 0.55 * (0.45 + 0.55 * br) * (1.0 - sai)))
-		raios_menu(pos, alt * (1.25 if grande else 1.0) * minf(1.0, 0.4 + ds * 4.0), Color(cor.lightened(0.35), (0.5 if grande else 0.36) * (1.0 - sai)), tv * 0.45)
+		raios_menu(pos, alt * (1.25 if grande else 1.0) * minf(1.0, 0.4 + ds * 4.0), Color(cor.lightened(0.35), (0.26 if grande else 0.18) * (1.0 - sai)), tv * 0.45)
 		if grande: raios_menu(pos, alt * 1.05 * minf(1.0, 0.4 + ds * 4.0), Color(Color("#ffe9a8"), 0.3 * (1.0 - sai)), -tv * 0.3)
+		luz_festa(pos, alt * (0.78 if grande else 0.66), cor, 1.0 - sai, ds, 26 if grande else 18)
 		for i in (2 if grande else 1):
 			var w := clampf((ds - i * 0.13) / 0.5, 0, 1)
 			if w > 0.0 and w < 1.0: draw_arc(pos, alt * (0.35 + 1.0 * (1.0 - pow(1.0 - w, 3))), 0, TAU, 80, Color(cor.lightened(0.6), 1.0 - w), 10.0 * (1.0 - w) + 1.0, true)
@@ -6816,8 +6850,9 @@ func desenha_subida(c: Vector2, alvo: Vector2, tf: float, cabe := 300.0) -> void
 	var abre := minf(1.0, 0.3 + maxf(0.0, tm - 0.12) * 4.0)
 	if tm > 0.12:
 		brilho_menu(ce, 200.0 * k, Color(cl, 0.5 * fica))
-		raios_menu(ce, 235.0 * k * abre, Color(cl.lightened(0.25), 0.34 * fica), tv * 0.45)
+		raios_menu(ce, 235.0 * k * abre, Color(cl.lightened(0.25), 0.18 * fica), tv * 0.45)
 		raios_menu(ce, 185.0 * k * abre, Color(Color("#fff1c4"), 0.16 * fica), -tv * 0.3)
+		luz_festa(ce, 150.0 * k, cl, fica, tm - 0.14, 18)
 		var w := clampf((tm - 0.14) / 0.5, 0.0, 1.0)      # a onda da batida
 		if w < 1.0: draw_arc(ce, (70.0 + 170.0 * (1.0 - pow(1.0 - w, 3))) * k, 0, TAU, 64, Color(cl.lightened(0.5), 1.0 - w), 9.0 * (1.0 - w) + 1.0, true)
 	escudo(pos, t, Color(cl, minf(1.0, bate * 1.6)), nome.left(1), 24.0)
@@ -6912,11 +6947,14 @@ func desenha_revela(vs: Vector2) -> void:
 		gira = -0.5 * e
 	if dv < 0.0:
 		brilho_menu(pos, h * (0.75 + 0.2 * tensa), Color(cor, (0.25 + 0.5 * tensa) * vem))
+		luz(pos, h * (0.8 + 0.3 * tensa), Color(cor, 0.4 * tensa * vem))
+		luz_raios(pos, h * 1.2 * tensa, Color(cor.lightened(0.4), 0.45 * tensa * vem), tv * 0.9, 12, 0.04)
 	else:
 		var br := exp(-1.4 * maxf(dl, 0.0))
 		brilho_menu(meio, h * (0.95 + 0.35 * br), Color(cor, (0.4 + 0.5 * br) * some))
-		raios_menu(meio, h * 1.15 * clampf(0.3 + dl * 4.0, 0, 1), Color(cor.lightened(0.35), 0.42 * some), tv * 0.4)
+		raios_menu(meio, h * 1.15 * clampf(0.3 + dl * 4.0, 0, 1), Color(cor.lightened(0.35), 0.2 * some), tv * 0.4)
 		raios_menu(meio, h * 0.95 * clampf(0.3 + dl * 4.0, 0, 1), Color(Color("#fff1c4"), 0.2 * some), -tv * 0.28)
+		luz_festa(meio, h * 0.72, cor, some, dl)
 		var w := clampf(dl / 0.5, 0, 1)
 		if w > 0.0 and w < 1.0: draw_arc(meio, h * (0.35 + 1.0 * (1.0 - pow(1.0 - w, 3))), 0, TAU, 80, Color(cor.lightened(0.6), 1.0 - w), 10.0 * (1.0 - w) + 1.0, true)
 	desenha_estouros_menu()
