@@ -1067,7 +1067,54 @@ def r_coralina():
     parte("cabeca")
     bola(c + Vector((0, -r * 0.62, -r * 0.14)), (0.27, 0.16, 0.17), pele)
 
-RICAS = {"coralina": r_coralina}
+def r_cascudo():
+    pele = toon("pele", "8aa86a"); pele2 = toon("pele2", "6a8a4a"); casco2 = toon("casco2", "6a5e52"); beira = toon("beira", "a8967e"); bico = toon("bico", "d8c890"); unha = toon("unha", "f0e8c8")
+    c = Vector((0, -0.75, 0.62)); r = 0.32
+    # casco: beirada de placas em volta e espinhaço de pontas
+    parte("casco")
+    for k in range(12):
+        a = k / 12 * math.tau; pedra((math.cos(a) * 0.7, 0.1 + math.sin(a) * 0.68, 0.62), (0.16, 0.16, 0.07), beira, rot=(0, 0, a), sem=120 + k, forca=0.12)
+    for k in range(8):      # segunda fileira, menor, mais acima
+        a = (k + 0.5) / 8 * math.tau; pedra((math.cos(a) * 0.56, 0.1 + math.sin(a) * 0.54, 0.86), (0.11, 0.11, 0.05), casco2, rot=(0, 0, a), sem=160 + k, forca=0.12)
+    # rabo curto e pontudo
+    parte("rabo", (0, 0.72, 0.4), "corpo")
+    tubo([Vector((0, 0.68, 0.4)), Vector((0, 0.95, 0.34)), Vector((0, 1.12, 0.38))], 0.11, pele, [1, 0.6, 0.15])
+    # cabeça: bico, bochechas, sobrancelha de pedra e rugas do pescoço
+    parte("cabeca")
+    bola(c + Vector((0, -r * 0.92, r * 0.02)), (0.1, 0.07, 0.05), bico)      # ponta de bico, acima da boca
+    for lado in (-1, 1):
+        bola(c + Vector((lado * r * 0.72, -r * 0.3, -r * 0.25)), (0.1, 0.12, 0.1), pele)
+        pedra(c + Vector((lado * 0.13, -r * 0.8, r * 0.56)), (0.09, 0.05, 0.035), casco2, rot=(0, lado * -0.35, 0), sem=140 + lado, forca=0.15)
+    for i in range(2): aro(c + Vector((0, r * 0.55 + i * 0.09, 0)), r * 0.92, 0.018, pele2, rot=(math.pi / 2, 0, 0), esc=(1, 1, 0.9))
+    # patas: escamas no joelho e unhas maiores
+    for lx in (-1, 1):
+        for ly in (-1, 1):
+            parte("pata" + ld(lx) + ("f" if ly < 0 else "t")); b = Vector((lx * 0.55, 0.05 + ly * 0.4, 0.15))
+            for i in range(3): pedra(b + Vector((lx * 0.13, (i - 1) * 0.09, 0.1 - abs(i - 1) * 0.03)), (0.06, 0.06, 0.04), pele2, sem=150 + i, forca=0.15)
+
+def r_nevasco():
+    gelo3 = toon("gelo3", "8cc6f4"); fundo = toon("gelo4", "2f6aa8"); cris = toon("cristal2", "b8ecff", 0.4); neve = toon("neve", "f4faff", 0.15); veio = luz("veio", "aef0ff", 1.3)
+    # peito: placa clara com veios de luz e cinturão de cristais
+    parte("corpo")
+    pedra((0, -0.5, 0.82), (0.5, 0.16, 0.3), gelo3, sem=201, forca=0.1)
+    for (x0, z0, x1, z1) in [(-0.3, 0.98, -0.08, 0.78), (-0.08, 0.78, 0.05, 0.9), (0.05, 0.9, 0.3, 0.7), (-0.08, 0.78, -0.02, 0.6)]:
+        tubo([Vector((x0, -0.68, z0)), Vector((x1, -0.69, z1))], 0.016, veio)
+    for k in range(9):
+        a = math.pi * (0.08 + k * 0.105); cristal((math.cos(a) * 0.74, 0.1 + math.sin(a) * 0.62, 0.62), 0.2, 0.07, cris, rot=(math.pi, 0, 0))
+    for lado in (-1, 1):
+        pedra((lado * 0.5, 0.05, 0.42), (0.26, 0.3, 0.2), fundo, sem=203 + lado, forca=0.12)      # quadril facetado
+        bola(Vector((lado * 0.4, 0.2, 1.68)), (0.2, 0.18, 0.07), neve)
+        # ombreira de placas com cristais e neve
+        parte("braco" + ld(lado))
+        pedra((lado * 0.98, -0.08, 1.5), (0.34, 0.34, 0.14), gelo3, rot=(0, lado * 0.35, 0), sem=206 + lado, forca=0.12)
+        for i in range(3): cristal((lado * (0.86 + i * 0.13), -0.05 + (i - 1) * 0.12, 1.62 - i * 0.04), 0.3 - i * 0.05, 0.08, cris, rot=(0, lado * (0.3 + i * 0.25), 0))
+        bola(Vector((lado * 0.95, 0.12, 1.6)), (0.2, 0.16, 0.06), neve)
+        # chifres de gelo e sobrancelha
+        parte("cabeca")
+        cristal((lado * 0.3, -0.42, 1.52), 0.42, 0.1, cris, rot=(-0.25, lado * 0.6, 0)); cristal((lado * 0.42, -0.36, 1.42), 0.24, 0.07, cris, rot=(-0.2, lado * 1.0, 0))
+    bola(Vector((0, -0.45, 1.56)), (0.26, 0.24, 0.07), neve)
+
+RICAS = {"coralina": r_coralina, "cascudo": r_cascudo, "nevasco": r_nevasco}
 
 CRIATURAS = {"fagulhas": fagulhas, "pedregao": pedregao, "nevasco": nevasco, "bolhinha": bolhinha, "faiscol": faiscol, "espinheiro": espinheiro,
     "javabrasa": javabrasa, "cinzalada": cinzalada, "fornalha": fornalha, "coralina": coralina, "orvalha": orvalha, "bolhuda": bolhuda,
