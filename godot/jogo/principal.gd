@@ -785,7 +785,7 @@ func imp_na_fera(e: Dictionary) -> void:
 	var x: float = imp_onde(a).x
 	var y: float = imp_onde(a).y - imp_meio(a)
 	var cor := cor_el(e.el, e.lado_atk)
-	if not a.predio: imp_empurra(a.id, d * clampf(0.07 + 0.7 * parte, 0.07, 0.3) * lerpf(1.1, 0.7, clampf((a.r - 0.34) / 0.46, 0.0, 1.0)))
+	if not a.predio: imp_empurra(a.id, d * clampf(0.12 + 0.9 * parte, 0.12, 0.42) * lerpf(1.1, 0.7, clampf((a.r - 0.34) / 0.46, 0.0, 1.0)))
 	if e.forte or pesado:
 		imp_para(a.id, 0.07)
 		if de == "corpo": imp_para(imp_golpe.de.id, 0.05)
@@ -839,17 +839,21 @@ func imp_pancada(u: Dictionary, a: Dictionary) -> void:
 	var volta: float = D.carta(u.chave).areaCorpo
 	if peso < 2:
 		if peso == 1 or u.chave == "dentuco":      # quem tem corpo ou espada para isso corta o ar
-			var m := imp_fx("corte", x - d.x * 0.2, y - d.y * 0.2, 0.8, 1.15, 0.15, cor.lightened(0.7), d.angle() - 1.1)
+			var m := imp_fx("corte", x - d.x * 0.2, y - d.y * 0.2, 1.1, 1.8, 0.2, cor.lightened(0.7), d.angle() - 1.1)
 			m.gi = 2.0; m.some = 0.45
 		else:      # as pequenas também riscam o ar, num corte curto
-			var m2 := imp_fx("corte", x - d.x * 0.15, y - d.y * 0.15, 0.5, 0.8, 0.12, cor.lightened(0.75), d.angle() - 1.1)
+			var m2 := imp_fx("corte", x - d.x * 0.15, y - d.y * 0.15, 0.75, 1.3, 0.17, cor.lightened(0.75), d.angle() - 1.1)
 			m2.gi = 2.0; m2.some = 0.45
-		imp_fx("estrela", x, y, [0.4, 0.7][peso], [0.75, 1.25][peso], [0.09, 0.11][peso], cor.lightened(0.75), randf() * TAU)
-		imp_fx("fino", x, y, 0.35, [1.05, 1.6][peso], [0.16, 0.2][peso], Color(cor.lightened(0.5), 0.85))
-		acende_luz(x, y, [0.3, 0.45][peso], [0.75, 1.15][peso], Color(cor.lightened(0.55), [0.4, 0.5][peso]), 0.14)
-		if peso == 1:      # golpe médio: a pose de quem apanha para um instante e a tela dá um tranco curto
-			imp_para(a.id, 0.04)
-			treme(0.1, 0.18)
+		imp_fx("estrela", x, y, [0.6, 0.95][peso], [1.15, 1.75][peso], [0.12, 0.15][peso], cor.lightened(0.75), randf() * TAU)
+		imp_fx("estrela", x, y, [0.35, 0.55][peso], [0.7, 1.05][peso], [0.09, 0.11][peso], Color.WHITE, fx[-1].g + 0.6)      # miolo branco
+		imp_fx("fino", x, y, 0.45, [1.5, 2.2][peso], [0.2, 0.25][peso], Color(cor.lightened(0.5), 0.85))
+		acende_luz(x, y, [0.4, 0.6][peso], [1.05, 1.6][peso], Color(cor.lightened(0.55), [0.5, 0.6][peso]), 0.17)
+		anel(a.x, chao, 0.25, [0.9, 1.5][peso] + a.r, Color(1, 1, 1, [0.45, 0.65][peso]), 0.26)      # o tranco corre pelo chão
+		if not a.estr and leveza.nivel < 2: imp_poeira(a.x, chao, a.r * 0.6, 1.6, [3, 5][peso], [0.5, 0.7][peso])
+		if peso == 1:      # golpe médio: a pose de quem apanha para um instante e a tela dá um tranco curto (o leve não congela ninguém)
+			imp_para(a.id, 0.06)
+			treme(0.17, 0.24)
+		else: treme(0.05, 0.1)
 	else:
 		var l := maxf(imp_larg(u), imp_larg(a) * 0.8)
 		var cx: float = a.x - d.x * a.r
@@ -872,24 +876,28 @@ func imp_elemento(el: String, x: float, y: float, chao: float, peso: int, d: Vec
 	match el:
 		"fogo":
 			if peso > 0: imp_folha("fogo", x, y - 0.1, 1.35 + 0.65 * peso, 0.42)
-			imp_solta("chama", x, y, INF, 2 + peso, 7.0, d)
-			imp_solta("brasa", x, y, INF, 2 + peso * 2, 6.5 + peso, d)
+			if peso == 0: imp_folha("fogo", x, y - 0.1, 1.05, 0.34)
+			imp_solta("chama", x, y, INF, 3 + peso, 7.0, d)
+			imp_solta("brasa", x, y, INF, 4 + peso * 2, 6.5 + peso, d)
 			if not a.get("voa", false):
 				var l: float = imp_larg(a) * 0.55 + 0.4 if a.has("id") else 1.0
 				imp_marca("queimado", x, chao + 0.05, l * 0.8, l * (1.0 + 0.15 * peso), 1.0 + 0.3 * peso)
 		"agua":
 			if peso > 0: imp_folha("agua", x, chao, 1.45 + 0.6 * peso, 0.46)
 			else: imp_fx("respingo", x, y + 0.05, 0.45, 1.0, 0.24, Color.WHITE)
-			imp_solta("gota", x, y, chao, 3 + peso * 2, 3.8 + 0.8 * peso, d)
+			if peso == 0: imp_folha("agua", x, chao, 1.1, 0.38)
+			imp_solta("gota", x, y, chao, 5 + peso * 2, 4.2 + 0.8 * peso, d)
 		"planta":
 			if peso > 0: imp_folha("planta", x, y, 1.45 + 0.6 * peso, 0.5)
-			imp_solta("folha", x, y, chao, 3 + peso, 9.0 + 2.0 * peso, d)
+			if peso == 0: imp_folha("planta", x, y, 1.1, 0.4)
+			imp_solta("folha", x, y, chao, 5 + peso, 9.0 + 2.0 * peso, d)
 		"eletrico":
 			if peso > 0: imp_folha("eletrico", x, y, 1.4 + 0.6 * peso, 0.36)
 			else: fx.append({"tipo": "estalo", "x": x, "y": y, "r": 0.95, "n": 3, "sem": randi() % 1000, "t": 0.2, "max": 0.2})
-			imp_solta("raio", x, y, INF, 2 + peso, 12.0, d)
+			if peso == 0: imp_folha("eletrico", x, y, 1.05, 0.3)
+			imp_solta("raio", x, y, INF, 4 + peso, 12.0, d)
 		"pedra":
-			imp_solta("lasca", x, y, chao, 3 + peso * 2, 3.8 + 0.8 * peso, d, D.COR.pedra)
+			imp_solta("lasca", x, y, chao, 5 + peso * 2, 4.4 + 0.8 * peso, d, D.COR.pedra)
 			if not a.get("estr", false) and peso > 0: imp_folha("poeira", x, chao, 1.5 + 0.6 * peso, 0.5, imp_terra(0), true)
 		_: imp_solta("lasca", x, y, chao, 3, 3.6, d, cor, 0.85)      # o cristal dos totens se quebra
 
@@ -3517,11 +3525,11 @@ func pose_fera(u: Dictionary) -> Pose:
 	if ps.x0 >= 0 and festa == 0.0 and u.nasce <= 0.0:
 		var ha := 0.0 if q != ps.q else tv - ps.troca      # há quanto tempo está nesta pose
 		if q == ini + n and u.atord <= 0.0:
-			if ha < arma * 0.38: qv = ps.x0; dv = 0.03
-			else: dv = 0.03
+			dv = 0.03
+			if cd < 0.045 and falta <= 0.35: qv = ps.x0 + 1; dv = 0.0
+			elif ha < arma * 0.38: qv = ps.x0
 		elif q == ini + n + 1:
 			dv = 0.0
-			if tg < 0.03: qv = ps.x0 + 1
 		elif q == ini + n + 2 and tg < T_ACABA:
 			dv = 0.03
 			if tg < T_BATE + 0.05: qv = ps.x0 + 2
@@ -3537,7 +3545,7 @@ func pose_fera(u: Dictionary) -> Pose:
 		var g := wrapf(f * n - i, -n / 2.0, n / 2.0)
 		cab = cab.lerp(ps.qs[ini + (i + (1 if g > 0.0 else n - 1)) % n][2] - Vector2(0, ps.pe), absf(g))
 	if qv != ps.qv:
-		if q == ps.q and qv != ps.x0 + 1: ps.sobra = ps.cab - cab      # a cabeça chega macia à pose a mais
+		if q == ps.q and qv != ps.x0 + 1 and qv != ps.x0 + 5: ps.sobra = ps.cab - cab      # a cabeça chega macia à pose a mais
 		ps.qv0 = ps.qv; ps.qv = qv; ps.trocav = tv; ps.durav = dv
 	if q != ps.q:
 		var no_ciclo := q >= ini and q < ini + n and ps.q >= ini and ps.q < ini + n
@@ -3566,7 +3574,7 @@ func pose_fera(u: Dictionary) -> Pose:
 	if u.voa: ps.sobe += sin(tv * 1.9 + u.id) * 0.06 - 0.7
 	# o corpo vai junto no bote (quem atira leva um coice) e volta macio
 	if tg < T_ACABA:
-		ps.bote = (0.0 if u.predio else (-0.09 if u.proj else (0.24 if u.r >= 0.7 else 0.34))) * (1.0 - smoothstep(0.05, T_ACABA, tg))
+		ps.bote = (0.0 if u.predio else (-0.09 if u.proj else (0.3 if u.r >= 0.7 else 0.46))) * (1.0 - smoothstep(0.05, T_ACABA, tg))
 		ps.tam = 1.0 + 0.09 * (1.0 - smoothstep(0.0, 0.16, tg))
 	else:
 		var z := 1.0 - cd / arma if vai else 0.0
