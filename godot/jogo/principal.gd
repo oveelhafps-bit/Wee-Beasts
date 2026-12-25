@@ -3314,6 +3314,11 @@ class Pose:
 	var pe := 0.0                # altura do pé na imagem: em volta dele o corpo gira e estica
 	var q := 0                   # quadro de agora
 	var q0 := 0                  # o de antes, que some aos poucos quando a pose muda
+	var x0 := -1                 # onde começam as seis poses a mais na folha (-1: folha antiga, sem elas)
+	var qv := 0                  # o quadro que aparece: o de "q" ou uma pose a mais no caminho dele
+	var qv0 := 0
+	var trocav := -9.0
+	var durav := 0.0
 	var troca := -9.0            # quando mudou
 	var dura := 0.0              # quanto demora para o de antes sumir
 	var fase := 0.0              # voltas do ciclo (passos, batidas de asa)
@@ -3406,13 +3411,13 @@ func desenha_unid(u: Dictionary) -> void:
 	if pt != null:
 		desenha_pintada(u, ps, pt, mp, a, luz)
 	else:
-		var qd: Array = ps.qs[ps.q]
+		var qd: Array = ps.qs[ps.qv]
 		# a pose nova entra por cima da antiga e só então a antiga some, com as duas cabeças no mesmo lugar: só braços e pernas se misturam
-		var e := (tv - ps.troca) / ps.dura if ps.dura > 0.0 else 1.0
+		var e := (tv - ps.trocav) / ps.durav if ps.durav > 0.0 else 1.0
 		if e < 1.0:
-			draw_set_transform_matrix(m * encaixa(ps, ps.q0))
-			draw_texture_rect_region(ps.tx, ps.qs[ps.q0][1], ps.qs[ps.q0][0], Color(1, 1, 1, a * minf(1.0, 2.0 - 2.0 * e)))
-		draw_set_transform_matrix(m * encaixa(ps, ps.q))
+			draw_set_transform_matrix(m * encaixa(ps, ps.qv0))
+			draw_texture_rect_region(ps.tx, ps.qs[ps.qv0][1], ps.qs[ps.qv0][0], Color(1, 1, 1, a * minf(1.0, 2.0 - 2.0 * e)))
+		draw_set_transform_matrix(m * encaixa(ps, ps.qv))
 		draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(1, 1, 1, a * minf(1.0, 2.0 * e)))
 		if luz > 0.0: draw_texture_rect_region(ps.tx, qd[1], qd[0], Color(2, 2, 2, a * 0.6 * luz))
 	draw_set_transform(Vector2.ZERO)
@@ -3506,11 +3511,34 @@ func pose_fera(u: Dictionary) -> Pose:
 		dura = 0.05
 	# a cabeça: no ciclo corre lisa entre a deste quadro e a do vizinho; quando a pose muda, sai de onde estava e chega à nova macio.
 	# No golpe e no pouso ela vai seca, para a pancada não perder a força
-	var cab: Vector2 = ps.qs[q][2] - Vector2(0, ps.pe)
-	if q == ciclo and n > 1:
+	# poses a mais: o golpe passa por um quadro no meio de cada troca, a fera parada respira e quem apanha se encolhe
+	var qv := q
+	var dv := dura
+	if ps.x0 >= 0 and festa == 0.0 and u.nasce <= 0.0:
+		var ha := 0.0 if q != ps.q else tv - ps.troca      # há quanto tempo está nesta pose
+		if q == ini + n and u.atord <= 0.0:
+			if ha < arma * 0.38: qv = ps.x0; dv = 0.03
+			else: dv = 0.03
+		elif q == ini + n + 1:
+			dv = 0.0
+			if tg < 0.03: qv = ps.x0 + 1
+		elif q == ini + n + 2 and tg < T_ACABA:
+			dv = 0.03
+			if tg < T_BATE + 0.05: qv = ps.x0 + 2
+			elif tg > T_ACABA - 0.06: qv = ps.x0 + 3
+		elif q == 0 and not solto and not andando and u.atord <= 0.0:
+			if clarao(u.id) > 0.45: qv = ps.x0 + 5; dv = 0.0
+			elif fmod(tv * 0.45 + u.id * 0.37, 1.0) < 0.5: qv = ps.x0 + 4; dv = 0.35
+			else: dv = 0.35 if ps.qv == ps.x0 + 4 else dura
+		elif q == ciclo and clarao(u.id) > 0.6 and not andando: qv = ps.x0 + 5; dv = 0.0
+	var cab: Vector2 = ps.qs[qv][2] - Vector2(0, ps.pe)
+	if q == ciclo and qv == q and n > 1:
 		var i := ciclo - ini
 		var g := wrapf(f * n - i, -n / 2.0, n / 2.0)
 		cab = cab.lerp(ps.qs[ini + (i + (1 if g > 0.0 else n - 1)) % n][2] - Vector2(0, ps.pe), absf(g))
+	if qv != ps.qv:
+		if q == ps.q and qv != ps.x0 + 1: ps.sobra = ps.cab - cab      # a cabeça chega macia à pose a mais
+		ps.qv0 = ps.qv; ps.qv = qv; ps.trocav = tv; ps.durav = dv
 	if q != ps.q:
 		var no_ciclo := q >= ini and q < ini + n and ps.q >= ini and ps.q < ini + n
 		if not no_ciclo: ps.sobra = ps.cab - cab if q != ini + n + 1 and u.nasce <= 0.0 else Vector2.ZERO
@@ -3731,6 +3759,8 @@ func nova_pose(chave: String, lado: int, id: int) -> Pose:
 	ps.n = f.n; ps.passo = f.passo; ps.laco = f.laco; ps.salto = f.salto; ps.boia = f.boia; ps.mole = f.mole; ps.solta = f.solta; ps.pisca = f.pisca and lado == 1
 	ps.qs = Quadros.quadros(nome); ps.tx = _t(Quadros.folha(nome)); ps.pe = Medidas.USADA[chave].end.y - 160.0
 	ps.cab = ps.qs[0][2] - Vector2(0, ps.pe)
+	var ini := 0 if f.laco > 0.0 else 1
+	if ps.qs.size() >= ini + int(f.n) + 9: ps.x0 = ini + int(f.n) + 3
 	ps.base = 1.0 if lado == 0 else -1.0; ps.lado = ps.base; ps.tv = tv
 	poses[id] = ps
 	return ps

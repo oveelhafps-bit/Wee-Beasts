@@ -31,6 +31,21 @@ def q(rx=0.0, ry=0.0, rz=0.0, x=0.0, y=0.0, z=0.0, s=1.0, sx=1.0, sy=1.0, sz=1.0
 def par(nome, rx=0.0, abre=0.0, vira=0.0, x=0.0, y=0.0, z=0.0, s=1.0, sx=1.0, sy=1.0, sz=1.0):
     """os dois lados espelhados: abre levanta para fora, vira torce para fora, x afasta do corpo"""
     return {nome + "_e": q(rx, abre, -vira, -x, y, z, s, sx, sy, sz), nome + "_d": q(rx, -abre, vira, x, y, z, s, sx, sy, sz)}
+def mistura(a, b, t):
+    """pose no meio do caminho entre duas (t de 0 a 1); as peças só de movimento ("x_") crescem do nada"""
+    out = {}
+    for nome in set(a) | set(b):
+        nada = q(s=0) if nome.startswith("x_") else q(); pa, pb = a.get(nome) or nada, b.get(nome) or nada; perto = pb if t >= 0.5 else pa
+        L = lambda u, w: tuple(u[i] + (w[i] - u[i]) * t for i in range(3))
+        mira = perto["a"]
+        if pa["a"] and pb["a"] and tuple(pa["a"][0]) == tuple(pb["a"][0]): mira = (pa["a"][0], tuple(Vector(pa["a"][1]).normalized().lerp(Vector(pb["a"][1]).normalized(), t)))
+        out[nome] = {"r": L(pa["r"], pb["r"]), "m": L(pa["m"], pb["m"]), "e": L(pa["e"], pb["e"]), "d": perto["d"], "a": mira}
+    return out
+def extras(parado, prep, gol, seg):
+    """poses a mais (25/12), na ordem que o jogo espera: meio do armar, meio do golpe, meio do assentar, volta, respiração e susto de quem apanha"""
+    def com(base, **tudo): return {**base, "tudo": q(**tudo)} if "tudo" not in base else base
+    return [mistura(parado, prep, 0.55), mistura(prep, gol, 0.6), mistura(gol, seg, 0.5), mistura(seg, parado, 0.55),
+            com(parado, sz=1.045, sx=0.98, sy=0.98), com(parado, rx=-11, y=0.07, sz=0.9, sx=1.07, sy=1.07)]
 def S(f): return math.sin(f * math.tau)
 def C(f): return math.cos(f * math.tau)
 def massa(sz): return dict(sz=sz, sx=1 / math.sqrt(sz), sy=1 / math.sqrt(sz))      # amassa ou estica sem perder volume
@@ -547,7 +562,7 @@ def faz(k):
     fn, info = A[k]; n = info["n"]; r, vel, predio = carta(k); solto = "laco" in info; linhas = []
     for COSTAS in (False, True):
         MEDE["amp"] = 0.0; an = fn(); parado = an[0](0.0) if solto else {}
-        poses = ([] if solto else [{}]) + [an[0](i / n) for i in range(n)] + an[1]
+        poses = ([] if solto else [{}]) + [an[0](i / n) for i in range(n)] + an[1] + extras(parado, *an[1][:3])
         sc, cam, b, size, ctr = nova_cena(CRIATURAS[k], False)
         # onde a imagem parada de 256 fica em relação ao render de 512: a mesma conta vale para todos os quadros
         b.posa({}); ux0, uy0, ux1, uy1 = usado(desenha(sc, cam, 512, size * 1.12)[..., 3])
@@ -603,7 +618,7 @@ extends RefCounted
 ## n: quadros do ciclo (andar, bater asa, pulsar, rolar, tremular); passo: casas andadas por ciclo; laco: ciclos por segundo de quem se mexe parado
 ## (0: tem quadro parado); salto e boia: altura do pulo e do vaivém de quem flutua, em casas; pisca: o último quadro é de olhos fechados.
 ## q: os quadros, separados por ";": recorte na folha (x, y, largura, altura), lugar na imagem de 256 com o centro da fera em (0, 0) e onde está a cabeça,
-## na ordem parado (se laco for 0), o ciclo, prepara, golpeia, termina e pisca. A tela leva a cabeça lisa de um quadro ao outro, girando e esticando o
+## na ordem parado (se laco for 0), o ciclo, prepara, golpeia, termina, seis poses a mais (meio do armar, meio do golpe, meio do assentar, volta, respira, susto) e pisca. A tela leva a cabeça lisa de um quadro ao outro, girando e esticando o
 ## corpo em volta do pé; mole: engorda quando encolhe; solta: flutua ou rola, então só muda de lugar.
 ## Os quadros vão em texto porque o Godot demora 4 vezes mais para ler Rect2 escritos um a um.
 const FERAS := {
