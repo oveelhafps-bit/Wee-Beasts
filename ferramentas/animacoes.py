@@ -4,9 +4,13 @@
 # blender -b --factory-startup -P ferramentas/animacoes.py -- ferramentas/criaturas.py godot [chaves] [pasta das prévias]
 # Uns 2 minutos para as 20. Depois: Godot --headless --path godot --import . (folha de fera nova: no .import, compress/mode=1,
 # lossy_quality=0.9 e mipmaps/generate=true, como as outras). Pose nova: uma função a_<chave> aqui e as partes marcadas em criaturas.py.
+# Pele 3D: com ferramentas/peles/<chave>.glb (modelo gerado da pintura pelo TripoSR, em ia_local/tres_d) e <chave>.json (juntas dos braços e
+# pernas marcadas na figura de frente: [junta x, junta y, ponta x, ponta y, raio, 1 se o braço é colado ao tronco]), a folha sai desse modelo,
+# movido pelas mesmas poses. Para a fera aparecer assim na partida, não pode haver pintura dela em godot/arte/feras/m.
+# PELE_COR=1 pinta os pesos dos membros na prévia, para conferir as juntas.
 import bpy, sys, os, math, re, zlib, struct, tempfile
 import numpy as np
-from mathutils import Vector, Euler, Matrix, noise
+from mathutils import Vector, Euler, Matrix, Quaternion, noise
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 fonte = open(ARGS[0], encoding="utf-8").read(); sys.argv = ["x", "--", ""]
 exec(compile(fonte[:fonte.index("for k, f in CRIATURAS.items():")], "criaturas_base", "exec"))
@@ -309,7 +313,7 @@ class Boneco:
         for nome in PARTES:
             if nome != "tudo": self.v[nome].parent = self.v[self.mae[nome]]
         for o in list(bpy.context.scene.objects):
-            if o.type not in ('MESH', 'CURVE'): continue
+            if o.type not in ('MESH', 'CURVE') or o.get("pele"): continue
             nome = o["parte"]; cantos = [o.matrix_world @ Vector(c) for c in o.bound_box]; self.meio.setdefault(nome, []).extend(cantos)
             o.parent = self.v[nome]; o.matrix_parent_inverse = Matrix.Translation(-PARTES[nome][0]); self.o[nome].append(o)
             pts = [w.co.copy() for w in o.data.vertices] if o.type == 'MESH' else [b.co.copy() for sp in o.data.splines for b in sp.bezier_points]
@@ -336,10 +340,142 @@ class Boneco:
                 o.hide_render = max(p["e"]) < 0.02
                 if p["d"] or o.name in self.dobrados: self.entorta(o, p["d"], piv); (self.dobrados.add if p["d"] else self.dobrados.discard)(o.name)
         bpy.context.view_layer.update()
+        if getattr(self, "pele", None): self.pele.aplica(self)
     def onde(self, nome):
         """onde o meio da parte foi parar na pose de agora"""
         cs = self.meio[nome]; meio = Vector([(min(c[i] for c in cs) + max(c[i] for c in cs)) / 2 for i in range(3)])
         return self.v[nome].matrix_world @ (meio - PARTES[nome][0])
+
+# ---------------------------------------------------------------- pele: modelo 3D gerado da pintura
+# Se existir ferramentas/peles/<chave>.glb (feito pelo TripoSR a partir da pintura da carta), ele é a fera que aparece: o boneco de peças
+# continua sendo montado, mas só serve de esqueleto. Cada ponto da pele segue as peças mais próximas dele (peso por distância), então
+# todas as poses escritas acima valem sem mudar nada.
+PELES = os.path.join(os.path.dirname(os.path.abspath(ARGS[0])), "peles")
+class Pele:
+    FACES = 26000
+    def __init__(self, arq, b, sc):
+        from mathutils import kdtree
+        dg = bpy.context.evaluated_depsgraph_get(); pts = []; rot = []
+        prim = [o for o in sc.objects if o.type in ('MESH', 'CURVE')]
+        for o in prim:
+            if o["parte"].startswith("x_"): continue
+            e = o.evaluated_get(dg); me = e.to_mesh(); mw = o.matrix_world
+            for vv in me.vertices: pts.append(mw @ vv.co); rot.append(o["parte"])
+            for p in me.polygons: pts.append(mw @ p.center); rot.append(o["parte"])
+            e.to_mesh_clear()
+        a = np.array(pts); mn, mx = a.min(0), a.max(0)
+        col = bpy.data.collections.new("esqueleto"); sc.collection.children.link(col); col.hide_render = True      # as peças não aparecem mais
+        for o in prim: col.objects.link(o); sc.collection.objects.unlink(o)
+        antes = set(sc.objects); bpy.ops.import_scene.gltf(filepath=arq)
+        ob = next(o for o in sc.objects if o not in antes and o.type == 'MESH'); ob["pele"] = 1
+        for o in [o for o in sc.objects if o not in antes and o is not ob]: bpy.data.objects.remove(o)
+        bpy.context.view_layer.objects.active = ob
+        if len(ob.data.polygons) > self.FACES:
+            m = ob.modifiers.new("d", 'DECIMATE'); m.ratio = self.FACES / len(ob.data.polygons); bpy.ops.object.modifier_apply(modifier="d")
+        me = ob.data; n = len(me.vertices); co = np.empty(n * 3, dtype=np.float32); me.vertices.foreach_get("co", co); co = co.reshape(n, 3).astype(np.float64)
+        mw = np.array(ob.matrix_world); co = co @ mw[:3, :3].T + mw[:3, 3]
+        co = np.stack([co[:, 2], -co[:, 0], -co[:, 1]], axis=1)      # o TripoSR entrega deitado: põe em pé (cima = +z) e de frente para -y
+        co = co[:, [0, 1, 2]]; pmn, pmx = co.min(0), co.max(0); s = (mx[2] - mn[2]) / (pmx[2] - pmn[2])
+        co = (co - (pmn + pmx) / 2) * s + (mn + mx) / 2; co[:, 2] += mn[2] - co[:, 2].min()
+        ob.matrix_world = Matrix.Identity(4); ob.parent = None
+        nomes = sorted(set(rot)); idx = {k: i for i, k in enumerate(nomes)}; arv = kdtree.KDTree(len(pts))
+        for i, p in enumerate(pts): arv.insert(p, i)
+        arv.balance(); W = np.zeros((n, len(nomes))); sig = 0.045 * (mx[2] - mn[2])
+        for i in range(n):
+            perto = {}
+            for _, j, d in arv.find_n(co[i].tolist(), 24): perto[rot[j]] = min(d, perto.get(rot[j], 1e9))
+            d0 = min(perto.values())
+            for k, d in perto.items(): W[i, idx[k]] = math.exp(-(d - d0) / sig)
+        ar = np.empty(len(me.edges) * 2, dtype=np.int32); me.edges.foreach_get("vertices", ar); ar = ar.reshape(-1, 2)
+        for _ in range(4):      # alisa os pesos pela malha, para a dobra não fazer degrau
+            soma = W.copy(); cont = np.ones((n, 1))
+            np.add.at(soma, ar[:, 0], W[ar[:, 1]]); np.add.at(soma, ar[:, 1], W[ar[:, 0]]); np.add.at(cont, ar[:, 0], 1); np.add.at(cont, ar[:, 1], 1)
+            W = soma / cont
+        # membros: corte limpo pelas juntas marcadas na pintura (peles/<chave>.json, em fração da figura vista de frente), para o braço
+        # não arrastar a barriga nem a coxa. O que sobra de cada ponto fica com as outras peças, pela distância.
+        self.freio = {}; marc = os.path.splitext(arq)[0] + '.json'
+        if os.path.exists(marc):
+            import json
+            larg, alt = pmx[0] - pmn[0], pmx[2] - pmn[2]; cmn = co.min(0); cmx = co.max(0); asp = (cmx[0] - cmn[0]) / (cmx[2] - cmn[2])
+            pu = np.stack([(co[:, 0] - cmn[0]) / (cmx[0] - cmn[0]) * asp, (cmx[2] - co[:, 2]) / (cmx[2] - cmn[2])], axis=1)
+            def degrau(a0, a1, x): t = np.clip((x - a0) / (a1 - a0), 0, 1); return t * t * (3 - 2 * t)
+            membros = np.zeros((n, len(nomes))); dono = set(); viz = [[] for _ in range(n)]
+            for a0, a1 in ar.tolist(): viz[a0].append(a1); viz[a1].append(a0)
+            for pref, ossos in json.load(open(marc)).items():
+                for o in ossos:
+                    lado = [k for k in nomes if k.startswith(pref) and k[len(pref):] in ('_e', '_d') and (PARTES[k][0].x < 0) == (o[0] < 0.5)]
+                    if not lado: continue
+                    a = np.array([o[0] * asp, o[1]]); bb = np.array([o[2] * asp, o[3]]); t = ((pu - a) @ (bb - a)) / ((bb - a) @ (bb - a))
+                    perto = a + np.clip(t, 0, 1.3)[:, None] * (bb - a); d = np.linalg.norm(pu - perto, axis=1)
+                    base = (1 - degrau(o[4] * 0.95, o[4] * 1.2, d)) * degrau(-0.08, 0.22, t)      # quase tudo ou nada: ponto com meio peso fica para trás e o membro afina
+                    if pref == 'perna': base *= degrau(0.045, 0.09, np.abs(pu[:, 0] / asp - 0.5))      # o meio (tanga, virilha) fica com o corpo
+                    dentro = (pu[:, 0] - (a + np.clip(t, 0, 1)[:, None] * (bb - a))[:, 0]) * (1 if o[0] < 0.5 else -1); corte = 1 - degrau(o[4] * 0.45, o[4] * 0.62, dentro)
+                    def ligado(w, marca):
+                        """só o pedaço ligado de verdade: a mão não leva junto a coxa que está atrás dela na vista de frente"""
+                        rot_c = np.full(n, -1); maior = (0, -1); nc = 0
+                        for i0 in np.nonzero(marca)[0]:
+                            if rot_c[i0] >= 0: continue
+                            pilha = [int(i0)]; rot_c[i0] = nc; tam = 0
+                            while pilha:
+                                i = pilha.pop(); tam += 1
+                                for j in viz[i]:
+                                    if marca[j] and rot_c[j] < 0: rot_c[j] = nc; pilha.append(j)
+                            if tam > maior[0]: maior = (tam, nc)
+                            nc += 1
+                        w = np.where((rot_c == maior[1]) | ~marca, w, 0.0); fora = (rot_c != maior[1]) & marca
+                        for _ in range(3):      # e os pontos fracos em volta dos pedaços descartados saem junto
+                            fora[ar[fora[ar[:, 0]] & ~marca[ar[:, 1]], 1]] = True; fora[ar[fora[ar[:, 1]] & ~marca[ar[:, 0]], 0]] = True
+                        w[fora] = 0.0; return w
+                    if pref == 'braco':
+                        # braço solto do tronco na malha: do ombro para baixo quem separa é a ligação, e o braço vai inteiro. Braço colado
+                        # (o gerador fundiu com a barriga): a ligação vaza para o tronco, então vale o corte reto pelo lado de dentro
+                        if len(o) > 5 and o[5]: w = base * corte; w = ligado(w, w > 0.3)      # sexto número 1 em peles/<chave>.json: braço colado
+                        else: w = base * (1 - (1 - corte) * (1 - degrau(0.2, 0.34, t))); w = ligado(w, (w > 0.3) & (t > 0.27))
+                    else: w = ligado(base, base > 0.3)
+                    membros[:, idx[lado[0]]] = w; dono.add(lado[0]); self.freio[lado[0]] = 1
+            def de_membro(k):
+                while k in b.mae and k != 'tudo':
+                    if k in dono or any(k.startswith(p + '_') for p in ('braco', 'perna', 'punho')): return True
+                    k = b.mae[k]
+                return False
+            for i, k in enumerate(nomes):
+                if de_membro(k): W[:, i] = 0
+            W = W / np.maximum(W.sum(1, keepdims=True), 1e-9); tot = np.minimum(membros.sum(1, keepdims=True), 1.0)
+            membros = membros / np.maximum(membros.sum(1, keepdims=True), 1e-9) * tot; W = W * (1 - tot) + membros
+        self.W = W / W.sum(1, keepdims=True); self.nomes = nomes; self.co = np.concatenate([co, np.ones((n, 1))], axis=1); self.ob = ob
+        mat = bpy.data.materials.new("pele"); mat.use_nodes = True; nt = mat.node_tree; bs = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED')
+        ca = nt.nodes.new("ShaderNodeVertexColor"); ca.layer_name = me.color_attributes[0].name; g = nt.nodes.new("ShaderNodeGamma"); g.inputs[1].default_value = 1.75
+        hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = 1.35; hs.inputs["Value"].default_value = 1.5
+        nt.links.new(ca.outputs["Color"], g.inputs[0]); nt.links.new(g.outputs[0], hs.inputs["Color"]); nt.links.new(hs.outputs[0], bs.inputs["Base Color"]); nt.links.new(hs.outputs[0], bs.inputs["Emission Color"])
+        bs.inputs["Emission Strength"].default_value = 0.9; bs.inputs["Roughness"].default_value = 0.85
+        me.materials.clear(); me.materials.append(mat)
+        if os.environ.get("PELE_COR"):      # conferência: pinta cada ponto com o peso dos membros (braços vermelho e azul, pernas verde e amarelo)
+            cor = np.full((n, 4), 0.55); cor[:, 3] = 1; tinta = {"braco_e": (1, 0, 0), "braco_d": (0, 0.2, 1), "perna_e": (0, 0.9, 0), "perna_d": (1, 0.9, 0)}
+            for k, t in tinta.items():
+                if k in idx: w = self.W[:, idx[k]:idx[k] + 1]; cor[:, :3] = cor[:, :3] * (1 - w) + np.array(t) * w
+            at = me.color_attributes[0]; porc = np.empty(len(me.loops), dtype=np.int32); me.loops.foreach_get("vertex_index", porc)
+            at.data.foreach_set("color", (cor if at.domain == 'POINT' else cor[porc]).astype(np.float32).reshape(-1)); g.inputs[1].default_value = 1.0
+        for p in me.polygons: p.use_smooth = True
+        b.pele = None; b.posa({}); self.inv0 = {k: np.array(e.matrix_world.inverted()) for k, e in b.v.items()}; self.aplica(b)
+    TETO = {"braco": (0.5, 32), "perna": (0.8, 60), "corpo": (0.65, 24)}      # quanto do giro da peça a pele acompanha, e o máximo em graus
+    def aplica(self, b):
+        # A pele é uma malha só, fundida: se o braço der a volta inteira ou o tronco dobrar 40 graus, ela estica como borracha. Por isso
+        # tronco e membros giram menos que as peças, e o freio vale em cadeia (o braço parte do tronco já freado).
+        fim = np.zeros((len(self.co), 3)); pronto = {}
+        def bruto(k): return np.array(b.v[k].matrix_world) @ self.inv0[k]
+        def freada(k):
+            if k not in pronto:
+                if k == "tudo": pronto[k] = bruto(k)
+                else:
+                    mae = b.mae[k]; d = np.linalg.inv(bruto(mae)) @ bruto(k); regra = self.TETO.get(k.split("_")[0]) if self.freio else None
+                    if regra and (k in self.freio or k == "corpo"):
+                        dm = Matrix(d.tolist()); piv = PARTES[k][0]; qd = dm.to_quaternion(); ang = qd.angle if qd.angle <= math.pi else math.tau - qd.angle
+                        f = regra[0] * min(1.0, math.radians(regra[1]) / max(ang * regra[0], 1e-6))
+                        d = np.array(Matrix.Translation(piv + (dm @ piv - piv) * regra[0]) @ Quaternion().slerp(qd, f).to_matrix().to_4x4() @ Matrix.Translation(-piv))
+                    pronto[k] = freada(mae) @ d
+            return pronto[k]
+        for i, k in enumerate(self.nomes): fim += (self.co @ freada(k).T)[:, :3] * self.W[:, i:i + 1]
+        self.ob.data.vertices.foreach_set("co", fim.astype(np.float32).reshape(-1)); self.ob.data.update()
 
 # ---------------------------------------------------------------- imagem
 def le_png(caminho):
@@ -390,6 +526,8 @@ def nova_cena(f, pisca):
     PISCA = pisca; bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; motor(sc)
     sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'
     monta(f); ctr, size, *_ = caixa(sc); b = Boneco()
+    arq = os.path.join(PELES, next(k for k, g in CRIATURAS.items() if g is f) + ".glb")
+    if os.path.exists(arq): b.pele = Pele(arq, b, sc)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
     cam.location = ctr + DIR["costas" if COSTAS else "frente"] * size * 5; cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z', 'Y').to_euler()
     luzes(sc, COSTAS); return sc, cam, b, size, ctr
@@ -417,7 +555,7 @@ def faz(k):
         s = (jx1 - jx0 - 4) / (ux1 - ux0); cx = jx0 + 2 + (256 - ux0) * s; cy = jy0 + 2 + (256 - uy0) * s      # centro da câmera na imagem de 256
         por_casa = max(alto_f, larg_f * 0.8) / (r * (3.7 if predio else 4.4) * (r / 0.5) ** 0.3)      # pontos da imagem de 256 por casa (escala_fera)
         unid = 512 / (size * 1.12) * s                       # pontos da imagem de 256 por unidade do Blender
-        dens = CASA / por_casa * info.get("dens", 0.92); esc = unid * dens; L = int(math.ceil(1.9 * 512 * s * dens / 2)) * 2      # L: lado do quadro inteiro, com folga para os golpes
+        dens = CASA / por_casa * info.get("dens", 0.92); esc = unid * dens; L = int(math.ceil(float(os.environ.get("FOLGA", "1.9")) * 512 * s * dens / 2)) * 2      # L: lado do quadro inteiro, com folga para os golpes
         eixos = cam.matrix_world.to_3x3().transposed(); cabecas = []
         def tira(p):
             b.posa(p); c = eixos @ (b.onde(info["guia"]) - ctr); cabecas.append((cx - 128 + c.x * unid, cy - 160 - c.y * unid))
