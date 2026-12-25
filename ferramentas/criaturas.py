@@ -170,6 +170,7 @@ def monta(f):
     """modela uma fera do zero, com as partes marcadas"""
     PARTES.clear(); parte("tudo"); f()
     if os.environ.get("DETALHES", "1") != "0" and f.__name__ in DETALHES: DETALHES[f.__name__]()
+    if os.environ.get("RICAS", "1") != "0" and f.__name__ in RICAS: RICAS[f.__name__]()
     parte("tudo")
 
 # ---------------------------------------------------------------- criaturas
@@ -1025,6 +1026,48 @@ def d_dentuco():
 
 DETALHES = {"nevasco": d_nevasco, "faiscol": d_faiscol, "espinheiro": d_espinheiro, "javabrasa": d_javabrasa, "cinzalada": d_cinzalada, "fornalha": d_fornalha, "orvalha": d_orvalha, "bolhinha": d_bolhinha, "bolhuda": d_bolhuda,
     "cogumago": d_cogumago, "cogulinhos": d_cogulinhos, "zunivolt": d_zunivolt, "zangao": d_zangao, "colmeia": d_colmeia, "cascudo": d_cascudo, "rolapedra": d_rolapedra, "dentuco": d_dentuco}
+
+# ---------------------------------------------------------------- formas próprias (25/12): braços, focinho, franjas… por cima do boneco
+def r_coralina():
+    pele = toon("pele2", "f59ab8"); clara = toon("clara", "ffd0dc"); barriga = toon("barriga2", "ffe6ea"); coral = toon("coral2", "e8486e", 0.2)
+    franja = toon("franja", "ff7e9c", 0.25); escura = toon("escura", "d9608c", pinta=0.3); barb = toon("barb", "ffb6cc", 0.3)
+    c = Vector((0, -0.25, 1.0)); r = 0.5
+    # barbatana embaixo da cauda e crista em cima
+    parte("cauda")
+    bola(Vector((0, 0.86, 0.4)), (0.02, 0.24, 0.1), barb, (-0.2, 0, 0))
+    for i in range(4): bola(Vector((0, 0.66 + i * 0.13, 0.7 + i * 0.012)), (0.026, 0.07, 0.06), franja)
+    # crista baixa da nuca até a cauda
+    parte("corpo")
+    for i in range(5): bola(Vector((0, 0.12 + i * 0.09, 0.93 - i * 0.045)), (0.03, 0.065, 0.05), franja)
+    # barriga em gomos e coxas ligando os pés
+    for i in range(3): tubo([Vector((-0.2 + 0.03 * i, -0.4 + 0.02 * i, 0.62 - i * 0.11)), Vector((0, -0.46 + 0.02 * i, 0.6 - i * 0.11)), Vector((0.2 - 0.03 * i, -0.4 + 0.02 * i, 0.62 - i * 0.11))], 0.014, clara)
+    for lado in (-1, 1):
+        parte("pe" + ld(lado)); bola(Vector((lado * 0.27, -0.02, 0.3)), (0.17, 0.2, 0.19), pele)
+        # braço curto com mão de três dedos
+        parte("braco" + ld(lado), (lado * 0.36, -0.12, 0.66), "corpo")
+        m = Vector((lado * 0.56, -0.36, 0.5))
+        tubo([Vector((lado * 0.34, -0.1, 0.68)), Vector((lado * 0.5, -0.24, 0.6)), m], 0.085, pele, [1, 0.85, 0.7])
+        bola(m, (0.085, 0.08, 0.075), pele)
+        for i in range(3): bola(m + Vector((lado * 0.03 + (i - 1) * 0.055, -0.08, -0.035)), (0.034, 0.045, 0.032), barriga)
+        # guelras: franja de lóbulos ao longo de cada haste
+        parte("guelra" + ld(lado))
+        for k in range(3):
+            ang = (k - 1) * 0.5; a = c + Vector((lado * r * 0.95, 0, r * 0.1)); b = c + Vector((lado * r * 1.45, 0.1, r * 0.1 + math.sin(ang) * 0.5))
+            for j in range(1, 5):
+                p = a.lerp(b, j / 5.0); s = 0.045 - j * 0.004
+                bola(p + Vector((0, 0.01, 0.075)), (s * 0.8, s * 0.6, s * 1.9), franja); bola(p + Vector((0, 0.01, -0.07)), (s * 0.9, s * 0.7, s * 1.3), franja)
+        # olho com íris azul, brilho pequeno e pálpebra
+        parte("olho" + ld(lado)); o = c + Vector((lado * r * 0.48, -r * 0.7, r * 0.12))
+        bola(o + Vector((0, 0.012, 0)), (0.118, 0.05, 0.128), luz("iris", "3f7fe0", 1.2)); bola(o + Vector((lado * -0.03, -0.035, -0.04)), (0.02, 0.012, 0.02), luz("br2", "bfe0ff", 2.0))
+        # sardas na bochecha e narina
+        parte("cabeca")
+        for (dx, dz) in [(0.62, -0.02), (0.7, -0.1), (0.56, -0.12)]: bola(c + Vector((lado * r * dx, -r * (0.72 - (dx - 0.56) * 1.1), r * dz)), (0.016, 0.01, 0.016), escura)
+        bola(c + Vector((lado * 0.06, -r * 0.95, -r * 0.02)), (0.014, 0.01, 0.012), escura)
+    # focinho arredondado e queixo claro
+    parte("cabeca")
+    bola(c + Vector((0, -r * 0.62, -r * 0.14)), (0.27, 0.16, 0.17), pele)
+
+RICAS = {"coralina": r_coralina}
 
 CRIATURAS = {"fagulhas": fagulhas, "pedregao": pedregao, "nevasco": nevasco, "bolhinha": bolhinha, "faiscol": faiscol, "espinheiro": espinheiro,
     "javabrasa": javabrasa, "cinzalada": cinzalada, "fornalha": fornalha, "coralina": coralina, "orvalha": orvalha, "bolhuda": bolhuda,

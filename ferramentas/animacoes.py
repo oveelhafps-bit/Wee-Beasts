@@ -190,10 +190,10 @@ def a_fornalha():
 @fera(n=10, cadencia=2.3, dens=1.1, guia="cabeca")
 def a_coralina():
     def anda(f):
-        return {"corpo": ginga(f, 9, 0.05, z=0.03, rx=3, rz=-9 * C(f)), "cabeca": q(ry=6 * S(f - 0.1), rz=6 * C(f), rx=4 * C(2 * f)), "pe_e": pata(f, 0.2, 0.18), "pe_d": pata(f + 0.5, 0.2, 0.18), "guelra_e": q(ry=-15 * C(2 * f + 0.3), rz=6 * S(f)), "guelra_d": q(ry=15 * C(2 * f + 0.3), rz=6 * S(f)), "cauda": q(rz=30 * S(f + 0.1))}
-    prep = {"corpo": q(rx=v(-9, -4), y=0.04, sz=1.03), "cabeca": q(rx=v(-20, -12), y=0.07, sx=1.12, sz=1.08), "boca": q(sx=0.55, sz=1.6), **par("guelra", abre=-26, vira=-24), "cauda": q(rx=v(-12, 0), rz=-22), **par("olho", sz=0.55), **par("pe", y=-0.05)}
-    gol = {"corpo": q(rx=13, y=-0.12), "cabeca": q(rx=v(12, 20), y=-0.16, z=v(0, 0.05), sx=0.95, sz=1.04), "boca": q(s=0), "x_boca": q(s=1.25), "x_agua": v(q(s=1.35, y=-0.05), q(s=1.8, y=-0.35, z=0.78)), **par("guelra", abre=30, vira=v(30, 0), s=1.4), **par("olho", s=1.1), "cauda": q(rx=v(8, -28), rz=26), "pe_e": q(y=-0.16), "pe_d": q(y=0.06)}
-    seg = {"corpo": q(rx=3, y=-0.04, sz=0.97), "cabeca": q(rx=-7, y=-0.02), "boca": q(s=0), "x_boca": q(s=0.7), **par("guelra", abre=8, vira=8, s=1.12), "cauda": q(rx=6, rz=-10), "pe_e": q(y=-0.08), "pe_d": q(y=0.04)}
+        return {"braco_e": q(rx=22 * S(f), rz=6 * C(f)), "braco_d": q(rx=-22 * S(f), rz=-6 * C(f)), "corpo": ginga(f, 9, 0.05, z=0.03, rx=3, rz=-9 * C(f)), "cabeca": q(ry=6 * S(f - 0.1), rz=6 * C(f), rx=4 * C(2 * f)), "pe_e": pata(f, 0.2, 0.18), "pe_d": pata(f + 0.5, 0.2, 0.18), "guelra_e": q(ry=-15 * C(2 * f + 0.3), rz=6 * S(f)), "guelra_d": q(ry=15 * C(2 * f + 0.3), rz=6 * S(f)), "cauda": q(rz=30 * S(f + 0.1))}
+    prep = {"braco_e": q(rx=-32, ry=-14), "braco_d": q(rx=-32, ry=14), "corpo": q(rx=v(-9, -4), y=0.04, sz=1.03), "cabeca": q(rx=v(-20, -12), y=0.07, sx=1.12, sz=1.08), "boca": q(sx=0.55, sz=1.6), **par("guelra", abre=-26, vira=-24), "cauda": q(rx=v(-12, 0), rz=-22), **par("olho", sz=0.55), **par("pe", y=-0.05)}
+    gol = {"braco_e": q(rx=48, ry=18), "braco_d": q(rx=48, ry=-18), "corpo": q(rx=13, y=-0.12), "cabeca": q(rx=v(12, 20), y=-0.16, z=v(0, 0.05), sx=0.95, sz=1.04), "boca": q(s=0), "x_boca": q(s=1.25), "x_agua": v(q(s=1.35, y=-0.05), q(s=1.8, y=-0.35, z=0.78)), **par("guelra", abre=30, vira=v(30, 0), s=1.4), **par("olho", s=1.1), "cauda": q(rx=v(8, -28), rz=26), "pe_e": q(y=-0.16), "pe_d": q(y=0.06)}
+    seg = {"braco_e": q(rx=14), "braco_d": q(rx=14), "corpo": q(rx=3, y=-0.04, sz=0.97), "cabeca": q(rx=-7, y=-0.02), "boca": q(s=0), "x_boca": q(s=0.7), **par("guelra", abre=8, vira=8, s=1.12), "cauda": q(rx=6, rz=-10), "pe_e": q(y=-0.08), "pe_d": q(y=0.04)}
     return anda, [prep, gol, seg], par("olho", sz=0.14, sx=1.15)
 
 @fera(n=10, cadencia=1.5, laco=1.1, boia=0.12, dens=1.1, guia="corpo", mole=True)
