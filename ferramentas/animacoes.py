@@ -79,7 +79,7 @@ def fera(**info):
     def reg(f): A[f.__name__[2:]] = (f, info); return f
     return reg
 
-@fera(n=4, cadencia=3.3, dens=1.15, guia="cabeca")
+@fera(n=8, cadencia=3.3, dens=1.15, guia="cabeca")
 def a_fagulhas():
     def anda(f):
         # corre aos saltinhos, com a capa erguida: com ela no chão os pés sumiam e só se via a chama balançar
@@ -94,7 +94,7 @@ def a_fagulhas():
     for i in range(5): seg["fogo%d" % i] = q(rx=10, ry=(6, -34, 34, -20, 20)[i], sz=1.15, sx=1.2)
     return anda, [prep, gol, seg]
 
-@fera(n=8, cadencia=1.05, dens=0.7, guia="cabeca")
+@fera(n=12, cadencia=1.05, dens=0.7, guia="cabeca")
 def a_pedregao():
     def anda(f):
         return {"corpo": ginga(f, 10, 0.08, z=0.05, rx=7, rz=-13 * C(f)), "cabeca": q(rx=-3 + 5 * C(2 * f), ry=5 * S(f), rz=10 * C(f)), "perna_e": perna(f, 0.55, 0.23, 0.36), "perna_d": perna(f + 0.5, 0.55, 0.23, 0.36),
@@ -104,7 +104,7 @@ def a_pedregao():
     seg = {"corpo": q(rx=v(22, 26), z=-0.05, y=-0.1), "cabeca": q(rx=-14), "x_boca": q(s=0.8), **par("braco", rx=v(-44, -52), abre=v(22, 10), vira=v(0, 40)), **par("punho", rx=-14, s=1.12), **par("perna", x=0.05, y=0.04)}
     return anda, [prep, gol, seg]
 
-@fera(n=8, cadencia=1.25, dens=0.82, guia="corpo")
+@fera(n=12, cadencia=1.25, dens=0.82, guia="corpo")
 def a_nevasco():
     def anda(f):
         return {"corpo": ginga(f, 10, 0.06, z=0.04, rx=5, rz=-13 * C(f)), "cabeca": q(rx=-2 + 5 * C(2 * f), ry=6 * S(f), rz=11 * C(f)), "queixo": q(z=-0.03 + 0.03 * C(2 * f)), "perna_e": perna(f, 0.5, 0.29, 0.28), "perna_d": perna(f + 0.5, 0.5, 0.29, 0.28),
@@ -114,7 +114,7 @@ def a_nevasco():
     seg = {"corpo": q(rx=16, z=-0.14, y=-0.06, sx=1.04), "cabeca": q(rx=-10), "queixo": q(z=-0.06), **par("braco", rx=-30, abre=32), **par("punho", s=1.08), **par("perna", x=0.1, y=0.05)}
     return anda, [prep, gol, seg]
 
-@fera(n=6, cadencia=1.75, salto=0.4, dens=1.0, guia="corpo", mole=True)
+@fera(n=10, cadencia=1.75, salto=0.4, dens=1.0, guia="corpo", mole=True)
 def a_faiscol():
     def anda(f):
         h, e = pulo(f); sobe = S(f)      # subindo (+) ou caindo (-)
@@ -129,7 +129,7 @@ def a_faiscol():
     for i in range(3): seg["raio%d" % i] = q(sz=1.35, sx=1.35, sy=1.2, ry=(-12, 0, 12)[i])
     return anda, [prep, gol, seg], {**par("palpebra", z=-0.13, y=-0.1, sz=1.75, s=1.03), **par("tedio", z=-0.12, y=-0.035)}
 
-@fera(n=4, laco=0.75, guia="copa")
+@fera(n=8, laco=0.75, guia="copa")
 def a_espinheiro():
     def anda(f):      # plantada: a copa balança com o vento e respira
         p = {"corpo": q(ry=2.5 * S(f), sz=1 + 0.02 * C(f)), "copa": q(ry=4 * S(f - 0.12), sx=1 + 0.03 * C(f), sy=1 + 0.03 * C(f), sz=1 - 0.04 * C(f)), "braco_e": q(rx=-6 * S(f), ry=5 + 6 * S(f - 0.1)), "braco_d": q(rx=6 * S(f), ry=-5 + 6 * S(f - 0.1))}
@@ -142,7 +142,7 @@ def a_espinheiro():
     for i in range(13): seg["x_espinho%d" % i] = q(s=0.62)
     return anda, [prep, gol, seg]
 
-@fera(n=6, cadencia=2.6, guia="cabeca")
+@fera(n=10, cadencia=2.6, guia="cabeca")
 def a_javabrasa():
     def anda(f):
         return {"corpo": ginga(f, 7, 0.06, z=0.02, rx=17, rz=-13 * C(f)), "cabeca": q(rx=-12 + 3 * C(2 * f), ry=5 * S(f), rz=10 * C(f)), "perna_e": perna(f, 0.45, 0.33, 0.24), "perna_d": perna(f + 0.5, 0.45, 0.33, 0.24),
@@ -152,7 +152,7 @@ def a_javabrasa():
     seg = {"corpo": q(rx=v(22, 12), z=-0.09, y=v(-0.18, -0.08)), "cabeca": q(rx=v(-8, 0)), "x_boca": q(sz=0.55, sx=0.9), **par("braco", rx=v(-14, -30), abre=v(-26, 10), vira=v(0, 24), s=1.16), **par("asa", abre=-14, vira=-10), "cauda": q(rx=14, rz=-14), "perna_e": q(rx=-18), "perna_d": q(rx=18)}
     return anda, [prep, gol, seg]
 
-@fera(n=6, laco=2.3, boia=0.1, guia="corpo", solta=True)
+@fera(n=10, laco=2.3, boia=0.1, guia="corpo", solta=True)
 def a_cinzalada():
     def anda(f):
         return {"corpo": q(rx=6 + 5 * S(f)), **par("asa", **asada(f, 42, -50)), **par("pe", rx=-14 - 14 * S(f)), "fogo": q(rx=v(-10, 6), sz=1 + 0.18 * S(f), ry=8 * C(f)), "focinho": q(s=1 + 0.03 * S(f))}
@@ -161,7 +161,7 @@ def a_cinzalada():
     seg = {"corpo": q(rx=8, z=-0.05, y=-0.08), **par("asa", abre=-46, vira=8), "focinho": q(s=1.08), "presas": q(z=0.02, y=-0.05, s=1.15), "x_goela": q(s=0.6, y=-0.05), "fogo": q(rx=-10, sz=1.25), **par("pe", rx=-20)}
     return anda, [prep, gol, seg]
 
-@fera(n=4, laco=1.6, dens=1.0, guia="topo")
+@fera(n=8, laco=1.6, dens=1.0, guia="topo")
 def a_fornalha():
     def anda(f):      # o fogo tremula, a boca pulsa e o corpo bufa
         i = int(round(f * 4)) % 4
@@ -172,7 +172,7 @@ def a_fornalha():
     seg = {"corpo": q(rz=v(0, -20), **massa(0.95)), "topo": q(z=-0.01), "aba": q(z=0.03), "fogo": q(sz=1.4, ry=12), "boca": q(sx=1.12, sz=1.1), "grade": q(sx=1.15), "x_jorro": q(s=0.6, sy=0.5), **par("argola", rx=-16, abre=8)}
     return anda, [prep, gol, seg]
 
-@fera(n=6, cadencia=2.3, dens=1.1, guia="cabeca")
+@fera(n=10, cadencia=2.3, dens=1.1, guia="cabeca")
 def a_coralina():
     def anda(f):
         return {"corpo": ginga(f, 9, 0.05, z=0.03, rx=3, rz=-9 * C(f)), "cabeca": q(ry=6 * S(f - 0.1), rz=6 * C(f), rx=4 * C(2 * f)), "pe_e": pata(f, 0.2, 0.18), "pe_d": pata(f + 0.5, 0.2, 0.18), "guelra_e": q(ry=-15 * C(2 * f + 0.3), rz=6 * S(f)), "guelra_d": q(ry=15 * C(2 * f + 0.3), rz=6 * S(f)), "cauda": q(rz=30 * S(f + 0.1))}
@@ -181,7 +181,7 @@ def a_coralina():
     seg = {"corpo": q(rx=3, y=-0.04, sz=0.97), "cabeca": q(rx=-7, y=-0.02), "boca": q(s=0), "x_boca": q(s=0.7), **par("guelra", abre=8, vira=8, s=1.12), "cauda": q(rx=6, rz=-10), "pe_e": q(y=-0.08), "pe_d": q(y=0.04)}
     return anda, [prep, gol, seg], par("olho", sz=0.14, sx=1.15)
 
-@fera(n=6, cadencia=1.5, laco=1.1, boia=0.12, dens=1.1, guia="corpo", mole=True)
+@fera(n=10, cadencia=1.5, laco=1.1, boia=0.12, dens=1.1, guia="corpo", mole=True)
 def a_orvalha():
     def anda(f):      # pulsa: fecha o sino e sobe, abre e desce devagar, com os tentáculos atrasados
         k = 0.5 - 0.5 * C(f)      # 0 aberto, 1 fechado
@@ -211,12 +211,12 @@ def gosmento(coroa):
     seg = {"corpo": q(rx=9, y=-0.14, **massa(0.62)), "olhos": q(z=0.05, sz=1.1, s=v(1, 0)), "boca": q(s=0), "x_boca": q(sx=1.1, sz=0.6), "poca": q(s=1.9)}
     if coroa: prep["coroa"] = q(z=-0.05, rx=16); gol["coroa"] = q(z=-0.02, rx=v(-34, -14), sz=1.25); seg["coroa"] = q(z=0.05, rx=10)
     return anda, [prep, gol, seg]
-@fera(n=6, cadencia=1.7, salto=0.34, guia="corpo", mole=True)
+@fera(n=10, cadencia=1.7, salto=0.34, guia="corpo", mole=True)
 def a_bolhuda(): return gosmento(True)
-@fera(n=6, cadencia=2.3, salto=0.34, dens=1.1, guia="corpo", mole=True)
+@fera(n=10, cadencia=2.3, salto=0.34, dens=1.1, guia="corpo", mole=True)
 def a_bolhinha(): return gosmento(False)
 
-@fera(n=6, cadencia=2.0, dens=1.1, guia="chapeu")
+@fera(n=10, cadencia=2.0, dens=1.1, guia="chapeu")
 def a_cogumago():
     def anda(f):
         return {"corpo": ginga(f, 11, 0.06, z=0.05, rx=5, rz=-10 * C(f)), "chapeu": q(ry=10 * S(f - 0.12), rx=v(-4, 2) + 5 * C(2 * f + 0.2), z=0.03 * C(2 * f + 0.25)), "ponta": q(ry=18 * S(f - 0.22), rx=-10),
@@ -228,7 +228,7 @@ def a_cogumago():
     seg = {"corpo": q(rx=v(2, 9), y=-0.05, sz=0.96), "chapeu": q(rx=v(-9, 8), z=v(-0.02, -0.05)), "ponta": q(rx=20, ry=26), "cajado": v(q(rx=24, ry=-14, y=-0.12, z=0.05), q(rx=4, ry=12, x=0.2, z=0.22)), "esporo": q(s=0), "x_magia": q(s=0.9), "mao_e": q(rx=10, x=-0.05), "barba": q(rx=-8), "olhos": q(s=v(1, 0))}
     return anda, [prep, gol, seg]
 
-@fera(n=4, cadencia=3.2, dens=1.15, guia="chapeu")
+@fera(n=8, cadencia=3.2, dens=1.15, guia="chapeu")
 def a_cogulinhos():
     def anda(f):
         return {"corpo": ginga(f, 12, 0.05, z=0.05, rx=9, rz=-8 * C(f)), "chapeu": q(ry=10 * S(f - 0.1), rx=v(-6, 0) + 4 * C(2 * f), z=0.05 * C(2 * f + 0.2)), "perna_e": pata(f, 0.24, 0.18, 40), "perna_d": pata(f + 0.5, 0.24, 0.18, 40), "braco_e": q(rx=62 * C(f) - 20, ry=22), "braco_d": q(rx=-62 * C(f) - 20, ry=-22)}
@@ -237,7 +237,7 @@ def a_cogulinhos():
     seg = {"corpo": q(rx=14, y=-0.12, **massa(0.84)), "chapeu": q(rx=v(-14, -4), z=0.1), "x_boca": q(sx=1.0, sz=0.5), **par("braco", rx=-20, abre=54), "perna_e": q(y=-0.18), "perna_d": q(y=-0.02)}
     return anda, [prep, gol, seg]
 
-@fera(n=4, laco=3.2, boia=0.08, dens=1.1, guia="cabeca", solta=True)
+@fera(n=8, laco=3.2, boia=0.08, dens=1.1, guia="cabeca", solta=True)
 def a_zunivolt():
     def anda(f):
         return {"corpo": q(rx=7 + 4 * S(f)), "cabeca": q(rx=v(-5, 0) - 3 * S(f), z=0.02 * C(f)), **par("asa", s=1.1, x=0.05, **asada(f, 40, -54, 0.22)), **par("raio", rx=20 * S(f), sz=1 + 0.2 * C(2 * f)), **par("pe", rx=-20 - 12 * S(f)), **par("tufo", abre=6 * C(f))}
@@ -255,7 +255,7 @@ def a_zangao():
     seg = {"corpo": q(rx=v(-52, -34), z=0.06, y=-0.08), "cabeca": q(rx=34), **par("asa", rx=44, abre=10, s=1.1), **par("antena", rx=14), "ferrao": q(s=1.5)}
     return anda, [prep, gol, seg], None
 
-@fera(n=4, laco=1.1, guia="anel3")
+@fera(n=8, laco=1.1, guia="anel3")
 def a_colmeia():
     def anda(f):      # os favos respiram um depois do outro e a bobina estala
         i = int(round(f * 4)) % 4
@@ -269,7 +269,7 @@ def a_colmeia():
     seg = {"corpo": q(**massa(0.95)), "porta": q(s=1.25), "olhos": q(s=1.05), "raios": q(s=1.35, rz=30)}
     return anda, [prep, gol, seg]
 
-@fera(n=6, cadencia=2.1, guia="casco")
+@fera(n=10, cadencia=2.1, guia="casco")
 def a_cascudo():
     def anda(f):
         # de costas o casco tapava quase tudo: ali o pescoço vai esticado para cima, o casco ginga e as patas de trás levantam mais
@@ -280,7 +280,7 @@ def a_cascudo():
     seg = {"corpo": q(rx=4, y=-0.08, z=-0.03, sz=0.95), "x_pescoco": q(rx=v(0, -30), sy=v(1, 1.2)), "cabeca": q(y=v(-0.2, -0.3), z=v(-0.04, 0.34), rx=9, s=1.08), "boca": q(s=0), "x_boca": q(sx=0.9, sz=0.45), "pata_ef": q(y=-0.14), "pata_df": q(y=-0.12), "pata_et": q(y=-0.02), "pata_dt": q(y=-0.02)}
     return anda, [prep, gol, seg]
 
-@fera(n=8, cadencia=1.0, guia="corpo", solta=True)
+@fera(n=12, cadencia=1.0, guia="corpo", solta=True)
 def a_rolapedra():
     def anda(f):
         p = {"corpo": q(rx=360 * f)}
@@ -293,7 +293,7 @@ def a_rolapedra():
     return anda, [prep, gol, seg]
 
 LAMINA = (-0.247, 0.0, 0.969)      # para onde a espada do Dentuço aponta em repouso
-@fera(n=6, cadencia=2.9, dens=1.1, guia="cabeca")
+@fera(n=10, cadencia=2.9, dens=1.1, guia="cabeca")
 def a_dentuco():
     def anda(f):
         return {"corpo": ginga(f, 7, 0.05, z=0.03, rx=13, rz=-12 * C(f)), "cabeca": q(rx=-9 + 4 * C(2 * f), ry=5 * S(f), rz=9 * C(f)), "elmo": q(z=0.035 * C(2 * f + 0.25), rx=-3 * C(2 * f)), "perna_e": perna(f, 0.35, 0.28, 0.2), "perna_d": perna(f + 0.5, 0.35, 0.28, 0.2),

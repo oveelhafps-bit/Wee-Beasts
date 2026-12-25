@@ -10,6 +10,7 @@ SO = a[1].split(",") if len(a) > 1 and a[1] else None
 
 def lin(h): return tuple((int(h[i:i + 2], 16) / 255) ** 2.2 for i in (0, 2, 4)) + (1,)
 
+ACABAMENTO = os.environ.get("ACABAMENTO", "1") != "0"
 def toon(nome, hx, emis=0.0):
     """sombreado de desenho suave: sombra fria, meio-tom e luz, com passagem curta entre eles"""
     m = bpy.data.materials.new(nome); m.use_nodes = True
@@ -27,7 +28,37 @@ def toon(nome, hx, emis=0.0):
     e4 = e.new(0.85); e4.color = tuple(min(1, c * 1.18 + 0.04) for c in b) + (1,)
     nt.links.new(dif.outputs[0], s2r.inputs[0]); nt.links.new(s2r.outputs["Color"], rp.inputs["Fac"])
     em = nt.nodes.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 1.0 + emis
-    nt.links.new(rp.outputs["Color"], em.inputs["Color"]); nt.links.new(em.outputs[0], out.inputs[0])
+    cor = rp.outputs["Color"]
+    if ACABAMENTO:
+        # acabamento (25/12): sombra nas dobras, barriga mais escura e luz de borda por cima, para a fera ter volume no campo
+        def conta(op, x, y=None, z=None, prende=False):
+            n = nt.nodes.new("ShaderNodeMath"); n.operation = op; n.use_clamp = prende
+            for i, e in enumerate((x, y, z)):
+                if e is None: continue
+                if isinstance(e, (int, float)): n.inputs[i].default_value = e
+                else: nt.links.new(e, n.inputs[i])
+            return n.outputs[0]
+        def vet(op, x, y=None, esc=None):
+            n = nt.nodes.new("ShaderNodeVectorMath"); n.operation = op
+            for i, e in enumerate((x, y)):
+                if e is None: continue
+                if isinstance(e, tuple): n.inputs[i].default_value = e
+                else: nt.links.new(e, n.inputs[i])
+            if esc is not None: nt.links.new(esc, n.inputs["Scale"])
+            return n.outputs[0]
+        def faixa(x, de, ate):
+            n = nt.nodes.new("ShaderNodeMapRange"); n.interpolation_type = 'SMOOTHSTEP'; n.inputs["From Min"].default_value = de; n.inputs["From Max"].default_value = ate
+            nt.links.new(x, n.inputs["Value"]); return n.outputs["Result"]
+        geo = nt.nodes.new("ShaderNodeNewGeometry"); sep = nt.nodes.new("ShaderNodeSeparateXYZ"); nt.links.new(geo.outputs["Normal"], sep.inputs[0]); nz = sep.outputs["Z"]
+        ao = nt.nodes.new("ShaderNodeAmbientOcclusion"); ao.inputs["Distance"].default_value = 0.45
+        dobra = conta('MULTIPLY_ADD', faixa(ao.outputs["AO"], 0.25, 0.95), 0.34, 0.66)
+        baixo = conta('SUBTRACT', 1.0, conta('MULTIPLY', conta('MULTIPLY', nz, -1.0, prende=True), 0.26))
+        cor = vet('SCALE', cor, esc=conta('MULTIPLY', dobra, baixo))
+        lw = nt.nodes.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
+        aro = conta('MULTIPLY', faixa(lw.outputs["Facing"], 0.42, 0.72), conta('MULTIPLY_ADD', nz, 1.3, 0.25, prende=True))
+        clara = tuple(c * 0.5 + 0.5 for c in b)
+        cor = vet('ADD', cor, vet('SCALE', clara, esc=conta('MULTIPLY', aro, 0.75)))
+    nt.links.new(cor, em.inputs["Color"]); nt.links.new(em.outputs[0], out.inputs[0])
     return m
 
 def luz(nome, hx, forca=2.5):
