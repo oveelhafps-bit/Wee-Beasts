@@ -7,6 +7,7 @@
 # Pele 3D: com ferramentas/peles/<chave>.glb (modelo gerado da pintura pelo TripoSR, em ia_local/tres_d) e <chave>.json (juntas dos braços e
 # pernas marcadas na figura de frente: [junta x, junta y, ponta x, ponta y, raio, 1 se o braço é colado ao tronco]), a folha sai desse modelo,
 # movido pelas mesmas poses. Para a fera aparecer assim na partida, não pode haver pintura dela em godot/arte/feras/m.
+# A pele do Pedregão foi reprovada pelo Junior em 25/12 (borrada e escura), então a pele só entra com PELES=1.
 # PELE_COR=1 pinta os pesos dos membros na prévia, para conferir as juntas.
 import bpy, sys, os, math, re, zlib, struct, tempfile
 import numpy as np
@@ -527,7 +528,7 @@ def nova_cena(f, pisca):
     sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'
     monta(f); ctr, size, *_ = caixa(sc); b = Boneco()
     arq = os.path.join(PELES, next(k for k, g in CRIATURAS.items() if g is f) + ".glb")
-    if os.path.exists(arq): b.pele = Pele(arq, b, sc)
+    if os.environ.get("PELES") and os.path.exists(arq): b.pele = Pele(arq, b, sc)      # reprovada em 25/12: só com PELES=1
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
     cam.location = ctr + DIR["costas" if COSTAS else "frente"] * size * 5; cam.rotation_euler = (ctr - cam.location).to_track_quat('-Z', 'Y').to_euler()
     luzes(sc, COSTAS); return sc, cam, b, size, ctr

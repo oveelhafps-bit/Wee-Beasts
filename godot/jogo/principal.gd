@@ -3550,8 +3550,11 @@ func pose_fera(u: Dictionary) -> Pose:
 	return ps
 
 ## A fera pintada da partida (arte/feras/m): frente para a do rival, costas para a sua. Sem pintura, fica o boneco de quadros.
+## Desligada em 25/12: o movimento da pintura parecia papel (reprovado quatro vezes). Na partida valem os bonecos 3D de quadros.
+const FERAS_PINTADAS := false
 var _pint_m := {}
 func pintada_partida(chave: String, lado: int) -> Texture2D:
+	if not FERAS_PINTADAS: return null
 	var nome := "feras/m/" + chave + ("_costas" if lado == 0 else "")
 	if not _pint_m.has(nome): _pint_m[nome] = ResourceLoader.exists("res://arte/" + nome + ".png")
 	return _t(nome) if _pint_m[nome] else null
