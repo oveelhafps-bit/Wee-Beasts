@@ -1114,7 +1114,37 @@ def r_nevasco():
         cristal((lado * 0.3, -0.42, 1.52), 0.42, 0.1, cris, rot=(-0.25, lado * 0.6, 0)); cristal((lado * 0.42, -0.36, 1.42), 0.24, 0.07, cris, rot=(-0.2, lado * 1.0, 0))
     bola(Vector((0, -0.45, 1.56)), (0.26, 0.24, 0.07), neve)
 
-RICAS = {"coralina": r_coralina, "cascudo": r_cascudo, "nevasco": r_nevasco}
+def r_pedregao():
+    p = toon("pedra", "5f7358"); p2 = toon("pedra2", "4a5c4c"); clara = toon("pedra3", "7c8f76"); funda = toon("pedra4", "38463c"); dente = toon("dente", "d8d4c0"); runa = luz("runa2", "ff9a3a", 1.2)
+    # queixada de pedra com dentes para cima
+    parte("cabeca")
+    pedra((0, -0.38, 1.42), (0.4, 0.2, 0.13), p, sem=301, forca=0.1)
+    for i in range(4): dente_cone((-0.24 + i * 0.16, -0.52, 1.52), 0.06, 0.13, dente)
+    for lado in (-1, 1):
+        pedra((lado * 0.5, -0.05, 1.78), (0.12, 0.2, 0.2), funda, sem=303 + lado, forca=0.15)          # orelha de laje
+        pedra((lado * 0.2, 0.05, 2.14), (0.16, 0.18, 0.09), clara, sem=305 + lado, forca=0.2)          # lascas no alto da cabeça
+    # peito: duas placas e veio de brasa entre elas; costas com fileira de pedras
+    parte("corpo")
+    for lado in (-1, 1):
+        pedra((lado * 0.3, -0.5, 1.16), (0.3, 0.14, 0.24), clara, rot=(0, 0, lado * 0.15), sem=307 + lado, forca=0.12)
+        pedra((lado * 0.25, -0.5, 0.86), (0.2, 0.1, 0.12), p2, sem=309 + lado, forca=0.1)
+    tubo([Vector((0, -0.6, 1.36)), Vector((0.03, -0.62, 1.15)), Vector((-0.02, -0.61, 0.95))], 0.022, runa)
+    for i in range(4): pedra((0, 0.52 - i * 0.03, 1.5 - i * 0.24), (0.2 - i * 0.02, 0.16, 0.14), funda, rot=(0.3, 0, i), sem=311 + i, forca=0.2)
+    for lado in (-1, 1):
+        # ombro: pilha de pedras e laje por cima
+        parte("braco" + ld(lado))
+        pedra((lado * 1.0, 0.02, 1.7), (0.3, 0.3, 0.12), clara, rot=(0, lado * 0.3, 0.4), sem=315 + lado, forca=0.15)
+        pedra((lado * 1.12, 0.1, 1.82), (0.14, 0.14, 0.1), p, sem=317 + lado, forca=0.2); pedra((lado * 0.86, -0.12, 1.8), (0.1, 0.1, 0.08), funda, sem=319 + lado, forca=0.2)
+        # antebraço: braçadeira de lajes; punho: nós dos dedos em bloco
+        parte("punho" + ld(lado))
+        for k in range(5):
+            a = k / 5 * math.tau; pedra((lado * 1.05 + math.cos(a) * 0.27, -0.05 + math.sin(a) * 0.27, 0.72), (0.1, 0.1, 0.13), funda, rot=(0, 0, a), sem=321 + k, forca=0.12)
+        # pé: três dedos de pedra e joelheira
+        parte("perna" + ld(lado))
+        for i in range(3): pedra((lado * 0.38 + (i - 1) * 0.17, -0.3, 0.1), (0.1, 0.13, 0.09), p2, sem=331 + i, forca=0.12)
+        pedra((lado * 0.38, -0.28, 0.42), (0.16, 0.08, 0.13), clara, sem=335 + lado, forca=0.12)
+
+RICAS = {"coralina": r_coralina, "cascudo": r_cascudo, "nevasco": r_nevasco, "pedregao": r_pedregao}
 
 CRIATURAS = {"fagulhas": fagulhas, "pedregao": pedregao, "nevasco": nevasco, "bolhinha": bolhinha, "faiscol": faiscol, "espinheiro": espinheiro,
     "javabrasa": javabrasa, "cinzalada": cinzalada, "fornalha": fornalha, "coralina": coralina, "orvalha": orvalha, "bolhuda": bolhuda,
