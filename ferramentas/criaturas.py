@@ -1144,7 +1144,82 @@ def r_pedregao():
         for i in range(3): pedra((lado * 0.38 + (i - 1) * 0.17, -0.3, 0.1), (0.1, 0.13, 0.09), p2, sem=331 + i, forca=0.12)
         pedra((lado * 0.38, -0.28, 0.42), (0.16, 0.08, 0.13), clara, sem=335 + lado, forca=0.12)
 
-RICAS = {"coralina": r_coralina, "cascudo": r_cascudo, "nevasco": r_nevasco, "pedregao": r_pedregao}
+def r_fagulhas():
+    capa2 = toon("capa2", "8a2220"); ouro = toon("ouro", "f2b23a"); costura = toon("costura", "5a1614"); lenco = toon("lenco", "e8743a")
+    # gola de pontas, cachecol com duas pontas soltas atrás e tachas douradas na capa
+    parte("corpo")
+    aro((0, 0, 0.74), 0.33, 0.07, lenco)
+    for lado in (-1, 1): tubo([Vector((lado * 0.1, 0.3, 0.74)), Vector((lado * 0.22, 0.6, 0.6)), Vector((lado * 0.3, 0.78, 0.36))], 0.075, lenco, [1, 0.9, 0.5])
+    for k in range(10):
+        a = (k + 0.5) / 10 * math.tau; bola(Vector((math.cos(a) * 0.5, math.sin(a) * 0.5 + 0.02, 0.4)), (0.03, 0.03, 0.03), ouro)
+    for k in range(10):      # segunda fileira de tachas, perto da barra
+        a = k / 10 * math.tau; bola(Vector((math.cos(a) * 0.57, math.sin(a) * 0.57 + 0.02, 0.2)), (0.03, 0.03, 0.03), ouro)
+    bola(Vector((0.28, -0.42, 0.3)), (0.09, 0.06, 0.1), toon("bolsa", "7a4a2a")); bola(Vector((0.28, -0.47, 0.34)), (0.03, 0.02, 0.03), ouro)
+    # labaredas menores nas laterais e atrás da cabeça
+    parte("cabeca")
+    for (x, y, z, s, l) in [(-0.46, 0.1, 0.92, 0.2, -0.9), (0.46, 0.1, 0.92, 0.2, 0.9), (-0.2, 0.3, 1.05, 0.26, -0.3), (0.22, 0.3, 1.02, 0.26, 0.4)]: chama(Vector((x, y, z)), s, lado=l)
+
+def r_dentuco():
+    metal = toon("metal", "8a9098"); metal2 = toon("metal2", "5a6068"); claro = toon("metal3", "b8c0c8"); osso = toon("osso", "f4ead0"); pano = toon("pano", "7a2030"); pano2 = toon("pano2", "58141f")
+    c = Vector((0, -0.05, 1.2)); r = 0.44
+    # elmo: rebites na aba, protetor de nariz e guardas de bochecha
+    parte("elmo")
+    for k in range(12):
+        a = k / 12 * math.tau; bola(c + Vector((math.cos(a) * r * 1.08, 0.02 + math.sin(a) * r * 1.08, r * 0.12)), (0.035, 0.035, 0.035), claro)
+    bola(c + Vector((0, -r * 1.02, r * 0.3)), (0.04, 0.035, 0.13), metal2)
+    for lado in (-1, 1):
+        bola(c + Vector((lado * r * 0.98, -0.08, -r * 0.2)), (0.05, 0.17, 0.16), metal)
+        cristal(c + Vector((lado * r * 0.95, 0.05, r * 0.75)), 0.26, 0.07, osso, rot=(0, lado * 0.9, 0))      # chifre curto de osso
+    # corpo: costelas à mostra, fivela e capa rasgada nas costas
+    parte("corpo")
+    for i in range(3): tubo([Vector((-0.2, -0.1, 0.6 - i * 0.065)), Vector((0, -0.215, 0.58 - i * 0.065)), Vector((0.2, -0.1, 0.6 - i * 0.065))], 0.02, osso)
+    bola(Vector((0, -0.3, 0.42)), (0.07, 0.03, 0.06), claro)
+    bola(Vector((0, 0.24, 0.52)), (0.3, 0.035, 0.34), pano)
+    for i in range(4): cristal((-0.21 + i * 0.14, 0.25, 0.2), 0.2, 0.07, pano2 if i % 2 else pano, rot=(math.pi, 0, 0))
+    for lado in (-1, 1):
+        parte("braco" + ld(lado)); cristal((lado * 0.44, 0, 0.9), 0.16, 0.05, claro, rot=(0, lado * 0.7, 0))      # ponta na ombreira
+        parte("perna" + ld(lado)); bola(Vector((lado * 0.165, -0.05, 0.24)), (0.065, 0.05, 0.065), metal)
+
+def r_faiscol():
+    pele2 = toon("pele2", "2c52b8"); verruga = toon("verruga", "8ab8ff", 0.2); papo = toon("papo", "fff2d8"); maos = toon("maos", "b8e04a"); raio = toon("raiz", "ffe25a", 0.6)
+    parte("corpo"); corpo = ((0, 0, 0.62), (0.72, 0.62, 0.58))
+    for (dx, dy, dz, s) in [(-0.6, 0.5, 0.5, 0.07), (0.55, 0.6, 0.45, 0.06), (-0.85, 0.0, 0.3, 0.06), (0.88, 0.1, 0.25, 0.065), (-0.3, 0.8, 0.5, 0.05), (0.25, 0.85, 0.4, 0.055), (-0.75, 0.3, -0.2, 0.05), (0.78, 0.35, -0.15, 0.05), (0.0, 0.6, 0.8, 0.05)]:
+        pinta_em(corpo[0], corpo[1], (dx, dy, dz), s, verruga, alto=0.55)
+    for i in range(5): cristal((0, 0.2 + i * 0.1, 1.17 - i * 0.07), 0.2 - i * 0.02, 0.06, raio, rot=(-0.5 - i * 0.2, 0, 0))      # crista de raios nas costas
+    for lado in (-1, 1):
+        bola(Vector((lado * 0.6, 0.16, 0.26)), (0.2, 0.25, 0.2), pele2)                    # coxa
+        parte("pe" + ld(lado))
+        for i in range(3): bola(Vector((lado * 0.45 + (i - 1) * 0.18, -0.52 + abs(i - 1) * 0.05, 0.07)), (0.08, 0.09, 0.06), maos)
+        parte("mao" + ld(lado))
+        for i in range(3): bola(Vector((lado * 0.62 + (i - 1) * 0.1, -0.33, 0.3)), (0.05, 0.05, 0.07), maos)
+
+def r_espinheiro():
+    casca2 = toon("casca2", "6a4226"); casca3 = toon("casca3", "a8703e"); cipo = toon("cipo", "4a9a2a"); folha = toon("folha3", "8fd83e"); fruta = toon("fruta", "e8483a", 0.2); chapeu = toon("chapeu", "e86a3a"); pe = toon("pe_cog", "f4ead0")
+    parte("corpo")
+    for (x, y, z, s) in [(0.36, -0.2, 0.62, 0.1), (0.4, -0.05, 0.48, 0.075), (-0.38, -0.16, 0.74, 0.085)]:      # cogumelos no tronco
+        bola(Vector((x, y, z)), (s * 0.45, s * 0.45, s * 0.6), pe); bola(Vector((x * 1.04, y * 1.04, z + s * 0.6)), (s, s, s * 0.5), chapeu)
+    bola(Vector((-0.2, -0.4, 0.55)), (0.09, 0.04, 0.11), toon("oco", "2a160c"))
+    parte("copa")
+    for i in range(11):
+        a = i / 11 * math.tau + 0.3; rr = 0.72 + 0.1 * (i % 2); bola(Vector((math.cos(a) * rr, math.sin(a) * rr * 0.8, 1.72 + 0.22 * math.sin(i * 2.3))), (0.07, 0.07, 0.07), fruta)
+    for (x, y) in [(0.2, -0.3), (-0.25, -0.2), (0.05, 0.3)]: bola(Vector((x, y, 2.3)), (0.07, 0.07, 0.07), fruta)
+
+def r_javabrasa():
+    escuro = toon("escuro", "3a3442"); risca = toon("risca", "8a1a26", pinta=0.3); brasa = luz("brasa2", "ffb03a", 1.6); c = Vector((0, -0.05, 1.32)); r = 0.42
+    parte("cabeca")
+    for lado in (-1, 1):
+        bola(c + Vector((lado * 0.17, -r * 0.84, r * 0.52)), (0.12, 0.04, 0.035), escuro, rot=(0, lado * -0.45, 0))      # sobrancelha
+        for (dx, dy, dz, s) in [(0.5, 0.0, 0.85, 0.07), (0.75, 0.2, 0.55, 0.06), (0.25, 0.4, 0.9, 0.06)]: pinta_em(c, (r * 1.05, r * 0.92, r * 0.85), (lado * dx, dy, dz), s, risca, alto=0.2)
+    cristal(c + Vector((0, -0.1, r * 0.8)), 0.16, 0.05, escuro, rot=(-0.3, 0, 0)); cristal(c + Vector((0, 0.1, r * 0.82)), 0.13, 0.045, escuro, rot=(0.3, 0, 0))      # crista
+    parte("corpo")
+    aro((0, 0, 1.03), 0.25, 0.045, escuro)
+    for k in range(7):
+        a = k / 7 * math.tau + 0.45; cristal((math.cos(a) * 0.28, math.sin(a) * 0.26, 1.02), 0.14, 0.04, escuro, rot=(math.sin(a) * 1.5, -math.cos(a) * 1.5, 0))
+    for i in range(4): cristal((0, 0.2 + 0.07 * (1 - abs(i - 1.5) / 1.5), 0.98 - i * 0.15), 0.17, 0.05, escuro, rot=(-1.15, 0, 0))      # espinhos nas costas
+    for lado in (-1, 1):
+        bola(Vector((lado * 0.29, -0.08, 0.8)), (0.025, 0.03, 0.08), brasa, rot=(0, lado * 0.3, 0)); bola(Vector((lado * 0.26, -0.1, 0.62)), (0.02, 0.025, 0.05), brasa)
+        parte("braco" + ld(lado)); aro((lado * 0.47, -0.24, 0.62), 0.075, 0.03, escuro, rot=(0.9, lado * 0.4, 0))
+RICAS = {"coralina": r_coralina, "cascudo": r_cascudo, "nevasco": r_nevasco, "pedregao": r_pedregao, "fagulhas": r_fagulhas, "dentuco": r_dentuco, "faiscol": r_faiscol, "espinheiro": r_espinheiro, "javabrasa": r_javabrasa}
 
 CRIATURAS = {"fagulhas": fagulhas, "pedregao": pedregao, "nevasco": nevasco, "bolhinha": bolhinha, "faiscol": faiscol, "espinheiro": espinheiro,
     "javabrasa": javabrasa, "cinzalada": cinzalada, "fornalha": fornalha, "coralina": coralina, "orvalha": orvalha, "bolhuda": bolhuda,
